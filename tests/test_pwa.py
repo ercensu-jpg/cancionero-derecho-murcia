@@ -74,23 +74,41 @@ with sync_playwright() as p:
     check("vista previa: el acorde movido cae en su nuevo carácter", mi == ["9", "m"], mi)
     pg.check("#admValid"); pg.click("#admSave"); pg.wait_for_timeout(200)
     check("guardado en borrador y botón Publicar activo", pg.is_enabled("#admPublish"))
+    # el borrador sobrevive a una recarga (p. ej. al aceptar una actualización)
+    pg.reload(); pg.wait_for_timeout(2500)
+    pg.click("#adminTab"); pg.wait_for_timeout(200)
+    check("el borrador sobrevive a recargar la app", pg.is_enabled("#admPublish") and "cambios sin publicar" in pg.inner_text("#panel"))
     # GitHub simulado
-    put = {}
+    put = {}; mode = {"v": "ok"}
     def gh(route):
-        r = route.request
-        if r.method == "GET": route.fulfill(status=200, content_type="application/json", body=json.dumps({"sha": "abc123"}))
-        else: put.update(json.loads(r.post_data)); route.fulfill(status=200, content_type="application/json", body=json.dumps({"content": {}}))
+        r = route.request; u = r.url
+        if mode["v"] == "401": return route.fulfill(status=401, content_type="application/json", body=json.dumps({"message": "Bad credentials"}))
+        if r.method == "GET" and u.endswith("/cancionero-derecho-murcia"): return route.fulfill(status=200, content_type="application/json", headers={"github-authentication-token-expiration": "2027-12-07 10:00:00 UTC", "access-control-expose-headers": "github-authentication-token-expiration"}, body=json.dumps({"full_name": "ercensu-jpg/cancionero-derecho-murcia"}))
+        if r.method == "GET": return route.fulfill(status=200, content_type="application/json", body=json.dumps([{"name": "vault.json", "sha": "abc123"}]))
+        if mode["v"] == "403": return route.fulfill(status=403, content_type="application/json", body=json.dumps({"message": "Resource not accessible by personal access token"}))
+        put.update(json.loads(r.post_data)); route.fulfill(status=200, content_type="application/json", body=json.dumps({"content": {}}))
     ctx.route("https://api.github.com/**", gh)
     pg.click("#admPublish"); pg.wait_for_timeout(300)
-    check("publicar sin token avisa", "token" in pg.inner_text("#toast").lower())
+    check("publicar sin token: mensaje fijo y claro", "Falta el token" in pg.inner_text("#admStatus"))
     pg.fill("#admTok", "github_pat_PRUEBA_SIMULADA_000"); pg.click("#admTokSave"); pg.wait_for_timeout(200)
     pg.fill("#ovPw", UPW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
-    check("la clave de usuario no sirve para guardar el token", "incorrecta" in pg.inner_text("#toast"))
+    check("la clave de usuario no sirve para guardar el token", "no es correcta" in pg.inner_text("#admStatus"))
     pg.click("#admTokSave"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
     stored = pg.evaluate("()=>localStorage.getItem('derechoMurcia.ghtoken')")
     check("token guardado cifrado (no en claro)", stored and "PRUEBA" not in stored)
+    pg.click("#admTest"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
+    check("probar conexión: correcto y fecha de caducidad", "Conexión correcta" in pg.inner_text("#admStatus") and "2027-12-07" in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:90])
+    mode["v"] = "401"
+    pg.click("#admTest"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
+    check("token caducado/incorrecto: explica qué hacer", "no acepta el token" in pg.inner_text("#admStatus"))
+    mode["v"] = "403"
+    pg.click("#admPublish"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3000)
+    st = pg.inner_text("#admStatus")
+    check("token sin permiso de escritura: explica Contents › Read and write", "No se ha publicado" in st and "Read and write" in st and pg.is_enabled("#admPublish"))
+    mode["v"] = "ok"
     pg.click("#admPublish"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(4000)
     check("publicar: PUT a GitHub con sha y mensaje", put.get("sha") == "abc123" and put.get("branch") == "main" and "rev. 2" in put.get("message", ""), put.get("message"))
+    check("tras publicar: estado confirmado y borrador eliminado", "Publicado: rev. 2" in pg.inner_text("#admStatus") and pg.evaluate("()=>localStorage.getItem('derechoMurcia.draft')") is None)
     if put:
         vault = base64.b64decode(put["content"]).decode()
         open(os.path.join(ROOT, "tests", "_published.json"), "w").write(vault)

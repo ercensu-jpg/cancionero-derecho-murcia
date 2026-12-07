@@ -239,3 +239,6 @@ body.locked .lock{display:block}
 .panel .sheet .v{color:var(--ink);font-size:inherit;margin:0}
 .panel .sheet .smeta,.panel .sheet .legend,.panel .sheet .sfoot{color:var(--ink2);font-size:12px}
 .panel .sheet .stitle{color:var(--ink)}
+
+.status.bad{color:#ff9aa0;font-weight:700}
+.adm .status{white-space:pre-line}

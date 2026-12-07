@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.1";
+  var APPVER = "1.0.2";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -160,6 +160,7 @@
     tab = prefs.home;
     document.body.classList.remove("locked"); $("app").hidden = false;
     applyGlobal(); route();
+    restoreDraft();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
@@ -430,7 +431,7 @@
       catch (e) { msg("Texto preparado y seleccionado: cópialo manualmente."); }
     };
     $("bkPaste").onclick = function () { restore($("bkText").value, msg); };
-    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lock("Sesión cerrada."); };
+    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lsDel(DRAFT); lock("Sesión cerrada."); };
   }
   function download(name, text, type) {
     var u = URL.createObjectURL(new Blob([text], { type: type || "application/json" })), a = document.createElement("a");
@@ -464,7 +465,51 @@
     return fetch("https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo + url, {
       method: method, headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
       body: body ? JSON.stringify(body) : undefined, cache: "no-store"
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.message) || ("HTTP " + r.status)); return j; }); });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error((j && j.message) || ("HTTP " + r.status)); e.status = r.status; e.kind = "github"; throw e; }
+        j.__exp = r.headers.get("github-authentication-token-expiration"); return j;
+      });
+    }, function () { var e = new Error("sin conexión"); e.kind = "red"; throw e; });
+  }
+  function explain(e) {
+    if (e.kind === "clave") return "La clave de administrador no es correcta.";
+    if (e.kind === "token") return "El token guardado no se puede abrir con tu clave actual (¿cambiaste la clave de administrador?). Vuelve a pegar y guardar el token.";
+    if (e.kind === "red") return "No hay conexión con GitHub. Comprueba Internet y vuelve a intentarlo.";
+    if (e.kind === "github") {
+      if (e.status === 401) return "GitHub no acepta el token: está mal copiado o ha caducado. Crea uno nuevo y guárdalo. (GitHub: «" + e.message + "»)";
+      if (e.status === 403 || e.status === 404) return "El token no tiene permiso para escribir en el repositorio. En GitHub, edita el token: «Repository access» › Only select repositories › " + CFG.repo + ", y «Permissions › Contents» › Read and write. (GitHub: «" + e.message + "»)";
+      if (e.status === 409 || e.status === 422) return "La versión publicada cambió mientras tanto. Pulsa «Publicar cambios» otra vez. (GitHub: «" + e.message + "»)";
+      return "GitHub respondió con un error " + e.status + ": «" + e.message + "».";
+    }
+    return "Error inesperado: " + e.message;
+  }
+  var LAST = { msg: "", bad: false };
+  function setStatus(msg, bad) { LAST = { msg: msg, bad: !!bad }; var el = $("admStatus"); if (el) { el.textContent = msg; el.className = "status" + (bad ? " bad" : ""); } }
+  function openToken(pw) {
+    var tb = lsGet(TOK);
+    if (!tb) { var e0 = new Error("no token"); e0.kind = "notoken"; return Promise.reject(e0); }
+    return Vault.unlock(VAULT, pw).then(function (u) { if (u.role !== "admin") throw 0; }, function () { throw 0; })
+      .catch(function () { var e = new Error("clave"); e.kind = "clave"; throw e; })
+      .then(function () { return Vault.openWithPassword(VAULT, pw, JSON.parse(tb)); })
+      .catch(function (e) { if (e && e.kind) throw e; var e2 = new Error("token"); e2.kind = "token"; throw e2; });
+  }
+  function currentSha(token) {        // vía listado de la carpeta: funciona aunque el archivo pase de 1 MB
+    return gh("GET", "/contents/data?ref=" + CFG.branch, token).then(function (list) {
+      var f = (Array.isArray(list) ? list : []).filter(function (x) { return x.name === "vault.json"; })[0];
+      return f ? f.sha : undefined;
+    });
+  }
+  /* Borrador cifrado con la clave de contenido: sobrevive a recargas y actualizaciones. */
+  var DRAFT = "derechoMurcia.draft";
+  function saveDraft() {
+    return Vault.update(VAULT, SESSION.key, C).then(function (v) { lsSet(DRAFT, JSON.stringify({ base: VAULT.rev, data: v.data, saved: new Date().toISOString() })); });
+  }
+  function restoreDraft() {
+    var d = null; try { d = JSON.parse(lsGet(DRAFT) || "null"); } catch (e) { d = null; }
+    if (!d || SESSION.role !== "admin") return Promise.resolve();
+    if (d.base !== VAULT.rev) { lsDel(DRAFT); toast("Se descartó un borrador antiguo: se había publicado otra versión."); return Promise.resolve(); }
+    return Vault.readData({ data: d.data }, SESSION.key).then(function (c) { C = c; DIRTY = true; buildIndex(); toast("Tienes cambios sin publicar (Administración)."); }, function () { lsDel(DRAFT); });
   }
   function b64utf8(s) { return Vault.b64(new TextEncoder().encode(s)); }
   function adminVerify(pw) {
@@ -478,6 +523,7 @@
       '<div class="box"><b>Estado</b><p>Cancionero publicado: rev. ' + VAULT.rev + " del " + esc(VAULT.updated.slice(0, 10)) + ". " +
       (pend ? '<span class="pend">Hay cambios sin publicar en este dispositivo.</span>' : "Sin cambios pendientes.") + "</p>" +
       '<p><button type="button" id="admPublish" class="primary"' + (pend ? "" : " disabled") + '>Publicar cambios</button> <button type="button" id="admDiscard"' + (pend ? "" : " disabled") + ">Descartar cambios</button></p>" +
+      '<p id="admStatus" class="status' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(LAST.msg) + "</p>" +
       '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' +
       '<div class="box"><b>Editar canción</b><p>Formato: la primera columna indica el tipo de línea — <code>|</code> acordes, espacio = letra, <code>!</code> indicación; línea vacía = nueva estrofa. Cada acorde va sobre la columna de su carácter. <code>**negrita**</code>, <code>__cursiva__</code>.</p>' +
       '<label for="admSong">Canción</label><select id="admSong">' + opts + "</select>" +
@@ -492,7 +538,7 @@
       '<div class="box"><b>Conexión con GitHub</b><p>' + (tok ? "Token guardado en este dispositivo (cifrado con tu clave de administrador)." : "Sin token: hace falta para publicar.") + "</p>" +
       '<p class="count">Crea en GitHub un «fine-grained personal access token» con acceso solo al repositorio ' + CFG.owner + "/" + CFG.repo + ' y permiso <b>Contents: Read and write</b>.</p>' +
       '<label for="admTok">Token</label><input id="admTok" type="password" autocomplete="off" placeholder="github_pat_…">' +
-      '<p><button type="button" id="admTokSave">Guardar token</button> <button type="button" id="admTokDel"' + (tok ? "" : " disabled") + ">Borrar token</button></p></div>" +
+      '<p><button type="button" id="admTokSave">Guardar token</button> <button type="button" id="admTokDel"' + (tok ? "" : " disabled") + '>Borrar token</button> <button type="button" id="admTest"' + (tok ? "" : " disabled") + ">Probar conexión</button></p></div>" +
       '<div class="box"><b>Copias</b><p><button type="button" id="admExport">Descargar contenido en claro (JSON)</button></p><p class="count">Guárdalo en un lugar privado: no está cifrado.</p></div>';
     var load = function () {
       var id = $("admSong").value, s = C.songs[id];
@@ -519,13 +565,13 @@
       var old = C.songs[p.id] || {};
       C.songs[p.id] = { id: p.id, title: BY[p.id].title, source: old.source || { pages: BY[p.id].pages }, revision: (old.revision || 0) + 1,
         status: "editada", validated: $("admValid").checked, notes: "Editada en la app por el administrador " + new Date().toISOString().slice(0, 10), rows: p.rows };
-      DIRTY = true; buildIndex(); adminPanel(box); $("admSong").value = p.id; load();
-      toast("Guardado en borrador. Pulsa «Publicar cambios» para que lo vean todos.");
+      DIRTY = true; buildIndex(); saveDraft(); adminPanel(box); $("admSong").value = p.id; load();
+      setStatus("Guardado en borrador (se conserva aunque cierres la app). Pulsa «Publicar cambios» para que lo vean todos.");
     };
     $("admContact").onclick = function () {
       var w = $("admCW").value.replace(/\D/g, ""), n = $("admCN").value.trim();
       if (w.length < 9 || !n) { toast("Revisa nombre y número"); return; }
-      C.contact = { name: n, wa: w }; DIRTY = true; adminPanel(box); toast("Contacto guardado en borrador");
+      C.contact = { name: n, wa: w }; DIRTY = true; saveDraft(); adminPanel(box); setStatus("Contacto guardado en borrador.");
     };
     var newPw = function (who) {
       var a = window.prompt("Nueva clave de " + who + " (mínimo 12 caracteres; mejor 4 o 5 palabras):"); if (!a) return null;
@@ -555,50 +601,63 @@
       askPassword("Clave de administrador", "Para guardar el token cifrado en este dispositivo.").then(function (pw) {
         if (!pw) return;
         return adminVerify(pw).then(function () { return Vault.sealWithPassword(VAULT, pw, t); }).then(function (box2) {
-          lsSet(TOK, JSON.stringify(box2)); adminPanel(box); toast("Token guardado");
-        }, function () { toast("Clave de administrador incorrecta"); });
+          lsSet(TOK, JSON.stringify(box2)); setStatus("Token guardado. Pulsa «Probar conexión» para comprobarlo."); adminPanel(box);
+        }, function () { setStatus("Token no guardado: la clave de administrador no es correcta. El token sigue en la casilla; vuelve a pulsar «Guardar token».", true); });
       });
     };
     $("admTokDel").onclick = function () { lsDel(TOK); adminPanel(box); toast("Token borrado"); };
     $("admExport").onclick = function () { download("cancionero_contenido_" + new Date().toISOString().slice(0, 10) + ".plain.json", JSON.stringify(C, null, 1)); };
     $("admDiscard").onclick = function () {
       if (!window.confirm("¿Descartar los cambios sin publicar?")) return;
-      DIRTY = false; PENDING_VAULT = null;
+      DIRTY = false; PENDING_VAULT = null; lsDel(DRAFT);
       Vault.readData(VAULT, SESSION.key).then(function (c) { C = c; buildIndex(); adminPanel(box); toast("Cambios descartados"); });
     };
     $("admPublish").onclick = function () { publish().then(function () { adminPanel(box); }); };
+    $("admTest").onclick = function () { testConnection(); };
   }
   function publish() {
-    var tb = lsGet(TOK);
-    if (!tb) { toast("Primero guarda el token de GitHub"); return Promise.resolve(); }
-    return askPassword("Publicar cambios", "Confirma con tu clave de administrador actual.").then(function (pw) {
+    if (!lsGet(TOK)) { setStatus("Falta el token de GitHub: pégalo en «Conexión con GitHub» y pulsa «Guardar token».", true); return Promise.resolve(); }
+    return askPassword("Publicar cambios", "Confirma con tu clave de administrador.").then(function (pw) {
       if (!pw) return;
-      var token, base = PENDING_VAULT || VAULT, nextRaw = (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw;
-      return adminVerify(pw).then(function () {
-        return Vault.openWithPassword(VAULT, pw, JSON.parse(tb)).catch(function () { throw new Error("token: vuelve a guardar el token de GitHub con tu clave actual"); });
-      }).then(function (t) {
-        token = t;
-        return Vault.keyFromRaw(nextRaw);
-      }).then(function (k) {
-        return DIRTY ? Vault.update(base, k, C) : base;
-      }).then(function (nv) {
-        delete nv._raw;
-        nv = Object.assign({}, nv, { rev: (VAULT.rev || 0) + 1, updated: new Date().toISOString() });
-        toast("Publicando…");
-        return gh("GET", "/contents/" + CFG.path + "?ref=" + CFG.branch, token).then(function (f) { return f.sha; }, function () { return undefined; }).then(function (sha) {
+      var token, base = PENDING_VAULT || VAULT, nextRaw = (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw, nv;
+      setStatus("Publicando… (no cierres la app)");
+      return openToken(pw).then(function (t) { token = t; return Vault.keyFromRaw(nextRaw); })
+        .then(function (k) { return DIRTY ? Vault.update(base, k, C) : base; })
+        .then(function (v) {
+          nv = Object.assign({}, v, { rev: (VAULT.rev || 0) + 1, updated: new Date().toISOString() }); delete nv._raw;
+          return currentSha(token);
+        })
+        .then(function (sha) {
           return gh("PUT", "/contents/" + CFG.path, token, { message: "Cancionero rev. " + nv.rev + " (publicado desde la app)", content: b64utf8(JSON.stringify(nv)), sha: sha, branch: CFG.branch });
-        }).then(function () {
-          VAULT = nv; DIRTY = false; PENDING_VAULT = null;
+        })
+        .then(function () {
+          VAULT = nv; DIRTY = false; PENDING_VAULT = null; lsDel(DRAFT);
           return Vault.keyFromRaw(nextRaw).then(function (k) {
             SESSION.key = k; SESSION.raw = nextRaw;
             if (lsGet(SESS)) lsSet(SESS, JSON.stringify({ role: "admin", raw: nextRaw }));
-            buildIndex(); toast("Publicado: rev. " + nv.rev + ". Los móviles lo recibirán en unos minutos.");
-            return Vault.sealWithPassword(nv, pw, token).then(function (b) { lsSet(TOK, JSON.stringify(b)); });   // el cofre nuevo puede tener otra sal
+            buildIndex();
+            setStatus("Publicado: rev. " + nv.rev + ". GitHub lo actualiza en 1–2 minutos; los móviles lo reciben al abrir la app con conexión.");
+            return Vault.sealWithPassword(nv, pw, token).then(function (b) { lsSet(TOK, JSON.stringify(b)); });
           });
-        });
-      }).catch(function (e) {
-        toast(/rol|clave/.test(e.message) ? "Clave de administrador incorrecta" : "No se pudo publicar: " + e.message);
-      });
+        })
+        .catch(function (e) { setStatus("No se ha publicado. " + explain(e), true); });
+    });
+  }
+  function testConnection() {
+    if (!lsGet(TOK)) { setStatus("No hay token guardado en este dispositivo.", true); return Promise.resolve(); }
+    return askPassword("Probar conexión", "Confirma con tu clave de administrador.").then(function (pw) {
+      if (!pw) return;
+      setStatus("Comprobando…");
+      var token;
+      return openToken(pw).then(function (t) { token = t; return gh("GET", "", token); })
+        .then(function (repo) {
+          var exp = repo.__exp ? " Caduca: " + repo.__exp.slice(0, 10) + "." : "";
+          return currentSha(token).then(function (sha) {
+            setStatus("Conexión correcta: el token abre " + repo.full_name + " y ve el cancionero publicado" + (sha ? "" : " (aún sin archivo)") + "." + exp +
+              " El permiso de escritura se confirma al publicar; si falla, aquí verás el motivo.");
+          });
+        })
+        .catch(function (e) { setStatus("Prueba fallida. " + explain(e), true); });
     });
   }
 
