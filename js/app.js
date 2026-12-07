@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.0";
+  var APPVER = "1.0.1";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -338,14 +338,14 @@
     return "<h2>Biblioteca de acordes</h2><p>Toca un diagrama para ampliarlo. Las posiciones alternativas se añadirán cuando se validen.</p>" +
       '<div class="lib">' + ids.map(function (cid) {
         var ch = DB.chords[cid];
-        return '<div class="libitem">' + Render.diagramCard(cid, ch, false) + '<p class="libmeta">' + esc(ch.name || cid) + " · " + (stl[ch.status] || "") +
+        return '<div class="libitem">' + Render.diagramCard(cid, ch, false) + '<p class="libmeta">' + esc(ch.name || cid) + " (" + esc(Render.english(cid)) + ") · " + (stl[ch.status] || "") +
           "<br><span>" + esc((used[cid] || []).join(", ")) + "</span></p></div>";
       }).join("") + "</div>";
   }
   function bindCard(c) {
     var open = function () {
       var id = c.dataset.chord, info = DB.chords[id] || {}, svg = c.querySelector("svg");
-      overlay('<h2 id="ovTitle">' + esc(id) + "</h2><p>" + esc(info.name || "") + "</p>" + (svg ? svg.outerHTML : "<p>Digitación por confirmar</p>") +
+      overlay('<h2 id="ovTitle">' + esc(id) + " = " + esc(Render.english(id)) + "</h2><p>" + esc(info.name || "") + "</p>" + (svg ? svg.outerHTML : "<p>Digitación por confirmar</p>") +
         "<p>" + (info.status === "validada" ? "Digitación validada." : "Digitación pendiente de validar.") + (info.barre ? " Con cejilla." : "") + '</p><p><button type="button" data-close>Cerrar</button></p>');
     };
     c.onclick = open;

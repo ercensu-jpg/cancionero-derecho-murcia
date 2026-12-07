@@ -81,10 +81,16 @@
     o.push("</svg>");
     return o.join("");
   }
+  /* Nombre en notación inglesa: Lam -> Am, Sol7 -> G7, Do#m -> C#m. */
+  var EN = { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", si: "B" };
+  function english(id) {
+    var m = /^(do|re|mi|fa|sol|la|si)(#|b)?(.*)$/i.exec(id || "");
+    return m ? EN[m[1].toLowerCase()] + (m[2] || "") + m[3] : "";
+  }
   function diagramCard(cid, ch, isNew) {
     var pend = !ch || !ch.frets;
     return '<figure class="card' + (isNew ? " new" : "") + (pend ? " pend" : "") + '" data-chord="' + esc(cid) + '" tabindex="0" title="' + esc((ch && ch.name) || cid) + '">' +
-      "<figcaption><b>" + esc(cid) + "</b>" + (isNew ? '<i class="nw">nuevo</i>' : "") + "</figcaption>" + diagramSVG(ch) + "</figure>";
+      "<figcaption><span class=\"cn\"><b>" + esc(cid) + "</b>" + (isNew ? '<i class="nw">nuevo</i>' : "") + '</span><span class="en">' + esc(english(cid)) + "</span></figcaption>" + diagramSVG(ch) + "</figure>";
   }
 
   /* ------------------------------------------------------------ versos */
@@ -271,6 +277,6 @@
   }
 
   var api = { isChord: isChord, songSymbols: songSymbols, chordIds: chordIds, difficulty: difficulty, diagramSVG: diagramSVG,
-    diagramCard: diagramCard, renderSong: renderSong, renderLine: renderLine, toText: toText, fromText: fromText, esc: esc };
+    diagramCard: diagramCard, english: english, renderSong: renderSong, renderLine: renderLine, toText: toText, fromText: fromText, esc: esc };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Render = api;
 })(this);
