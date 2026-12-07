@@ -1,0 +1,6 @@
+# Datos musicales en claro: NUNCA al repositorio (el repo solo lleva data/vault.json cifrado)
+private/
+*.plain.json
+node_modules/
+__pycache__/
+tests/_*

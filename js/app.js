@@ -1,0 +1,788 @@
+/* Cancionero digital · Tuna de Derecho de Murcia · aplicación instalable (PWA)
+ * - Acceso con clave: el contenido está cifrado (js/vault.js); dos perfiles: usuario y administrador.
+ * - Solo el administrador puede publicar cambios: necesita su clave y un token de GitHub que
+ *   se guarda cifrado únicamente en su dispositivo.
+ */
+(function () {
+  "use strict";
+  var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
+  var APPVER = "1.0.0";
+  var $ = function (id) { return document.getElementById(id); };
+  var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
+  var esc = Render.esc;
+  var norm = function (s) { return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); };
+  var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  var collator = (window.Intl && Intl.Collator) ? new Intl.Collator("es", { sensitivity: "base" }) : null;
+  var cmp = function (a, b) { return collator ? collator.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0); };
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  var STATUS = ["Pendiente", "Aprendiendo", "Dominada"];
+  var KEY = "derechoMurcia.v3", SESS = "derechoMurcia.session", TOK = "derechoMurcia.ghtoken";
+  var DEF = { home: "az", mode: "learn", night: false, diagrams: true, fingers: true, fresh: true, fit: true,
+    awake: true, size: 18, weight: 500, lh: 1.2, cols2: false, review: false };
+  var LIM = { size: [12, 40], lh: [1, 1.8] };
+
+  /* ------------------------------------------------------------ estado de contenido */
+  var VAULT = null, SESSION = null, C = null;    // cofre, {role, raw, key}, contenido descifrado
+  var SONGS = [], BY = {}, BYNUM = {}, DB = null, DIRTY = false, PENDING_VAULT = null;
+
+  function buildIndex() {
+    SONGS = C.catalog.slice().sort(function (a, b) { return a.order - b.order; });
+    BY = {}; BYNUM = {};
+    DB = { chords: C.chords, aliases: C.aliases };
+    var union = [];
+    SONGS.forEach(function (m) {
+      BY[m.id] = m; BYNUM[m.num] = m.id;
+      var s = C.songs[m.id];
+      if (s) {
+        m.has = 1; m.chordsIds = Render.chordIds(s, DB);
+        m.fresh = m.chordsIds.filter(function (c) { return union.indexOf(c) < 0; });
+        m.diff = Render.difficulty(m.chordsIds, DB);
+        m.review = 0; m.anchors = 0;
+        s.rows.forEach(function (r) { (r.chords || []).forEach(function (c) { if (c.i !== undefined) m.anchors++; if (c.r) m.review++; }); });
+        m.chordsIds.forEach(function (c) { if (union.indexOf(c) < 0) union.push(c); });
+      } else {
+        m.has = 0; m.chordsIds = []; m.fresh = []; m.diff = "pendiente";
+        (m.v05_chords || []).forEach(function (c) { if (union.indexOf(c) < 0) union.push(c); });
+      }
+    });
+    var n = SONGS.filter(function (s) { return s.has; }).length;
+    $("homeSub").textContent = SONGS.length + " canciones · 4 grupos · " + n + " fichas disponibles";
+    $("fineprint").textContent = "Cancionero rev. " + VAULT.rev + " (" + VAULT.updated.slice(0, 10) + ") · app " + APPVER +
+      " · perfil " + (SESSION.role === "admin" ? "administrador" : "usuario") + ". Uso interno de la Tuna de Derecho de Murcia.";
+    $("brandSub").textContent = SESSION.role === "admin" ? "Cancionero · administrador" : "Cancionero";
+    $("adminTab").hidden = SESSION.role !== "admin";
+    $("editSong").hidden = SESSION.role !== "admin";
+  }
+
+  /* ------------------------------------------------------------ persistencia personal */
+  var canPersist = true;
+  function emptyStore() { return { v: 3, prefs: Object.assign({}, DEF), fav: [], status: {}, sets: [], last: "" }; }
+  function cleanPrefs(p) {
+    var o = Object.assign({}, DEF);
+    if (!p || typeof p !== "object") return o;
+    ["night", "diagrams", "fingers", "fresh", "fit", "awake", "cols2", "review"].forEach(function (k) { if (typeof p[k] === "boolean") o[k] = p[k]; });
+    if (["az", "groups", "fav"].indexOf(p.home) >= 0) o.home = p.home;
+    if (p.home === "all") o.home = "groups";
+    if (["learn", "perform", "sing"].indexOf(p.mode) >= 0) o.mode = p.mode;
+    if (["learn", "perform", "sing"].indexOf(p.view) >= 0) o.mode = p.view;
+    if (typeof p.size === "number" && p.size >= LIM.size[0] && p.size <= LIM.size[1]) o.size = p.size;
+    if ([400, 500, 700].indexOf(p.weight) >= 0) o.weight = p.weight;
+    if (typeof p.lh === "number" && p.lh >= LIM.lh[0] && p.lh <= LIM.lh[1]) o.lh = Math.round(p.lh * 100) / 100;
+    return o;
+  }
+  function cleanData(d, numeric) {
+    var rep = { ignored: 0 };
+    var id = function (x) {
+      if (numeric || typeof x === "number" || /^\d+$/.test(String(x))) return BYNUM[+x] || null;
+      return BY[x] ? x : null;
+    };
+    var out = emptyStore();
+    out.prefs = cleanPrefs(d.prefs || (typeof d.night === "boolean" ? { night: d.night } : null));
+    if (Array.isArray(d.fav)) d.fav.forEach(function (x) { var i = id(x); if (i && out.fav.indexOf(i) < 0) out.fav.push(i); else rep.ignored++; });
+    if (d.status && typeof d.status === "object") Object.keys(d.status).forEach(function (k) {
+      var i = id(k), v = +d.status[k];
+      if (i && (v === 0 || v === 1 || v === 2)) { if (v) out.status[i] = v; } else rep.ignored++;
+    });
+    var sets = d.sets;
+    if (sets && !Array.isArray(sets) && typeof sets === "object") sets = Object.keys(sets).map(function (n) { return { name: n, items: d.sets[n] }; });
+    if (Array.isArray(sets)) sets.forEach(function (s) {
+      if (!s || typeof s.name !== "string" || !s.name.trim() || !Array.isArray(s.items)) { rep.ignored++; return; }
+      var name = s.name.trim().slice(0, 60);
+      if (out.sets.some(function (x) { return x.name === name; })) { rep.ignored++; return; }
+      var items = [];
+      s.items.forEach(function (x) { var i = id(x); if (i && items.indexOf(i) < 0) items.push(i); else rep.ignored++; });
+      out.sets.push({ name: name, items: items });
+    });
+    var l = id(d.last); if (l) out.last = l;
+    out._rep = rep;
+    return out;
+  }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } }
+  function loadStore() {
+    try { var t = "__t" + Date.now(); localStorage.setItem(t, "1"); localStorage.removeItem(t); } catch (e) { canPersist = false; return emptyStore(); }
+    try {
+      var raw = lsGet(KEY);
+      if (raw) { var s = cleanData(JSON.parse(raw), false); delete s._rep; return s; }
+      var old = lsGet("derechoMurciaV2");
+      if (old) { var m = cleanData(JSON.parse(old), true); delete m._rep; m.migrated = "v0.5"; return m; }
+    } catch (e) { /* datos dañados */ }
+    return emptyStore();
+  }
+  var store = emptyStore(), prefs = store.prefs;
+  function save() {
+    if (!canPersist) return;
+    if (!lsSet(KEY, JSON.stringify({ v: 3, prefs: prefs, fav: store.fav, status: store.status, sets: store.sets, last: store.last }))) { canPersist = false; $("persistWarn").hidden = false; }
+  }
+
+  /* ------------------------------------------------------------ utilidades UI */
+  var toastT;
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("on"); }, 2600); }
+  function code(s) { return "G" + s.group + "·" + pad(s.pos); }
+  function groupName(n) { return C.groups[n - 1].name; }
+  function overlay(html, onReady) {
+    var o = $("overlay"); o.innerHTML = '<div class="ovbox">' + html + "</div>"; o.hidden = false;
+    var close = function () { o.hidden = true; o.innerHTML = ""; document.removeEventListener("keydown", k); };
+    var k = function (e) { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", k);
+    o.onclick = function (e) { if (e.target === o || e.target.closest("[data-close]")) close(); };
+    if (onReady) onReady(o, close);
+    var f = o.querySelector("input,button"); if (f) f.focus();
+  }
+  function askPassword(title, why) {
+    return new Promise(function (res) {
+      overlay('<h2 id="ovTitle">' + esc(title) + "</h2><p>" + esc(why) + '</p><p><input id="ovPw" type="password" autocomplete="current-password" style="width:100%;min-height:46px;border:1px solid #999;border-radius:8px;padding:8px;font-size:16px"></p>' +
+        '<p><button type="button" id="ovOk">Continuar</button></p><p><button type="button" data-close>Cancelar</button></p>', function (o, close) {
+        var done = function () { var v = $("ovPw").value; close(); res(v || null); };
+        $("ovOk").onclick = done; $("ovPw").onkeydown = function (e) { if (e.key === "Enter") done(); };
+        o.addEventListener("click", function (e) { if (e.target.closest("[data-close]")) res(null); });
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ acceso */
+  function fetchVault() {
+    return fetch("data/vault.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); });
+  }
+  function unlockWith(password, remember) {
+    return Vault.unlock(VAULT, password).then(function (u) {
+      SESSION = { role: u.role, raw: Vault.b64(u.raw), key: u.key };
+      if (remember) lsSet(SESS, JSON.stringify({ role: u.role, raw: SESSION.raw })); else lsDel(SESS);
+      return Vault.readData(VAULT, u.key);
+    });
+  }
+  function enter(content) {
+    C = content; buildIndex();
+    store = loadStore(); prefs = store.prefs;
+    if (!canPersist) $("persistWarn").hidden = false;
+    if (store.migrated) save();
+    tab = prefs.home;
+    document.body.classList.remove("locked"); $("app").hidden = false;
+    applyGlobal(); route();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
+  }
+  function lock(msg) {
+    SESSION = null; C = null; current = "";
+    document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
+    $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
+  }
+  $("lockForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var pw = $("pw").value; if (!pw) return;
+    $("unlockBtn").disabled = true; $("lockMsg").textContent = "Comprobando…";
+    (VAULT ? Promise.resolve() : fetchVault().then(function (v) { VAULT = v; })).then(function () {
+      return unlockWith(pw, $("remember").checked);
+    }).then(function (c) { $("lockMsg").textContent = ""; $("pw").value = ""; enter(c); toast(SESSION.role === "admin" ? "Perfil de administrador" : "Bienvenido"); },
+      function (err) { $("lockMsg").textContent = /clave/.test(err && err.message) ? "Clave incorrecta." : "No se pudo cargar el cancionero. Comprueba la conexión la primera vez."; })
+      .then(function () { $("unlockBtn").disabled = false; });
+  });
+  function boot() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        reg.addEventListener("updatefound", function () {
+          var w = reg.installing; if (!w) return;
+          w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) $("updateBanner").hidden = false; });
+        });
+      }).catch(function () { /* sin SW: funciona igualmente en línea */ });
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloaded && window.__wantReload) { reloaded = true; location.reload(); } });
+    }
+    $("updateBanner").onclick = function () {
+      window.__wantReload = true;
+      navigator.serviceWorker.getRegistration().then(function (r) { if (r && r.waiting) r.waiting.postMessage("skipWaiting"); else location.reload(); });
+    };
+    fetchVault().then(function (v) {
+      VAULT = v;
+      var s = null; try { s = JSON.parse(lsGet(SESS) || "null"); } catch (e) { s = null; }
+      if (!s || !s.raw) { lock(); return; }
+      return Vault.keyFromRaw(s.raw).then(function (key) {
+        return Vault.readData(VAULT, key).then(function (c) { SESSION = { role: s.role === "admin" ? "admin" : "user", raw: s.raw, key: key }; enter(c); },
+          function () { lsDel(SESS); lock("La clave de acceso ha cambiado. Introduce la nueva."); });
+      });
+    }).catch(function () { lock("No se pudo cargar el cancionero. La primera vez necesitas conexión."); });
+  }
+
+  /* ------------------------------------------------------------ inicio */
+  var tab = "az", homeY = 0;
+  function songRow(s, label) {
+    var st = store.status[s.id] || 0, fav = store.fav.indexOf(s.id) >= 0;
+    var meta = (fav ? "★ " : "") + STATUS[st] + "<br>" + (s.has ? "dif. " + s.diff : '<span class="pdb">ficha pendiente</span>');
+    return '<button type="button" class="song" data-id="' + s.id + '"><span class="num">' + (label || code(s)) +
+      '</span><span class="t">' + esc(s.title) + '</span><span class="m">' + meta + "</span></button>";
+  }
+  function filtered(list) { var q = norm($("q").value.trim()); return q ? list.filter(function (s) { return norm(s.title).indexOf(q) >= 0; }) : list; }
+  function renderHome() {
+    qa("#tabs button").forEach(function (b) { b.setAttribute("aria-current", b.dataset.tab === tab ? "true" : "false"); });
+    $("q").parentNode.hidden = ["az", "groups", "fav", "learn"].indexOf(tab) < 0;
+    var last = BY[store.last];
+    $("resume").hidden = !last;
+    if (last) $("resume").innerHTML = "Continuar: <b>" + esc(last.title) + "</b>";
+    var p = $("panel"), h = "";
+    if (tab === "az") {
+      var ids = filtered(SONGS.slice().sort(function (a, b) { return cmp(a.title, b.title); })), letters = [];
+      ids.forEach(function (s) { var L = norm(s.title).charAt(0).toUpperCase(); if (letters.indexOf(L) < 0) letters.push(L); });
+      h = '<h2>Todas las canciones <span class="count">' + ids.length + " de " + SONGS.length + "</span></h2>";
+      h += '<nav class="aznav" aria-label="Saltar a letra">' + letters.map(function (L) { return '<button type="button" data-letter="' + L + '">' + L + "</button>"; }).join("") + "</nav>";
+      h += letters.map(function (L) {
+        return '<section class="azsec" id="az-' + L + '"><h3>' + L + "</h3>" + ids.filter(function (s) { return norm(s.title).charAt(0).toUpperCase() === L; }).map(function (s) { return songRow(s); }).join("") + "</section>";
+      }).join("");
+      if (!ids.length) h += '<p class="empty">No hay canciones que coincidan con «' + esc($("q").value) + "».</p>";
+    } else if (tab === "groups") {
+      var q = $("q").value.trim(), any = false;
+      h = "<h2>Grupos de aprendizaje</h2><p>Itinerario recomendado. Grupos 1 y 2 fijados; 3 y 4, propuesta ajustable.</p>";
+      C.groups.forEach(function (g) {
+        var list = filtered(SONGS.filter(function (s) { return s.group === g.n; }));
+        if (!list.length) return; any = true;
+        h += '<details class="grp"' + (g.n === 1 || q ? " open" : "") + '><summary><span class="gnum">' + g.n + "</span><span>" + esc(g.name) +
+          ' <span class="gfix">' + (g.fixed ? "fijado" : "propuesta") + '</span></span><span class="count">' + list.length + "</span></summary>" +
+          list.map(function (s) { return songRow(s, pad(s.order)); }).join("") + "</details>";
+      });
+      if (!any) h += '<p class="empty">No hay coincidencias.</p>';
+    } else if (tab === "fav") {
+      var fl = filtered(SONGS.filter(function (s) { return store.fav.indexOf(s.id) >= 0; }));
+      h = '<h2>Favoritas <span class="count">' + fl.length + "</span></h2>" + (fl.length ? fl.map(function (s) { return songRow(s); }).join("") :
+        '<p class="empty">Aún no tienes favoritas. Márcalas desde su ficha con ☆.</p>');
+    } else if (tab === "learn") {
+      var dom = SONGS.filter(function (s) { return store.status[s.id] === 2; }).length, lrn = SONGS.filter(function (s) { return store.status[s.id] === 1; }).length;
+      h = "<h2>Mi aprendizaje</h2><p><b>" + dom + "</b> dominadas · <b>" + lrn + "</b> aprendiendo · " + (SONGS.length - dom - lrn) + " pendientes</p>" +
+        '<div class="bar" role="img" aria-label="' + dom + ' de 66 dominadas"><i style="width:' + (dom / SONGS.length * 100) + '%"></i></div>';
+      C.groups.forEach(function (g) {
+        var gl = SONGS.filter(function (s) { return s.group === g.n; }), gd = gl.filter(function (s) { return store.status[s.id] === 2; }).length;
+        h += "<h3>" + g.n + ". " + esc(g.name) + ' <span class="count">' + gd + "/" + gl.length + "</span></h3>" +
+          '<div class="bar" role="img" aria-label="' + gd + " de " + gl.length + '"><i style="width:' + (gd / gl.length * 100) + '%"></i></div>' +
+          filtered(gl).map(function (s) { return songRow(s, pad(s.order)); }).join("");
+      });
+    } else if (tab === "sets") h = renderSets();
+    else if (tab === "chords") h = renderLibrary();
+    else if (tab === "suggest") h = '<div id="sugBox"></div>';
+    else if (tab === "settings") h = renderSettings();
+    else if (tab === "admin" && SESSION.role === "admin") h = '<div id="admBox" class="adm"></div>';
+    p.innerHTML = h;
+    if (tab === "suggest") suggestForm($("sugBox"), "");
+    if (tab === "settings") bindSettings();
+    if (tab === "sets") bindSets();
+    if (tab === "chords") qa(".lib .card", p).forEach(bindCard);
+    if (tab === "admin" && SESSION.role === "admin") adminPanel($("admBox"));
+  }
+  $("panel").addEventListener("click", function (e) {
+    var b = e.target.closest(".song[data-id]");
+    if (b) { go(b.dataset.id, b.dataset.ctx || ""); return; }
+    var l = e.target.closest("[data-letter]");
+    if (l) { var s = $("az-" + l.dataset.letter); if (s) s.scrollIntoView({ block: "start" }); }
+  });
+  $("tabs").addEventListener("click", function (e) { var b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; renderHome(); } });
+  $("q").addEventListener("input", renderHome);
+  $("resume").addEventListener("click", function () { if (BY[store.last]) go(store.last); });
+
+  /* ------------------------------------------------------------ repertorios */
+  function renderSets() {
+    var h = "<h2>Mis repertorios</h2><p>Listas para ensayos y actuaciones. Añade canciones desde su ficha (Aa › + Repertorio).</p>" +
+      '<label for="newSet">Nueva lista</label><input id="newSet" type="text" maxlength="60" placeholder="Ej.: Ronda del sábado"><p><button type="button" id="mkSet" class="primary">Crear lista</button></p>';
+    if (!store.sets.length) return h + '<p class="empty">Todavía no hay listas.</p>';
+    store.sets.forEach(function (s, si) {
+      h += '<details class="setitem" open><summary><b>' + esc(s.name) + '</b> <span class="count">' + s.items.length + " canciones</span></summary>";
+      s.items.forEach(function (id, k) {
+        var x = BY[id];
+        h += '<div class="setrow">' + songRow(x, (k + 1) + "").replace('class="song"', 'class="song" data-ctx="set:' + si + '"') +
+          '<button type="button" class="mini" data-act="up" data-s="' + si + '" data-k="' + k + '" aria-label="Subir ' + esc(x.title) + '"' + (k ? "" : " disabled") + ">↑</button>" +
+          '<button type="button" class="mini" data-act="down" data-s="' + si + '" data-k="' + k + '" aria-label="Bajar ' + esc(x.title) + '"' + (k < s.items.length - 1 ? "" : " disabled") + ">↓</button>" +
+          '<button type="button" class="mini danger" data-act="rm" data-s="' + si + '" data-k="' + k + '" aria-label="Quitar ' + esc(x.title) + '">✕</button></div>';
+      });
+      if (!s.items.length) h += '<p class="empty">Lista vacía.</p>';
+      h += '<p><button type="button" class="danger" data-act="del" data-s="' + si + '">Eliminar lista</button></p></details>';
+    });
+    return h;
+  }
+  function bindSets() {
+    $("mkSet").onclick = function () {
+      var n = $("newSet").value.trim().slice(0, 60);
+      if (!n) { toast("Escribe un nombre"); return; }
+      if (store.sets.some(function (s) { return s.name === n; })) { toast("Ya existe una lista con ese nombre"); return; }
+      store.sets.push({ name: n, items: [] }); save(); renderHome(); toast("Lista creada");
+    };
+    qa("[data-act]", $("panel")).forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var s = store.sets[+b.dataset.s], k = +b.dataset.k, a = b.dataset.act;
+        if (a === "up" && k > 0) s.items.splice(k - 1, 0, s.items.splice(k, 1)[0]);
+        else if (a === "down" && k < s.items.length - 1) s.items.splice(k + 1, 0, s.items.splice(k, 1)[0]);
+        else if (a === "rm") s.items.splice(k, 1);
+        else if (a === "del") { if (!window.confirm("¿Eliminar la lista «" + s.name + "»? Las canciones no se borran.")) return; store.sets.splice(+b.dataset.s, 1); }
+        save(); renderHome();
+      };
+    });
+  }
+  function addToSet(id) {
+    var s = BY[id];
+    overlay('<h2 id="ovTitle">Añadir a repertorio</h2><p>' + esc(s.title) + "</p>" +
+      store.sets.map(function (x, i) { var inn = x.items.indexOf(id) >= 0; return '<p><button type="button" data-si="' + i + '"' + (inn ? " disabled" : "") + ">" + esc(x.name) + (inn ? " ✓" : "") + "</button></p>"; }).join("") +
+      '<p><input id="ovNew" type="text" maxlength="60" placeholder="Nueva lista" style="width:100%;min-height:44px;border:1px solid #999;border-radius:8px;padding:8px"></p>' +
+      '<p><button type="button" id="ovMk">Crear y añadir</button></p><p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
+      qa("[data-si]", o).forEach(function (b) { b.onclick = function () { store.sets[+b.dataset.si].items.push(id); save(); close(); toast("Añadida a " + store.sets[+b.dataset.si].name); }; });
+      $("ovMk").onclick = function () {
+        var n = $("ovNew").value.trim().slice(0, 60); if (!n) return;
+        var ex = store.sets.filter(function (x) { return x.name === n; })[0];
+        if (ex) { if (ex.items.indexOf(id) < 0) ex.items.push(id); } else store.sets.push({ name: n, items: [id] });
+        save(); close(); toast("Añadida a " + n);
+      };
+    });
+  }
+
+  /* ------------------------------------------------------------ biblioteca */
+  function renderLibrary() {
+    var used = {};
+    SONGS.forEach(function (s) { s.chordsIds.forEach(function (c) { (used[c] = used[c] || []).push(s.title); }); });
+    var ids = Object.keys(DB.chords).sort(function (a, b) { return cmp(a, b); });
+    var stl = { validada: "digitación validada", referencia: "digitación de referencia", estandar: "posición habitual, por confirmar", pendiente: "digitación por confirmar" };
+    return "<h2>Biblioteca de acordes</h2><p>Toca un diagrama para ampliarlo. Las posiciones alternativas se añadirán cuando se validen.</p>" +
+      '<div class="lib">' + ids.map(function (cid) {
+        var ch = DB.chords[cid];
+        return '<div class="libitem">' + Render.diagramCard(cid, ch, false) + '<p class="libmeta">' + esc(ch.name || cid) + " · " + (stl[ch.status] || "") +
+          "<br><span>" + esc((used[cid] || []).join(", ")) + "</span></p></div>";
+      }).join("") + "</div>";
+  }
+  function bindCard(c) {
+    var open = function () {
+      var id = c.dataset.chord, info = DB.chords[id] || {}, svg = c.querySelector("svg");
+      overlay('<h2 id="ovTitle">' + esc(id) + "</h2><p>" + esc(info.name || "") + "</p>" + (svg ? svg.outerHTML : "<p>Digitación por confirmar</p>") +
+        "<p>" + (info.status === "validada" ? "Digitación validada." : "Digitación pendiente de validar.") + (info.barre ? " Con cejilla." : "") + '</p><p><button type="button" data-close>Cerrar</button></p>');
+    };
+    c.onclick = open;
+    c.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+  }
+
+  /* ------------------------------------------------------------ contactar con el administrador */
+  var CATS = ["Corrección de acordes", "Corrección de letra", "Introducción", "Digitación", "Ritmo / acompañamiento", "Aportar grabación", "Nueva canción", "Grupo / orden", "Problema de la aplicación", "Otras sugerencias"];
+  function waUrl(text) { return "https://wa.me/" + C.contact.wa + "?text=" + encodeURIComponent(text); }
+  function suggestForm(box, songId) {
+    var opts = '<option value="">Comentario general</option>' + SONGS.slice().sort(function (a, b) { return cmp(a.title, b.title); })
+      .map(function (s) { return '<option value="' + s.id + '"' + (s.id === songId ? " selected" : "") + ">" + esc(s.title) + "</option>"; }).join("");
+    box.innerHTML = "<h2>Contactar con el administrador</h2><p>Envía a " + esc(C.contact.name) + " una sugerencia o corrección. Se prepara el mensaje en WhatsApp; revísalo y envíalo allí. " +
+      "Nada cambia en el cancionero hasta que el administrador lo revise y lo publique.</p>" +
+      '<label for="sgT">Tipo</label><select id="sgT">' + CATS.map(function (c) { return "<option>" + c + "</option>"; }).join("") + "</select>" +
+      '<label for="sgS">Canción</label><select id="sgS">' + opts + "</select>" +
+      '<label for="sgN">Nombre o mote (opcional)</label><input id="sgN" type="text" maxlength="60" autocomplete="nickname">' +
+      '<label for="sgC">Comentario</label><textarea id="sgC" rows="5" maxlength="1500" placeholder="Ej.: en el segundo verso el La7 va sobre «tie-»"></textarea>' +
+      '<p><a id="sgGo" class="btn primary" style="display:inline-flex;align-items:center;text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a> ' +
+      '<a id="sgVoice" class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer">Nota de voz</a></p>' +
+      '<p class="count">Requiere conexión y WhatsApp. Para audio se abre la conversación y grabas allí la nota de voz.</p>';
+    var upd = function () {
+      var s = BY[$("sgS").value], n = $("sgN").value.trim(), t = $("sgT").value, c = $("sgC").value.trim();
+      var head = "CANCIONERO DERECHO MURCIA\nTipo: " + t + "\nCanción: " + (s ? s.title + " (" + code(s) + ")" : "General") + (n ? "\nDe: " + n : "");
+      $("sgGo").href = waUrl(head + "\n\n" + (c || "(sin comentario)") + "\n\n[rev. " + VAULT.rev + "]");
+      $("sgVoice").href = waUrl(head + "\n\nTe envío a continuación una nota de voz / grabación." + (c ? "\n" + c : "") + "\n\n[rev. " + VAULT.rev + "]");
+    };
+    qa("select,input,textarea", box).forEach(function (el) { el.addEventListener("input", upd); el.addEventListener("change", upd); });
+    upd();
+  }
+
+  /* ------------------------------------------------------------ ajustes y copias */
+  function renderSettings() {
+    var sel = function (k, label, opts) {
+      return '<label for="p-' + k + '">' + label + '</label><select id="p-' + k + '" data-p="' + k + '">' + opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (String(prefs[k]) === String(o[0]) ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
+    };
+    var chk = function (k, label) { return '<label class="chk"><input type="checkbox" data-p="' + k + '"' + (prefs[k] ? " checked" : "") + ">" + label + "</label>"; };
+    return "<h2>Ajustes</h2><p>Se guardan automáticamente en este dispositivo.</p>" +
+      sel("home", "Pantalla de inicio", [["az", "Todas A–Z"], ["groups", "Grupos"], ["fav", "Favoritas"]]) +
+      sel("mode", "Modo de lectura", [["learn", "Aprendizaje"], ["perform", "Actuación"], ["sing", "Cantante"]]) +
+      chk("fit", "Ajustar la letra a la pantalla (tamaño automático)") +
+      '<label for="p-size">Tamaño de letra manual: <output id="o-size">' + prefs.size + ' px</output></label><div class="rng"><input id="p-size" data-p="size" type="range" min="' + LIM.size[0] + '" max="' + LIM.size[1] + '" step="1" value="' + prefs.size + '"></div>' +
+      sel("weight", "Grosor de la letra", [[400, "Normal (400)"], [500, "Medium (500, recomendado)"], [700, "Negrita (700)"]]) +
+      '<label for="p-lh">Interlineado: <output id="o-lh">' + prefs.lh.toFixed(2) + '</output></label><div class="rng"><input id="p-lh" data-p="lh" type="range" min="' + LIM.lh[0] + '" max="' + LIM.lh[1] + '" step="0.05" value="' + prefs.lh + '"></div>' +
+      chk("diagrams", "Mostrar diagramas (aprendizaje)") + chk("fingers", "Numeración de dedos") + chk("fresh", "Destacar acordes nuevos") +
+      chk("night", "Modo nocturno") + chk("awake", "Mantener la pantalla encendida (si el dispositivo lo permite)") +
+      chk("cols2", "Dos columnas en horizontal") + (SESSION.role === "admin" ? chk("review", "Marcar anclajes pendientes de revisión") : "") +
+      '<p><button type="button" id="resetPrefs">Restablecer ajustes</button></p><p class="count">Restablecer no borra favoritas, progreso ni repertorios.</p><p id="setMsg" class="status"></p>' +
+      "<h2>Copia de seguridad</h2><p>Guarda tus ajustes, favoritas, progreso, repertorios y última canción para pasarlos a otro dispositivo.</p>" +
+      '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
+      '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
+      '<p><button type="button" id="bkCopy">Preparar y copiar texto</button> <button type="button" id="bkPaste">Restaurar desde texto</button></p><p id="bkMsg" class="status" aria-live="polite"></p>' +
+      "<h2>Sesión</h2><p>Perfil actual: <b>" + (SESSION.role === "admin" ? "administrador" : "usuario") + "</b>.</p>" +
+      '<p><button type="button" id="logout" class="danger">Cerrar sesión en este dispositivo</button></p>' +
+      '<p class="count">Al cerrar sesión se borra la clave guardada; tus favoritas y ajustes se conservan.</p>';
+  }
+  function bindSettings() {
+    qa("[data-p]", $("panel")).forEach(function (el) {
+      el.addEventListener(el.type === "range" ? "input" : "change", function () {
+        var k = el.dataset.p, v = el.type === "checkbox" ? el.checked : el.value;
+        if (k === "size" || k === "lh" || k === "weight") v = +v;
+        if (k === "size") { prefs.fit = false; var f = qa('[data-p="fit"]', $("panel"))[0]; if (f) f.checked = false; }
+        prefs[k] = v; prefs = cleanPrefs(prefs); store.prefs = prefs; save(); applyGlobal();
+        if ($("o-size")) $("o-size").textContent = prefs.size + " px";
+        if ($("o-lh")) $("o-lh").textContent = prefs.lh.toFixed(2);
+        $("setMsg").textContent = canPersist ? "Guardado." : "Aplicado (este navegador no permite guardar).";
+      });
+    });
+    $("resetPrefs").onclick = function () { prefs = Object.assign({}, DEF); store.prefs = prefs; save(); applyGlobal(); renderHome(); $("setMsg").textContent = "Ajustes restablecidos. Favoritas, progreso y repertorios intactos."; };
+    var msg = function (t, bad) { $("bkMsg").textContent = t; $("bkMsg").style.color = bad ? "#ff9aa0" : ""; };
+    $("bkExp").onclick = function () { download("Derecho_Murcia_copia_" + new Date().toISOString().slice(0, 10) + ".json", backupText()); msg("Copia exportada. Si no ves la descarga, usa «Preparar y copiar texto»."); };
+    $("bkImpBtn").onclick = function () { $("bkFile").click(); };
+    $("bkFile").onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      var r = new FileReader(); r.onload = function () { restore(String(r.result), msg); }; r.onerror = function () { msg("No se pudo leer el archivo.", true); }; r.readAsText(f);
+      e.target.value = "";
+    };
+    $("bkCopy").onclick = function () {
+      var t = $("bkText"); t.value = backupText(); t.focus(); t.select();
+      try { navigator.clipboard.writeText(t.value).then(function () { msg("Texto preparado y copiado."); }, function () { msg("Texto preparado y seleccionado: cópialo manualmente."); }); }
+      catch (e) { msg("Texto preparado y seleccionado: cópialo manualmente."); }
+    };
+    $("bkPaste").onclick = function () { restore($("bkText").value, msg); };
+    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lock("Sesión cerrada."); };
+  }
+  function download(name, text, type) {
+    var u = URL.createObjectURL(new Blob([text], { type: type || "application/json" })), a = document.createElement("a");
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+  }
+  function backupText() {
+    return JSON.stringify({ format: "derecho-murcia", version: 2, app: APPVER, exported: new Date().toISOString(),
+      data: { prefs: prefs, fav: store.fav, status: store.status, sets: store.sets, last: store.last } }, null, 2);
+  }
+  function validateBackup(text) {
+    var o;
+    try { o = JSON.parse(text); } catch (e) { return { err: "El texto no es JSON válido." }; }
+    if (!o || typeof o !== "object" || o.format !== "derecho-murcia") return { err: "No es una copia del cancionero." };
+    if (typeof o.version !== "number" || o.version < 1) return { err: "Versión de copia no reconocida." };
+    if (o.version > 2) return { err: "Copia creada con una versión más reciente: actualiza la aplicación." };
+    if (!o.data || typeof o.data !== "object" || Array.isArray(o.data)) return { err: "La copia no contiene datos." };
+    if (!["prefs", "fav", "status", "sets", "last", "night"].some(function (k) { return has(o.data, k); })) return { err: "La copia no contiene datos reconocibles." };
+    return { data: cleanData(o.data, o.version === 1) };
+  }
+  function restore(text, msg) {
+    var r = validateBackup(text);
+    if (r.err) { msg("No se importó: " + r.err, true); return false; }
+    var c = r.data, sum = c.fav.length + " favoritas, " + Object.keys(c.status).length + " estados, " + c.sets.length + " repertorios" + (c._rep.ignored ? " (" + c._rep.ignored + " elementos no válidos ignorados)" : "");
+    if (!window.confirm("¿Sustituir tus datos actuales por esta copia?\n\n" + sum)) { msg("Importación cancelada."); return false; }
+    delete c._rep; store = c; prefs = c.prefs; save(); applyGlobal(); renderHome(); msg("Copia restaurada: " + sum + ".");
+    return true;
+  }
+
+  /* ------------------------------------------------------------ administración */
+  function gh(method, url, token, body) {
+    return fetch("https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo + url, {
+      method: method, headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      body: body ? JSON.stringify(body) : undefined, cache: "no-store"
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.message) || ("HTTP " + r.status)); return j; }); });
+  }
+  function b64utf8(s) { return Vault.b64(new TextEncoder().encode(s)); }
+  function adminVerify(pw) {
+    return Vault.unlock(VAULT, pw).then(function (u) { if (u.role !== "admin") throw new Error("rol"); return pw; });
+  }
+  function adminPanel(box) {
+    var pend = DIRTY || PENDING_VAULT;
+    var tok = lsGet(TOK);
+    var opts = SONGS.slice().sort(function (a, b) { return cmp(a.title, b.title); }).map(function (s) { return '<option value="' + s.id + '">' + esc(s.title) + (s.has ? "" : " (sin ficha)") + "</option>"; }).join("");
+    box.innerHTML = "<h2>Administración</h2>" +
+      '<div class="box"><b>Estado</b><p>Cancionero publicado: rev. ' + VAULT.rev + " del " + esc(VAULT.updated.slice(0, 10)) + ". " +
+      (pend ? '<span class="pend">Hay cambios sin publicar en este dispositivo.</span>' : "Sin cambios pendientes.") + "</p>" +
+      '<p><button type="button" id="admPublish" class="primary"' + (pend ? "" : " disabled") + '>Publicar cambios</button> <button type="button" id="admDiscard"' + (pend ? "" : " disabled") + ">Descartar cambios</button></p>" +
+      '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' +
+      '<div class="box"><b>Editar canción</b><p>Formato: la primera columna indica el tipo de línea — <code>|</code> acordes, espacio = letra, <code>!</code> indicación; línea vacía = nueva estrofa. Cada acorde va sobre la columna de su carácter. <code>**negrita**</code>, <code>__cursiva__</code>.</p>' +
+      '<label for="admSong">Canción</label><select id="admSong">' + opts + "</select>" +
+      '<textarea id="admText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>' +
+      '<label class="chk"><input type="checkbox" id="admValid"> Marcar como revisada</label>' +
+      '<p><button type="button" id="admPrev">Vista previa</button> <button type="button" id="admSave" class="primary">Guardar en borrador</button></p><p id="admMsg" class="status"></p><div id="admPreview" class="preview"></div></div>' +
+      '<div class="box"><b>Contacto de sugerencias</b><label for="admCN">Nombre</label><input id="admCN" type="text" value="' + esc(C.contact.name) + '">' +
+      '<label for="admCW">WhatsApp (con prefijo, sin +)</label><input id="admCW" type="text" inputmode="numeric" value="' + esc(C.contact.wa) + '"><p><button type="button" id="admContact">Guardar en borrador</button></p></div>' +
+      '<div class="box"><b>Claves de acceso</b><p>Cambiar la clave de usuarios no expulsa a quien ya entró en su dispositivo. Para expulsar a todos, usa «Cambiar todo».</p>' +
+      '<p><button type="button" id="admPwUser">Cambiar clave de usuarios</button> <button type="button" id="admPwAdmin">Cambiar clave de administrador</button></p>' +
+      '<p><button type="button" id="admRotate" class="danger">Cambiar todo (expulsa a todos los dispositivos)</button></p></div>' +
+      '<div class="box"><b>Conexión con GitHub</b><p>' + (tok ? "Token guardado en este dispositivo (cifrado con tu clave de administrador)." : "Sin token: hace falta para publicar.") + "</p>" +
+      '<p class="count">Crea en GitHub un «fine-grained personal access token» con acceso solo al repositorio ' + CFG.owner + "/" + CFG.repo + ' y permiso <b>Contents: Read and write</b>.</p>' +
+      '<label for="admTok">Token</label><input id="admTok" type="password" autocomplete="off" placeholder="github_pat_…">' +
+      '<p><button type="button" id="admTokSave">Guardar token</button> <button type="button" id="admTokDel"' + (tok ? "" : " disabled") + ">Borrar token</button></p></div>" +
+      '<div class="box"><b>Copias</b><p><button type="button" id="admExport">Descargar contenido en claro (JSON)</button></p><p class="count">Guárdalo en un lugar privado: no está cifrado.</p></div>';
+    var load = function () {
+      var id = $("admSong").value, s = C.songs[id];
+      $("admText").value = s ? Render.toText(s) : "";
+      $("admValid").checked = !!(s && s.validated);
+      $("admPreview").innerHTML = ""; $("admMsg").textContent = s ? "" : "Canción sin ficha: escribe la letra y los acordes para crearla.";
+    };
+    $("admSong").onchange = load;
+    if (current) $("admSong").value = current;
+    load();
+    var parse = function () {
+      var id = $("admSong").value, r = Render.fromText($("admText").value, id);
+      return { id: id, rows: r.rows, warns: r.warns };
+    };
+    $("admPrev").onclick = function () {
+      var p = parse(), m = BY[p.id];
+      $("admPreview").innerHTML = Render.renderSong({ id: p.id, rows: p.rows, revision: 0, validated: $("admValid").checked }, m, DB, []);
+      $("admMsg").textContent = p.warns.length ? "Avisos: " + p.warns.join(" · ") : "Vista previa correcta.";
+      layoutIn($("admPreview").firstChild);
+    };
+    $("admSave").onclick = function () {
+      var p = parse();
+      if (!p.rows.some(function (r) { return r.k === "verse"; })) { $("admMsg").textContent = "No hay versos: no se guarda."; return; }
+      var old = C.songs[p.id] || {};
+      C.songs[p.id] = { id: p.id, title: BY[p.id].title, source: old.source || { pages: BY[p.id].pages }, revision: (old.revision || 0) + 1,
+        status: "editada", validated: $("admValid").checked, notes: "Editada en la app por el administrador " + new Date().toISOString().slice(0, 10), rows: p.rows };
+      DIRTY = true; buildIndex(); adminPanel(box); $("admSong").value = p.id; load();
+      toast("Guardado en borrador. Pulsa «Publicar cambios» para que lo vean todos.");
+    };
+    $("admContact").onclick = function () {
+      var w = $("admCW").value.replace(/\D/g, ""), n = $("admCN").value.trim();
+      if (w.length < 9 || !n) { toast("Revisa nombre y número"); return; }
+      C.contact = { name: n, wa: w }; DIRTY = true; adminPanel(box); toast("Contacto guardado en borrador");
+    };
+    var newPw = function (who) {
+      var a = window.prompt("Nueva clave de " + who + " (mínimo 12 caracteres; mejor 4 o 5 palabras):"); if (!a) return null;
+      if (a.length < 12) { window.alert("Demasiado corta."); return null; }
+      if (window.prompt("Repite la nueva clave:") !== a) { window.alert("No coinciden."); return null; }
+      return a;
+    };
+    $("admPwUser").onclick = function () {
+      var a = newPw("usuarios"); if (!a) return;
+      Vault.rewrap(PENDING_VAULT || VAULT, SESSION.raw, "user", a).then(function (v) { PENDING_VAULT = v; adminPanel(box); toast("Clave de usuarios cambiada en borrador. Publica para aplicarla."); });
+    };
+    $("admPwAdmin").onclick = function () {
+      var a = newPw("administrador"); if (!a) return;
+      Vault.rewrap(PENDING_VAULT || VAULT, SESSION.raw, "admin", a).then(function (v) {
+        PENDING_VAULT = v; adminPanel(box);
+        if (lsGet(TOK)) toast("Clave cambiada en borrador. Vuelve a guardar el token con la clave nueva tras publicar.");
+        else toast("Clave de administrador cambiada en borrador. Publica para aplicarla.");
+      });
+    };
+    $("admRotate").onclick = function () {
+      if (!window.confirm("Se creará una clave de contenido nueva: todos los dispositivos tendrán que volver a entrar con la clave nueva. ¿Continuar?")) return;
+      var u = newPw("usuarios"); if (!u) return; var a = newPw("administrador"); if (!a) return;
+      Vault.create(C, u, a, (VAULT.rev || 0) + 1).then(function (r) { PENDING_VAULT = r.vault; PENDING_VAULT._raw = r.raw; DIRTY = false; adminPanel(box); toast("Preparado. Publica para aplicarlo."); });
+    };
+    $("admTokSave").onclick = function () {
+      var t = $("admTok").value.trim(); if (!/^(github_pat_|ghp_)/.test(t)) { toast("Eso no parece un token de GitHub"); return; }
+      askPassword("Clave de administrador", "Para guardar el token cifrado en este dispositivo.").then(function (pw) {
+        if (!pw) return;
+        return adminVerify(pw).then(function () { return Vault.sealWithPassword(VAULT, pw, t); }).then(function (box2) {
+          lsSet(TOK, JSON.stringify(box2)); adminPanel(box); toast("Token guardado");
+        }, function () { toast("Clave de administrador incorrecta"); });
+      });
+    };
+    $("admTokDel").onclick = function () { lsDel(TOK); adminPanel(box); toast("Token borrado"); };
+    $("admExport").onclick = function () { download("cancionero_contenido_" + new Date().toISOString().slice(0, 10) + ".plain.json", JSON.stringify(C, null, 1)); };
+    $("admDiscard").onclick = function () {
+      if (!window.confirm("¿Descartar los cambios sin publicar?")) return;
+      DIRTY = false; PENDING_VAULT = null;
+      Vault.readData(VAULT, SESSION.key).then(function (c) { C = c; buildIndex(); adminPanel(box); toast("Cambios descartados"); });
+    };
+    $("admPublish").onclick = function () { publish().then(function () { adminPanel(box); }); };
+  }
+  function publish() {
+    var tb = lsGet(TOK);
+    if (!tb) { toast("Primero guarda el token de GitHub"); return Promise.resolve(); }
+    return askPassword("Publicar cambios", "Confirma con tu clave de administrador actual.").then(function (pw) {
+      if (!pw) return;
+      var token, base = PENDING_VAULT || VAULT, nextRaw = (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw;
+      return adminVerify(pw).then(function () {
+        return Vault.openWithPassword(VAULT, pw, JSON.parse(tb)).catch(function () { throw new Error("token: vuelve a guardar el token de GitHub con tu clave actual"); });
+      }).then(function (t) {
+        token = t;
+        return Vault.keyFromRaw(nextRaw);
+      }).then(function (k) {
+        return DIRTY ? Vault.update(base, k, C) : base;
+      }).then(function (nv) {
+        delete nv._raw;
+        nv = Object.assign({}, nv, { rev: (VAULT.rev || 0) + 1, updated: new Date().toISOString() });
+        toast("Publicando…");
+        return gh("GET", "/contents/" + CFG.path + "?ref=" + CFG.branch, token).then(function (f) { return f.sha; }, function () { return undefined; }).then(function (sha) {
+          return gh("PUT", "/contents/" + CFG.path, token, { message: "Cancionero rev. " + nv.rev + " (publicado desde la app)", content: b64utf8(JSON.stringify(nv)), sha: sha, branch: CFG.branch });
+        }).then(function () {
+          VAULT = nv; DIRTY = false; PENDING_VAULT = null;
+          return Vault.keyFromRaw(nextRaw).then(function (k) {
+            SESSION.key = k; SESSION.raw = nextRaw;
+            if (lsGet(SESS)) lsSet(SESS, JSON.stringify({ role: "admin", raw: nextRaw }));
+            buildIndex(); toast("Publicado: rev. " + nv.rev + ". Los móviles lo recibirán en unos minutos.");
+            return Vault.sealWithPassword(nv, pw, token).then(function (b) { lsSet(TOK, JSON.stringify(b)); });   // el cofre nuevo puede tener otra sal
+          });
+        });
+      }).catch(function (e) {
+        toast(/rol|clave/.test(e.message) ? "Clave de administrador incorrecta" : "No se pudo publicar: " + e.message);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ lector */
+  var current = "", ctx = "", wlock = null;
+  function seq() {
+    var m = /^set:(\d+)$/.exec(ctx), s = m && store.sets[+m[1]];
+    return s && s.items.indexOf(current) >= 0 ? { ids: s.items, label: "Lista «" + s.name + "»" } : { ids: SONGS.map(function (x) { return x.id; }), label: "Itinerario" };
+  }
+  function go(id, c) { location.hash = "#/c/" + id + (c ? "?" + c : ""); }
+  function pendingArticle(m) {
+    return '<article class="sheet pending" data-song="' + m.id + '"><h2 class="stitle">' + esc(m.title) + '</h2><p class="smeta">Grupo ' + m.group + " · nº " + pad(m.pos) +
+      " · itinerario " + pad(m.order) + "/66</p><p class=\"pendnote\">Ficha pendiente de publicar.</p><p class=\"pendnote small\">Acordes registrados provisionalmente: " +
+      esc((m.v05_chords || []).join(", ") || "—") + "</p></article>";
+  }
+  function openSong(id, c) {
+    var s = BY[id]; if (!s) { showHome(); return; }
+    if (!current) homeY = window.scrollY;
+    current = id; ctx = c || "";
+    $("home").hidden = true; $("reader").hidden = false; document.body.classList.remove("home-on");
+    $("host").innerHTML = C.songs[id] ? Render.renderSong(C.songs[id], s, DB, s.fresh) : pendingArticle(s);
+    qa(".card", $("host")).forEach(bindCard);
+    $("rt").textContent = s.title;
+    $("rpos").textContent = "Grupo " + s.group + " · nº " + pad(s.pos) + " · " + pad(s.order) + "/66";
+    var sq = seq(), i = sq.ids.indexOf(id);
+    $("prev").disabled = i <= 0; $("next").disabled = i >= sq.ids.length - 1;
+    $("ctx").textContent = sq.label + " · " + (i + 1) + "/" + sq.ids.length;
+    var fv = store.fav.indexOf(id) >= 0;
+    $("fav").setAttribute("aria-pressed", fv ? "true" : "false"); $("fav").firstChild.textContent = fv ? "★" : "☆";
+    $("status").value = String(store.status[id] || 0);
+    var info = '<span class="pill">' + esc(groupName(s.group)) + "</span>";
+    if (s.has) {
+      info += '<span class="pill">Dificultad: ' + esc(s.diff) + " (provisional)</span>" + '<span class="pill">' + s.chordsIds.length + " acordes</span>" +
+        (s.fresh.length ? '<span class="pill newc">Nuevos: <b>' + s.fresh.map(esc).join(", ") + "</b></span>" : '<span class="pill">Sin acordes nuevos</span>') +
+        (SESSION.role === "admin" && s.review ? '<span class="pill">' + s.review + " anclajes por revisar</span>" : "");
+    }
+    $("rinfo").innerHTML = info;
+    store.last = id; save();
+    applyReader(); window.scrollTo(0, 0); syncAwake();
+  }
+  function showHome() {
+    var was = current; current = "";
+    $("reader").hidden = true; $("home").hidden = false; document.body.classList.add("home-on");
+    $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false");
+    renderHome(); syncAwake();
+    if (was) window.scrollTo(0, homeY);
+  }
+  function route() {
+    if (!C) return;
+    var m = /^#\/c\/([a-z0-9-]+)(?:\?(.*))?$/.exec(location.hash);
+    if (m && BY[m[1]]) openSong(m[1], m[2]); else showHome();
+  }
+  function step(d) { var sq = seq(), i = sq.ids.indexOf(current) + d; if (i >= 0 && i < sq.ids.length) go(sq.ids[i], ctx); }
+  $("back").onclick = function () { location.hash = "#/"; };
+  $("prev").onclick = function () { step(-1); };
+  $("next").onclick = function () { step(1); };
+  $("fav").onclick = function () {
+    var k = store.fav.indexOf(current);
+    if (k >= 0) store.fav.splice(k, 1); else store.fav.push(current);
+    save(); $("fav").setAttribute("aria-pressed", k < 0 ? "true" : "false"); $("fav").firstChild.textContent = k < 0 ? "★" : "☆";
+    toast(k < 0 ? "Añadida a favoritas" : "Quitada de favoritas");
+  };
+  $("status").onchange = function () { var v = +$("status").value; if (v) store.status[current] = v; else delete store.status[current]; save(); toast("Estado: " + STATUS[v]); };
+  $("menuBtn").onclick = function () { var o = $("rmenu").hidden; $("rmenu").hidden = !o; $("menuBtn").setAttribute("aria-expanded", o ? "true" : "false"); };
+  qa("#rmenu [data-mode]").forEach(function (b) { b.onclick = function () { prefs.mode = b.dataset.mode; save(); applyReader(); }; });
+  $("szDown").onclick = function () { prefs.size = Math.max(LIM.size[0], Math.round(curFs()) - 1); prefs.fit = false; save(); applyReader(); };
+  $("szUp").onclick = function () { prefs.size = Math.min(LIM.size[1], Math.round(curFs()) + 1); prefs.fit = false; save(); applyReader(); };
+  $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
+  var perfDiag = false;
+  $("tDiag").onclick = function () { if (prefs.mode === "perform") perfDiag = !perfDiag; else { prefs.diagrams = !prefs.diagrams; save(); } applyReader(); };
+  $("tNight").onclick = function () { prefs.night = !prefs.night; save(); applyGlobal(); };
+  $("tAwake").onclick = function () { prefs.awake = !prefs.awake; save(); applyReader(); syncAwake(true); };
+  $("addSet").onclick = function () { addToSet(current); };
+  $("suggestSong").onclick = function () {
+    overlay('<div id="ovSug" style="text-align:left;color:#000"></div><p><button type="button" data-close>Cerrar</button></p>', function (o) {
+      suggestForm($("ovSug"), current);
+      qa("label,select,input,textarea", o).forEach(function (el) { el.style.display = "block"; el.style.width = "100%"; el.style.minHeight = "40px"; el.style.margin = "4px 0"; });
+    });
+  };
+  $("editSong").onclick = function () { var id = current; location.hash = "#/"; tab = "admin"; setTimeout(function () { renderHome(); if ($("admSong")) { $("admSong").value = id; $("admSong").onchange(); } }, 0); };
+  if (document.fullscreenEnabled) {
+    $("tFull").hidden = false;
+    $("tFull").onclick = function () { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(function () { toast("Pantalla completa no disponible"); }); };
+  }
+  function curFs() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || prefs.size; }
+  function applyGlobal() {
+    var r = document.documentElement.style;
+    document.body.classList.toggle("night", prefs.night);
+    r.setProperty("--wt", prefs.weight); r.setProperty("--lh", prefs.lh);
+    if (current) applyReader();
+  }
+  function applyReader() {
+    var R = $("reader");
+    ["learn", "perform", "sing"].forEach(function (m) { R.classList.toggle("m-" + m, prefs.mode === m); });
+    qa("#rmenu [data-mode]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.mode === prefs.mode ? "true" : "false"); });
+    R.classList.toggle("diag-off", !prefs.diagrams && prefs.mode === "learn");
+    R.classList.toggle("diag-on", prefs.mode === "perform" && perfDiag);
+    R.classList.toggle("no-fingers", !prefs.fingers);
+    R.classList.toggle("no-fresh", !prefs.fresh);
+    R.classList.toggle("cols2", prefs.cols2);
+    R.classList.toggle("showrv", prefs.review && SESSION.role === "admin");
+    $("tDiag").setAttribute("aria-pressed", (prefs.mode === "perform" ? perfDiag : prefs.diagrams) ? "true" : "false");
+    $("tDiag").disabled = prefs.mode === "sing";
+    $("tNight").setAttribute("aria-pressed", prefs.night ? "true" : "false");
+    $("tAwake").setAttribute("aria-pressed", prefs.awake ? "true" : "false");
+    $("szAuto").setAttribute("aria-pressed", prefs.fit ? "true" : "false");
+    document.body.classList.toggle("night", prefs.night);
+    layout();
+  }
+  function layout() { layoutIn($("host").firstChild, true); }
+  function layoutIn(art, main) {
+    if (!art) return;
+    var root = document.documentElement.style;
+    if (main) {
+      if (prefs.fit) {
+        var lyr = art.querySelector(".lyr");
+        root.setProperty("--fs", "18px");
+        if (lyr) {
+          var cs = getComputedStyle(art), avail = art.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          if (prefs.cols2 && matchMedia("(orientation:landscape) and (min-width:700px)").matches) avail = (avail - 28) / 2;
+          var max = 1;
+          qa(".v", lyr).filter(function (v) { return v.offsetParent !== null; }).forEach(function (v) {
+            v.style.whiteSpace = "pre"; v.style.width = "max-content";
+            max = Math.max(max, v.getBoundingClientRect().width + extraRight(v));
+            v.style.whiteSpace = ""; v.style.width = "";
+          });
+          var fs = Math.floor(18 * avail / max * 2) / 2;
+          root.setProperty("--fs", Math.max(15, Math.min(window.innerWidth > window.innerHeight ? 30 : 24, fs)) + "px");
+        }
+      } else root.setProperty("--fs", prefs.size + "px");
+      $("szOut").textContent = (Math.round(curFs() * 2) / 2) + " px";
+    }
+    resolveCollisions(art);
+  }
+  function extraRight(v) {
+    var r = v.getBoundingClientRect(), x = 0;
+    qa(".c", v).forEach(function (c) { var cr = c.getBoundingClientRect(); if (cr.width) x = Math.max(x, cr.right - r.right); });
+    return x;
+  }
+  function resolveCollisions(art) {
+    var gap = curFs() * 0.2;
+    qa(".v.hc", art).forEach(function (v) {
+      v.classList.remove("t2");
+      var cs = qa(".c", v); cs.forEach(function (c) { c.classList.remove("up", "clash"); });
+      if (!cs.length || cs[0].offsetParent === null) return;
+      var rows = [];
+      cs.forEach(function (c) {
+        var r = c.getBoundingClientRect(), row = null;
+        for (var i = 0; i < rows.length; i++) if (Math.abs(rows[i].y - r.bottom) < 4) { row = rows[i]; break; }
+        if (!row) { row = { y: r.bottom, t0: -1e9, t1: -1e9 }; rows.push(row); }
+        if (r.left >= row.t0 + gap) row.t0 = r.right;
+        else { c.classList.add("up"); v.classList.add("t2"); if (r.left < row.t1 + gap) c.classList.add("clash"); row.t1 = r.right; }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ pantalla encendida */
+  function syncAwake(user) {
+    var m = $("awakeMsg"), want = !!current && prefs.awake && document.visibilityState === "visible";
+    if (!want) { if (wlock) { wlock.release().catch(function () {}); wlock = null; } m.textContent = current && !prefs.awake ? "Pantalla encendida: desactivado." : ""; return; }
+    if (!("wakeLock" in navigator)) { m.textContent = "Este dispositivo no permite mantener la pantalla encendida desde la app: ajusta el bloqueo automático."; if (user) toast(m.textContent); return; }
+    if (wlock) return;
+    navigator.wakeLock.request("screen").then(function (l) {
+      if (!current || !prefs.awake) { l.release(); return; }
+      wlock = l; m.textContent = "La pantalla se mantiene encendida mientras lees.";
+      l.addEventListener("release", function () { if (wlock === l) wlock = null; });
+    }).catch(function () { m.textContent = "No se pudo mantener la pantalla encendida."; });
+  }
+  document.addEventListener("visibilitychange", function () { syncAwake(); });
+
+  document.addEventListener("keydown", function (e) {
+    if (!$("overlay").hidden || !C) return;
+    var t = e.target.tagName;
+    if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+    if (current) {
+      if (e.key === "ArrowLeft") step(-1); else if (e.key === "ArrowRight") step(1); else if (e.key === "Escape") location.hash = "#/";
+    } else if (e.key === "/") { e.preventDefault(); $("q").focus(); }
+  });
+  var rT;
+  window.addEventListener("resize", function () { clearTimeout(rT); rT = setTimeout(function () { if (current) layout(); }, 120); });
+  window.addEventListener("hashchange", route);
+  window.addEventListener("beforeunload", function (e) { if (DIRTY || PENDING_VAULT) { e.preventDefault(); e.returnValue = ""; } });
+
+  window.__cancionero = { store: function () { return store; }, prefs: function () { return prefs; }, role: function () { return SESSION && SESSION.role; },
+    layout: layout, validateBackup: validateBackup, version: APPVER };
+  boot();
+})();

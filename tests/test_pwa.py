@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Prueba integral de la PWA (Chromium, iPhone 15 Pro Max emulado, servidor local).
+   DM_USER_PW=… DM_ADMIN_PW=… python3 tests/test_pwa.py"""
+import os, sys, json, base64, threading, http.server, socketserver, functools, subprocess
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UPW, APW = os.environ["DM_USER_PW"], os.environ["DM_ADMIN_PW"]
+RES = []
+def check(n, ok, d=""): RES.append((n, bool(ok), d)); print(("  OK  " if ok else "  FALLO ") + n + ("  · " + str(d) if d else ""))
+
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Q, directory=ROOT)); port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d/" % port
+IP = dict(viewport={"width": 430, "height": 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
+ANCH = """()=>{let n=0,mx=0,bad=0;document.querySelectorAll('#host .c').forEach(c=>{const k=c.parentElement,t=[...k.childNodes].find(x=>x.nodeType===3);
+ const r=document.createRange();r.selectNodeContents(t);const cr=r.getBoundingClientRect(),e=cr.left+(k.classList.contains('h')?cr.width/2:0);
+ const d=Math.abs(c.getBoundingClientRect().left-e);n++;mx=Math.max(mx,d);if(d>0.75)bad++});return [n,mx,bad]}"""
+
+def login(pg, pw, remember=True):
+    pg.fill("#pw", pw)
+    if not remember: pg.uncheck("#remember")
+    pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context(**IP); pg = ctx.new_page(); errs = []; ext = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    ctx.on("request", lambda r: ext.append(r.url) if not r.url.startswith(URL) else None)
+    pg.goto(URL); pg.wait_for_timeout(800)
+    check("pantalla de acceso al abrir", pg.is_visible("#lock") and pg.is_hidden("#app"))
+    check("sin contenido legible antes de entrar", "Guantanamera" not in pg.content())
+    login(pg, "clave-falsa-123")
+    check("clave incorrecta rechazada", "incorrecta" in pg.inner_text("#lockMsg"))
+    login(pg, UPW)
+    check("usuario: entra y ve 66 canciones", pg.locator("#panel .song").count() == 66)
+    check("usuario: sin pestaña ni botón de administración", pg.is_hidden("#adminTab") and pg.is_hidden("#editSong"))
+    pg.goto(URL + "#/c/adelita"); pg.wait_for_timeout(500)
+    n, mx, bad = pg.evaluate(ANCH)
+    check("ficha Adelita: acordes anclados al carácter", n == 37 and bad == 0, "%d acordes, máx %.2f px" % (n, mx))
+    check("ficha Adelita: 4 diagramas", pg.locator("#host .card").count() == 4)
+    pg.click("#menuBtn"); pg.click("#suggestSong"); pg.wait_for_timeout(100)
+    href = pg.get_attribute("#sgGo", "href")
+    check("contactar con el administrador: WhatsApp con la canción", href.startswith("https://wa.me/34610717216") and "Adelita" in base64.b64decode(b"") .decode() + __import__("urllib.parse").parse.unquote(href))
+    pg.keyboard.press("Escape")
+    # sin conexión
+    pg.wait_for_timeout(1500)
+    ctx.set_offline(True); pg.reload(); pg.wait_for_timeout(1500)
+    check("sin conexión: abre con la sesión recordada", pg.is_visible("#app") and pg.inner_text("#rt") == "Adelita")
+    pg.goto(URL + "#/c/clavelitos"); pg.wait_for_timeout(500)
+    check("sin conexión: otra ficha", pg.locator("#host .c").count() == 20)
+    ctx.set_offline(False)
+    # cerrar sesión
+    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]')
+    pg.on("dialog", lambda d: d.accept())
+    pg.click("#logout"); pg.wait_for_timeout(300)
+    check("cerrar sesión vuelve a pedir clave", pg.is_visible("#lock"))
+    pg.reload(); pg.wait_for_timeout(800)
+    check("tras cerrar sesión no entra sin clave", pg.is_visible("#lock"))
+    # administrador
+    login(pg, APW)
+    check("administrador: pestaña Administración visible", pg.is_visible("#adminTab"))
+    pg.goto(URL + "#/c/clavelitos"); pg.wait_for_timeout(300)
+    check("administrador: botón Editar en la ficha", pg.get_attribute("#editSong", "hidden") is None)
+    pg.goto(URL + "#/"); pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.select_option("#admSong", "clavelitos"); pg.wait_for_timeout(100)
+    txt = pg.input_value("#admText")
+    check("editor carga la canción en formato de columnas", txt.startswith("!Introducción") and "|Lam     MI         Lam" in txt)
+    # mover el primer MI una columna a la derecha
+    new = txt.replace("|Lam     MI         Lam", "|Lam      MI        Lam", 1)
+    pg.fill("#admText", new); pg.click("#admPrev"); pg.wait_for_timeout(200)
+    mi = pg.evaluate("()=>{const c=document.querySelector('#admPreview .v.hc .c[data-c=\"MI\"]');return [c.dataset.i,c.parentElement.textContent.slice(-1)]}")
+    check("vista previa: el acorde movido cae en su nuevo carácter", mi == ["9", "m"], mi)
+    pg.check("#admValid"); pg.click("#admSave"); pg.wait_for_timeout(200)
+    check("guardado en borrador y botón Publicar activo", pg.is_enabled("#admPublish"))
+    # GitHub simulado
+    put = {}
+    def gh(route):
+        r = route.request
+        if r.method == "GET": route.fulfill(status=200, content_type="application/json", body=json.dumps({"sha": "abc123"}))
+        else: put.update(json.loads(r.post_data)); route.fulfill(status=200, content_type="application/json", body=json.dumps({"content": {}}))
+    ctx.route("https://api.github.com/**", gh)
+    pg.click("#admPublish"); pg.wait_for_timeout(300)
+    check("publicar sin token avisa", "token" in pg.inner_text("#toast").lower())
+    pg.fill("#admTok", "github_pat_PRUEBA_SIMULADA_000"); pg.click("#admTokSave"); pg.wait_for_timeout(200)
+    pg.fill("#ovPw", UPW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
+    check("la clave de usuario no sirve para guardar el token", "incorrecta" in pg.inner_text("#toast"))
+    pg.click("#admTokSave"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
+    stored = pg.evaluate("()=>localStorage.getItem('derechoMurcia.ghtoken')")
+    check("token guardado cifrado (no en claro)", stored and "PRUEBA" not in stored)
+    pg.click("#admPublish"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(4000)
+    check("publicar: PUT a GitHub con sha y mensaje", put.get("sha") == "abc123" and put.get("branch") == "main" and "rev. 2" in put.get("message", ""), put.get("message"))
+    if put:
+        vault = base64.b64decode(put["content"]).decode()
+        open(os.path.join(ROOT, "tests", "_published.json"), "w").write(vault)
+        env = dict(os.environ, DM_PW=UPW)
+        out = subprocess.run(["node", "-e", """const V=require('./js/vault.js');const v=JSON.parse(require('fs').readFileSync('tests/_published.json'));
+          V.unlock(v,process.env.DM_PW).then(u=>V.readData(v,u.key)).then(c=>{const s=c.songs.clavelitos;const r=s.rows.find(r=>r.text==='Mocita dame un clavel,');
+          console.log(JSON.stringify([s.validated,r.chords.map(c=>c.c+'@'+c.i),v.rev]))})"""], cwd=ROOT, env=env, capture_output=True, text=True)
+        check("el cofre publicado lo abre la clave de usuario y trae el cambio", out.stdout.strip() == '[true,["Lam@0","MI@9","Lam@19"],2]', out.stdout.strip() or out.stderr[-200:])
+        check("el cofre publicado no contiene texto en claro", "Mocita" not in vault and "34610717216" not in vault and "PRUEBA" not in vault)
+    check("sin peticiones a terceros salvo GitHub simulado", not [u for u in ext if "api.github.com" not in u], ext[:3])
+    check("sin errores de JavaScript", not errs, errs[:2])
+    # manifiesto y SW
+    man = pg.evaluate("()=>fetch('manifest.webmanifest').then(r=>r.json())")
+    check("manifiesto instalable (standalone, iconos 192/512)", man["display"] == "standalone" and {"192x192", "512x512"} <= {i["sizes"] for i in man["icons"]})
+    check("service worker activo", pg.evaluate("()=>navigator.serviceWorker.getRegistration().then(r=>!!(r&&r.active))"))
+    b.close()
+srv.shutdown()
+ok = sum(1 for r in RES if r[1]); print("\nResultado: %d/%d" % (ok, len(RES)))
+json.dump([{"prueba": n, "ok": o, "detalle": str(d)} for n, o, d in RES], open(os.path.join(ROOT, "tests", "informe_pwa.json"), "w"), ensure_ascii=False, indent=1)
+sys.exit(0 if ok == len(RES) else 1)

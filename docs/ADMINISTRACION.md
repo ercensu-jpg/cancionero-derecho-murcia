@@ -1,0 +1,48 @@
+# Guía de administración
+
+## 1. Puesta en marcha (una sola vez)
+1. **Alojamiento.** GitHub Pages gratuito exige que el repositorio sea **público** (o un plan de pago para privado). Es seguro hacerlo público: el contenido está cifrado. *Settings › General › Change visibility › Public*.
+2. *Settings › Pages › Build and deployment*: **Deploy from a branch**, rama `main`, carpeta `/ (root)`.
+3. La app quedará en `https://ercensu-jpg.github.io/cancionero-derecho-murcia/`.
+
+## 2. Instalar en el iPhone
+Abrir el enlace en Safari › **Compartir** › **Añadir a pantalla de inicio** (con «Abrir como app web» activado). Entrar con la clave. Desde entonces funciona sin conexión.
+En Android: Chrome › menú › **Instalar aplicación**.
+
+## 3. Claves
+- **Usuario**: se comparte con los miembros. **Administrador**: solo el responsable.
+- *Administración › Claves de acceso*:
+  - «Cambiar clave de usuarios»: los nuevos entran con la nueva; quien ya entró sigue dentro.
+  - «Cambiar todo»: crea una clave de contenido nueva; todos los dispositivos tendrán que volver a entrar (úsalo si una clave se filtra o alguien se da de baja).
+- Usa frases de 4–5 palabras. Como el archivo cifrado es público, una clave corta podría adivinarse por fuerza bruta.
+
+## 4. Token de GitHub (para publicar)
+1. GitHub › *Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token*.
+2. *Repository access*: **Only select repositories** › `cancionero-derecho-murcia`.
+3. *Permissions › Repository › Contents*: **Read and write**. Caducidad: la que prefieras (p. ej. 1 año).
+4. En la app: *Administración › Conexión con GitHub* › pegar › confirmar con la clave de administrador. Se guarda cifrado solo en ese dispositivo.
+
+## 5. Editar y publicar
+- *Administración › Editar canción* (o botón «Editar (admin)» en la ficha). Formato por columnas:
+  ```
+  !Introducción: SOL RE La7 RE        ← «!» = indicación
+                                       ← línea vacía = nueva estrofa
+  |       RE      La7       RE   Re7  ← «|» = línea de acordes
+   Si Adelita se fuera con otro        ← espacio = letra
+  ```
+  Cada acorde se ancla al carácter de la letra que está en su misma columna. `**negrita**`, `__cursiva__` (piano).
+- «Vista previa» → «Guardar en borrador» → **«Publicar cambios»** (pide la clave de administrador). Los móviles reciben la nueva versión al abrir la app con conexión.
+- Para cambios grandes: flujo Word (`tools/export_docx.py` → corregir → `tools/import_docx.py` → `tools/vault.mjs update`).
+
+## 6. Desde el ordenador
+```
+DM_USER_PW='…' DM_ADMIN_PW='…' node tools/vault.mjs create   # cofre nuevo desde private/
+DM_ADMIN_PW='…' node tools/vault.mjs update                  # contenido nuevo, mismas claves
+DM_PW='…' node tools/vault.mjs check                         # comprobar una clave
+DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro (privada)
+```
+
+## 7. Qué protege y qué no
+- Protege: nadie sin clave puede leer el cancionero, aunque el repositorio sea público; solo quien tenga la clave de administrador **y** el token puede publicar.
+- No protege: quien tenga la clave de usuario puede compartirla o hacer capturas. Un dispositivo desbloqueado con la sesión recordada da acceso.
+- Los datos personales (favoritas, repertorios, progreso) se guardan solo en cada dispositivo.

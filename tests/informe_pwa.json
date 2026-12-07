@@ -1,0 +1,137 @@
+[
+ {
+  "prueba": "pantalla de acceso al abrir",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "sin contenido legible antes de entrar",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "clave incorrecta rechazada",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "usuario: entra y ve 66 canciones",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "usuario: sin pestaña ni botón de administración",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "ficha Adelita: acordes anclados al carácter",
+  "ok": true,
+  "detalle": "37 acordes, máx 0.01 px"
+ },
+ {
+  "prueba": "ficha Adelita: 4 diagramas",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "contactar con el administrador: WhatsApp con la canción",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "sin conexión: abre con la sesión recordada",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "sin conexión: otra ficha",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "cerrar sesión vuelve a pedir clave",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "tras cerrar sesión no entra sin clave",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "administrador: pestaña Administración visible",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "administrador: botón Editar en la ficha",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "editor carga la canción en formato de columnas",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "vista previa: el acorde movido cae en su nuevo carácter",
+  "ok": true,
+  "detalle": "['9', 'm']"
+ },
+ {
+  "prueba": "guardado en borrador y botón Publicar activo",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "publicar sin token avisa",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "la clave de usuario no sirve para guardar el token",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "token guardado cifrado (no en claro)",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "publicar: PUT a GitHub con sha y mensaje",
+  "ok": true,
+  "detalle": "Cancionero rev. 2 (publicado desde la app)"
+ },
+ {
+  "prueba": "el cofre publicado lo abre la clave de usuario y trae el cambio",
+  "ok": true,
+  "detalle": "[true,[\"Lam@0\",\"MI@9\",\"Lam@19\"],2]"
+ },
+ {
+  "prueba": "el cofre publicado no contiene texto en claro",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "sin peticiones a terceros salvo GitHub simulado",
+  "ok": true,
+  "detalle": "['https://api.github.com/repos/ercensu-jpg/cancionero-derecho-murcia/contents/data/vault.json?ref=main', 'https://api.github.com/repos/ercensu-jpg/cancionero-derecho-murcia/contents/data/vault.json']"
+ },
+ {
+  "prueba": "sin errores de JavaScript",
+  "ok": true,
+  "detalle": "[]"
+ },
+ {
+  "prueba": "manifiesto instalable (standalone, iconos 192/512)",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "service worker activo",
+  "ok": true,
+  "detalle": ""
+ }
+]
