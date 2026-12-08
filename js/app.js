@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.4";
+  var APPVER = "1.0.5";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -547,6 +547,10 @@
       '<textarea id="admText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>' +
       '<label class="chk"><input type="checkbox" id="admValid"> Marcar como revisada</label>' +
       '<p><button type="button" id="admPrev">Vista previa</button> <button type="button" id="admSave" class="primary">Guardar en borrador</button></p><p id="admMsg" class="status"></p><div id="admPreview" class="preview"></div></div>' +
+      '<div class="box"><b>Importar canciones</b><p>Añade canciones desde un archivo preparado (.json). Por defecto solo se añaden las que aún no tienen ficha; las que ya tienes no se tocan.</p>' +
+      '<label class="chk"><input type="checkbox" id="admImpOver"> Sustituir también las que ya tienen ficha</label>' +
+      '<p><button type="button" id="admImpBtn">Elegir archivo…</button><input id="admImpFile" type="file" accept=".json,application/json" hidden></p>' +
+      '<p id="admImpMsg" class="status admstatus"></p></div>' +
       '<div class="box"><b>Contacto de sugerencias</b><label for="admCN">Nombre</label><input id="admCN" type="text" value="' + esc(C.contact.name) + '">' +
       '<label for="admCW">WhatsApp (con prefijo, sin +)</label><input id="admCW" type="text" inputmode="numeric" value="' + esc(C.contact.wa) + '"><p><button type="button" id="admContact">Guardar en borrador</button></p></div>' +
       '<div class="box"><b>Claves de acceso</b><p>Cambiar la clave de usuarios no expulsa a quien ya entró en su dispositivo. Para expulsar a todos, usa «Cambiar todo».</p>' +
@@ -675,6 +679,41 @@
       publish().then(function () { adminPanel(box); });
     };
     $("admTest").onclick = function () { testConnection(); };
+    $("admImpBtn").onclick = function () { STATUS_AT = "admImpMsg"; $("admImpFile").click(); };
+    $("admImpFile").onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return; e.target.value = "";
+      STATUS_AT = "admImpMsg";
+      var r = new FileReader();
+      r.onerror = function () { setStatus("No se pudo leer el archivo.", true); };
+      r.onload = function () {
+        var res = importPack(String(r.result), $("admImpOver").checked);
+        if (res.err) { setStatus("No se importó: " + res.err, true); return; }
+        DIRTY = true; buildIndex(); saveDraft();
+        adminPanel(box); STATUS_AT = "admImpMsg";
+        setStatus("Importadas " + res.added + " canciones nuevas" + (res.replaced ? " y " + res.replaced + " sustituidas" : "") +
+          (res.skipped ? " (" + res.skipped + " ya tenían ficha y no se han tocado)" : "") + "; " + res.chords + " acordes y " + res.aliases + " equivalencias nuevas." +
+          "\nEstán en borrador: revisa alguna y pulsa «Publicar cambios» para que las vea toda la tuna.");
+      };
+      r.readAsText(f);
+    };
+  }
+  /* Paquete de canciones {format:"dm-songs", songs:{id:canción}, chords:[...], aliases:{...}} */
+  function importPack(text, overwrite) {
+    var p; try { p = JSON.parse(text); } catch (e) { return { err: "el archivo no es JSON válido." }; }
+    if (!p || p.format !== "dm-songs" || typeof p.songs !== "object") return { err: "no es un paquete de canciones del cancionero." };
+    var out = { added: 0, replaced: 0, skipped: 0, chords: 0, aliases: 0 }, bad = [];
+    Object.keys(p.songs).forEach(function (id) {
+      var s = p.songs[id];
+      if (!BY[id] || !s || !Array.isArray(s.rows) || !s.rows.some(function (r) { return r.k === "verse"; })) { bad.push(id); return; }
+      if (C.songs[id] && !overwrite) { out.skipped++; return; }
+      if (C.songs[id]) out.replaced++; else out.added++;
+      s.id = id; s.title = BY[id].title; C.songs[id] = s;
+    });
+    (p.chords || []).forEach(function (c) { if (c && c.id && !C.chords[c.id]) { C.chords[c.id] = c; out.chords++; } });
+    Object.keys(p.aliases || {}).forEach(function (k) { if (!C.aliases[k]) { C.aliases[k] = p.aliases[k]; out.aliases++; } });
+    if (bad.length) out.skipped += bad.length;
+    if (!out.added && !out.replaced && !out.chords && !out.aliases) return { err: "no había nada nuevo que añadir" + (bad.length ? " (" + bad.length + " canciones no válidas)" : "") + "." };
+    return out;
   }
   function publish() {
     if (!lsGet(TOK)) { setStatus("Falta el token de GitHub: pégalo en «Conexión con GitHub» y pulsa «Guardar token».", true); return Promise.resolve(); }

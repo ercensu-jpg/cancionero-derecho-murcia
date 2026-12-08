@@ -28,7 +28,11 @@
   }
   function chordIds(song, db) {
     var ids = [];
-    songSymbols(song).forEach(function (s) { var a = db.aliases[s], id = a ? a.id : s; if (ids.indexOf(id) < 0) ids.push(id); });
+    songSymbols(song).forEach(function (s) {
+      var k = s.replace(/^[(\[]+|[)\],.]+$/g, "");          // «(MI», «[Lam», «MI,» -> símbolo limpio
+      var a = db.aliases[k] || db.aliases[s], id = a ? a.id : k;
+      if (ids.indexOf(id) < 0) ids.push(id);
+    });
     return ids;
   }
   function difficulty(ids, db) {

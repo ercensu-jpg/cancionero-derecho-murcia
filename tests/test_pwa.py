@@ -10,7 +10,12 @@ def check(n, ok, d=""): RES.append((n, bool(ok), d)); print(("  OK  " if ok else
 
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Q, directory=ROOT)); port = srv.server_address[1]
+# Sitio temporal con un cofre de prueba (no se toca el data/vault.json real, que lleva las claves del administrador)
+import shutil, tempfile
+SITE = tempfile.mkdtemp(prefix="pwa_site_")
+shutil.copytree(ROOT, SITE, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "tests"))
+subprocess.run(["node", "tools/vault.mjs", "create"], cwd=SITE, check=True, capture_output=True, env=dict(os.environ))
+srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Q, directory=SITE)); port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = "http://127.0.0.1:%d/" % port
 IP = dict(viewport={"width": 430, "height": 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
@@ -125,6 +130,20 @@ with sync_playwright() as p:
           console.log(JSON.stringify([s.validated,r.chords.map(c=>c.c+'@'+c.i),v.rev]))})"""], cwd=ROOT, env=env, capture_output=True, text=True)
         check("el cofre publicado lo abre la clave de usuario y trae el cambio", out.stdout.strip() == '[true,["Lam@0","MI@9","Lam@19"],2]', out.stdout.strip() or out.stderr[-200:])
         check("el cofre publicado no contiene texto en claro", "Mocita" not in vault and "34610717216" not in vault and "PRUEBA" not in vault)
+    # importar las 63 canciones pendientes
+    PACK = os.environ.get("DM_PACK")
+    if PACK:
+        pg.set_input_files("#admImpFile", PACK); pg.wait_for_timeout(2500)
+        t = pg.inner_text("#admImpMsg")
+        check("importar paquete: 63 canciones nuevas, las existentes intactas", "Importadas 63 canciones nuevas" in t, t[:120])
+        pg.goto(URL + "#/"); pg.wait_for_timeout(300)
+        check("tras importar ya no hay fichas pendientes", "ficha pendiente" not in pg.inner_text("#panel"))
+        pg.goto(URL + "#/c/fonseca"); pg.wait_for_timeout(700)
+        n2, mx2, bad2 = pg.evaluate(ANCH)
+        check("canción importada (Fonseca) con acordes anclados", n2 > 10 and bad2 == 0, "%d acordes, máx %.2f px" % (n2, mx2))
+        pg.goto(URL + "#/"); pg.click("#adminTab"); pg.wait_for_timeout(300)
+        pg.click("#admPublish"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(5000)
+        check("publicar las 63 canciones importadas", "Publicado: rev. 3" in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:80])
     # cambio de la clave de administrador, de principio a fin
     NEW = "nueva-clave-de-prueba-ronda"
     pg.click("#admPwAdmin"); pg.wait_for_timeout(200)
@@ -142,7 +161,7 @@ with sync_playwright() as p:
     pg.fill("#ovPw", NEW); pg.click("#ovOk"); pg.wait_for_timeout(2500)
     check("publicar con la clave nueva (aún no publicada) se rechaza con explicación", "no es correcta" in pg.inner_text("#admStatus"))
     pg.click("#admPublish"); pg.wait_for_timeout(200); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(4000)
-    check("publicar con la clave anterior aplica el cambio", "Publicado: rev. 3" in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:80])
+    check("publicar con la clave anterior aplica el cambio", ("Publicado: rev. 4" if os.environ.get("DM_PACK") else "Publicado: rev. 3") in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:80])
     pg.fill("#admCheckPw", NEW); pg.click("#admCheck"); pg.wait_for_timeout(2500)
     check("tras publicar, la clave nueva abre como administrador", "publicada: abre como ADMINISTRADOR" in pg.inner_text("#admCheckMsg"))
     pg.fill("#admCheckPw", APW); pg.click("#admCheck"); pg.wait_for_timeout(2500)
@@ -156,7 +175,7 @@ with sync_playwright() as p:
     check("manifiesto instalable (standalone, iconos 192/512)", man["display"] == "standalone" and {"192x192", "512x512"} <= {i["sizes"] for i in man["icons"]})
     check("service worker activo", pg.evaluate("()=>navigator.serviceWorker.getRegistration().then(r=>!!(r&&r.active))"))
     b.close()
-srv.shutdown()
+srv.shutdown(); shutil.rmtree(SITE, ignore_errors=True)
 ok = sum(1 for r in RES if r[1]); print("\nResultado: %d/%d" % (ok, len(RES)))
 json.dump([{"prueba": n, "ok": o, "detalle": str(d)} for n, o, d in RES], open(os.path.join(ROOT, "tests", "informe_pwa.json"), "w"), ensure_ascii=False, indent=1)
 sys.exit(0 if ok == len(RES) else 1)
