@@ -242,3 +242,4 @@ body.locked .lock{display:block}
 
 .status.bad{color:#ff9aa0;font-weight:700}
 .adm .status{white-space:pre-line}
+button:disabled{opacity:.4;cursor:not-allowed}

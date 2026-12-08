@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.2";
+  var APPVER = "1.0.3";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -485,7 +485,13 @@
     return "Error inesperado: " + e.message;
   }
   var LAST = { msg: "", bad: false };
-  function setStatus(msg, bad) { LAST = { msg: msg, bad: !!bad }; var el = $("admStatus"); if (el) { el.textContent = msg; el.className = "status" + (bad ? " bad" : ""); } }
+  var STATUS_AT = "admStatus";   // recuadro de estado más cercano al botón pulsado
+  function setStatus(msg, bad) {
+    LAST = { msg: msg, bad: !!bad };
+    qa(".admstatus").forEach(function (el) { el.textContent = ""; el.className = "status admstatus"; });
+    var el = $(STATUS_AT) || $("admStatus");
+    if (el) { el.textContent = msg; el.className = "status admstatus" + (bad ? " bad" : ""); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+  }
   function openToken(pw) {
     var tb = lsGet(TOK);
     if (!tb) { var e0 = new Error("no token"); e0.kind = "notoken"; return Promise.reject(e0); }
@@ -522,8 +528,8 @@
     box.innerHTML = "<h2>Administración</h2>" +
       '<div class="box"><b>Estado</b><p>Cancionero publicado: rev. ' + VAULT.rev + " del " + esc(VAULT.updated.slice(0, 10)) + ". " +
       (pend ? '<span class="pend">Hay cambios sin publicar en este dispositivo.</span>' : "Sin cambios pendientes.") + "</p>" +
-      '<p><button type="button" id="admPublish" class="primary"' + (pend ? "" : " disabled") + '>Publicar cambios</button> <button type="button" id="admDiscard"' + (pend ? "" : " disabled") + ">Descartar cambios</button></p>" +
-      '<p id="admStatus" class="status' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(LAST.msg) + "</p>" +
+      '<p><button type="button" id="admPublish" class="primary">Publicar cambios</button> <button type="button" id="admDiscard">Descartar cambios</button></p>' +
+      '<p id="admStatus" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatus" ? LAST.msg : "") + "</p>" +
       '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' +
       '<div class="box"><b>Editar canción</b><p>Formato: la primera columna indica el tipo de línea — <code>|</code> acordes, espacio = letra, <code>!</code> indicación; línea vacía = nueva estrofa. Cada acorde va sobre la columna de su carácter. <code>**negrita**</code>, <code>__cursiva__</code>.</p>' +
       '<label for="admSong">Canción</label><select id="admSong">' + opts + "</select>" +
@@ -535,10 +541,12 @@
       '<div class="box"><b>Claves de acceso</b><p>Cambiar la clave de usuarios no expulsa a quien ya entró en su dispositivo. Para expulsar a todos, usa «Cambiar todo».</p>' +
       '<p><button type="button" id="admPwUser">Cambiar clave de usuarios</button> <button type="button" id="admPwAdmin">Cambiar clave de administrador</button></p>' +
       '<p><button type="button" id="admRotate" class="danger">Cambiar todo (expulsa a todos los dispositivos)</button></p></div>' +
-      '<div class="box"><b>Conexión con GitHub</b><p>' + (tok ? "Token guardado en este dispositivo (cifrado con tu clave de administrador)." : "Sin token: hace falta para publicar.") + "</p>" +
+      '<div class="box"><b>Conexión con GitHub</b><p>' + (tok ? "✅ Hay un token guardado en este dispositivo (cifrado con tu clave de administrador)." :
+        "⚠️ <b>No hay ningún token guardado en este dispositivo.</b> Pégalo abajo y pulsa «Guardar token». Ojo: en iPhone, la app instalada y Safari guardan sus datos por separado; guarda el token en la misma app desde la que vas a publicar.") + "</p>" +
       '<p class="count">Crea en GitHub un «fine-grained personal access token» con acceso solo al repositorio ' + CFG.owner + "/" + CFG.repo + ' y permiso <b>Contents: Read and write</b>.</p>' +
       '<label for="admTok">Token</label><input id="admTok" type="password" autocomplete="off" placeholder="github_pat_…">' +
-      '<p><button type="button" id="admTokSave">Guardar token</button> <button type="button" id="admTokDel"' + (tok ? "" : " disabled") + '>Borrar token</button> <button type="button" id="admTest"' + (tok ? "" : " disabled") + ">Probar conexión</button></p></div>" +
+      '<p><button type="button" id="admTokSave">Guardar token</button> <button type="button" id="admTokDel">Borrar token</button> <button type="button" id="admTest">Probar conexión</button></p>' +
+      '<p id="admStatusGh" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatusGh" ? LAST.msg : "") + "</p></div>" +
       '<div class="box"><b>Copias</b><p><button type="button" id="admExport">Descargar contenido en claro (JSON)</button></p><p class="count">Guárdalo en un lugar privado: no está cifrado.</p></div>';
     var load = function () {
       var id = $("admSong").value, s = C.songs[id];
@@ -597,7 +605,7 @@
       Vault.create(C, u, a, (VAULT.rev || 0) + 1).then(function (r) { PENDING_VAULT = r.vault; PENDING_VAULT._raw = r.raw; DIRTY = false; adminPanel(box); toast("Preparado. Publica para aplicarlo."); });
     };
     $("admTokSave").onclick = function () {
-      var t = $("admTok").value.trim(); if (!/^(github_pat_|ghp_)/.test(t)) { toast("Eso no parece un token de GitHub"); return; }
+      var t = $("admTok").value.replace(/\s+/g, ""); if (!/^(github_pat_|ghp_)/.test(t)) { setStatus(t ? "Eso no parece un token de GitHub: debe empezar por «github_pat_». Cópialo de nuevo entero." : "Pega primero el token en la casilla «Token».", true); return; }
       askPassword("Clave de administrador", "Para guardar el token cifrado en este dispositivo.").then(function (pw) {
         if (!pw) return;
         return adminVerify(pw).then(function () { return Vault.sealWithPassword(VAULT, pw, t); }).then(function (box2) {
@@ -605,14 +613,21 @@
         }, function () { setStatus("Token no guardado: la clave de administrador no es correcta. El token sigue en la casilla; vuelve a pulsar «Guardar token».", true); });
       });
     };
-    $("admTokDel").onclick = function () { lsDel(TOK); adminPanel(box); toast("Token borrado"); };
+    $("admTokDel").onclick = function () { if (!lsGet(TOK)) { setStatus("No había ningún token guardado.", true); return; } lsDel(TOK); setStatus("Token borrado de este dispositivo."); adminPanel(box); };
     $("admExport").onclick = function () { download("cancionero_contenido_" + new Date().toISOString().slice(0, 10) + ".plain.json", JSON.stringify(C, null, 1)); };
     $("admDiscard").onclick = function () {
+      if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios que descartar."); return; }
       if (!window.confirm("¿Descartar los cambios sin publicar?")) return;
       DIRTY = false; PENDING_VAULT = null; lsDel(DRAFT);
       Vault.readData(VAULT, SESSION.key).then(function (c) { C = c; buildIndex(); adminPanel(box); toast("Cambios descartados"); });
     };
-    $("admPublish").onclick = function () { publish().then(function () { adminPanel(box); }); };
+    var at = function (id) { return function () { STATUS_AT = id; }; };
+    ["admTokSave", "admTokDel", "admTest"].forEach(function (id) { $(id).addEventListener("click", at("admStatusGh"), true); });
+    ["admPublish", "admDiscard", "admSave", "admPrev", "admContact"].forEach(function (id) { $(id).addEventListener("click", at("admStatus"), true); });
+    $("admPublish").onclick = function () {
+      if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios pendientes de publicar. Edita una canción y pulsa «Guardar en borrador» primero.", true); return; }
+      publish().then(function () { adminPanel(box); });
+    };
     $("admTest").onclick = function () { testConnection(); };
   }
   function publish() {
@@ -644,7 +659,7 @@
     });
   }
   function testConnection() {
-    if (!lsGet(TOK)) { setStatus("No hay token guardado en este dispositivo.", true); return Promise.resolve(); }
+    if (!lsGet(TOK)) { setStatus("No hay ningún token guardado en este dispositivo: pégalo en la casilla «Token» y pulsa «Guardar token». Después vuelve a probar.", true); return Promise.resolve(); }
     return askPassword("Probar conexión", "Confirma con tu clave de administrador.").then(function (pw) {
       if (!pw) return;
       setStatus("Comprobando…");
