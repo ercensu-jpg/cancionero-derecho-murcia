@@ -26,7 +26,7 @@
   <p class="locksub">Tuna de Derecho de Murcia · uso interno</p>
   <form id="lockForm" autocomplete="on">
     <label for="pw">Clave de acceso</label>
-    <input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false">
+    <div class="pwrow"><input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="pw" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>
     <label class="chk"><input id="remember" type="checkbox" checked> Recordar en este dispositivo</label>
     <button id="unlockBtn" type="submit" class="primary">Entrar</button>
     <p id="lockMsg" class="lockmsg" role="alert"></p>

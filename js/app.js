@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.3";
+  var APPVER = "1.0.4";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -22,7 +22,7 @@
   var LIM = { size: [12, 40], lh: [1, 1.8] };
 
   /* ------------------------------------------------------------ estado de contenido */
-  var VAULT = null, SESSION = null, C = null;    // cofre, {role, raw, key}, contenido descifrado
+  var VAULT = null, SESSION = null, C = null, PENDING_ADMIN_PW = null;    // cofre, {role, raw, key}, contenido descifrado
   var SONGS = [], BY = {}, BYNUM = {}, DB = null, DIRTY = false, PENDING_VAULT = null;
 
   function buildIndex() {
@@ -130,9 +130,20 @@
     if (onReady) onReady(o, close);
     var f = o.querySelector("input,button"); if (f) f.focus();
   }
+  function pwInput(id, extra) {
+    return '<div class="pwrow"><input id="' + id + '" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' + (extra || "") + '>' +
+      '<button type="button" class="eye" data-for="' + id + '" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>';
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".eye"); if (!b) return;
+    var i = document.getElementById(b.dataset.for); if (!i) return;
+    var show = i.type === "password"; i.type = show ? "text" : "password";
+    b.textContent = show ? "Ocultar" : "Mostrar"; b.setAttribute("aria-pressed", show ? "true" : "false");
+    b.setAttribute("aria-label", show ? "Ocultar la clave" : "Mostrar la clave"); i.focus();
+  });
   function askPassword(title, why) {
     return new Promise(function (res) {
-      overlay('<h2 id="ovTitle">' + esc(title) + "</h2><p>" + esc(why) + '</p><p><input id="ovPw" type="password" autocomplete="current-password" style="width:100%;min-height:46px;border:1px solid #999;border-radius:8px;padding:8px;font-size:16px"></p>' +
+      overlay('<h2 id="ovTitle">' + esc(title) + "</h2><p>" + why + "</p>" + pwInput("ovPw") +
         '<p><button type="button" id="ovOk">Continuar</button></p><p><button type="button" data-close>Cancelar</button></p>', function (o, close) {
         var done = function () { var v = $("ovPw").value; close(); res(v || null); };
         $("ovOk").onclick = done; $("ovPw").onkeydown = function (e) { if (e.key === "Enter") done(); };
@@ -540,7 +551,10 @@
       '<label for="admCW">WhatsApp (con prefijo, sin +)</label><input id="admCW" type="text" inputmode="numeric" value="' + esc(C.contact.wa) + '"><p><button type="button" id="admContact">Guardar en borrador</button></p></div>' +
       '<div class="box"><b>Claves de acceso</b><p>Cambiar la clave de usuarios no expulsa a quien ya entró en su dispositivo. Para expulsar a todos, usa «Cambiar todo».</p>' +
       '<p><button type="button" id="admPwUser">Cambiar clave de usuarios</button> <button type="button" id="admPwAdmin">Cambiar clave de administrador</button></p>' +
-      '<p><button type="button" id="admRotate" class="danger">Cambiar todo (expulsa a todos los dispositivos)</button></p></div>' +
+      '<p><button type="button" id="admRotate" class="danger">Cambiar todo (expulsa a todos los dispositivos)</button></p>' +
+      '<p class="count">Los cambios de clave quedan preparados y se aplican al pulsar «Publicar cambios», que pide tu clave ACTUAL.</p>' +
+      '<label for="admCheckPw">Comprobar una clave</label>' + pwInput("admCheckPw") + '<p><button type="button" id="admCheck">Comprobar</button></p>' +
+      '<p id="admCheckMsg" class="status admstatus"></p></div>' +
       '<div class="box"><b>Conexión con GitHub</b><p>' + (tok ? "✅ Hay un token guardado en este dispositivo (cifrado con tu clave de administrador)." :
         "⚠️ <b>No hay ningún token guardado en este dispositivo.</b> Pégalo abajo y pulsa «Guardar token». Ojo: en iPhone, la app instalada y Safari guardan sus datos por separado; guarda el token en la misma app desde la que vas a publicar.") + "</p>" +
       '<p class="count">Crea en GitHub un «fine-grained personal access token» con acceso solo al repositorio ' + CFG.owner + "/" + CFG.repo + ' y permiso <b>Contents: Read and write</b>.</p>' +
@@ -582,31 +596,63 @@
       C.contact = { name: n, wa: w }; DIRTY = true; saveDraft(); adminPanel(box); setStatus("Contacto guardado en borrador.");
     };
     var newPw = function (who) {
-      var a = window.prompt("Nueva clave de " + who + " (mínimo 12 caracteres; mejor 4 o 5 palabras):"); if (!a) return null;
-      if (a.length < 12) { window.alert("Demasiado corta."); return null; }
-      if (window.prompt("Repite la nueva clave:") !== a) { window.alert("No coinciden."); return null; }
-      return a;
+      return new Promise(function (res) {
+        overlay('<h2 id="ovTitle">Nueva clave de ' + esc(who) + "</h2><p>Mínimo 12 caracteres. Mejor 4 o 5 palabras separadas por guiones, p. ej. <i>luna-bandurria-ronda-capa</i>.</p>" +
+          "<p>Nueva clave</p>" + pwInput("ovN1") + "<p>Repítela</p>" + pwInput("ovN2") + '<p id="ovNMsg" class="lockmsg"></p>' +
+          '<p><button type="button" id="ovNOk">Preparar el cambio</button></p><p><button type="button" data-close>Cancelar</button></p>', function (o, close) {
+          $("ovNOk").onclick = function () {
+            var a = $("ovN1").value, b = $("ovN2").value;
+            if (a.length < 12) { $("ovNMsg").textContent = "Demasiado corta: mínimo 12 caracteres."; return; }
+            if (a !== b) { $("ovNMsg").textContent = "Las dos casillas no coinciden. Pulsa «Mostrar» para revisarlas."; return; }
+            close(); res(a);
+          };
+          o.addEventListener("click", function (e) { if (e.target.closest("[data-close]")) res(null); });
+        });
+      });
+    };
+    var afterChange = function (what) {
+      adminPanel(box);
+      setStatus(what + " preparado, todavía SIN aplicar. Ahora pulsa «Publicar cambios» (arriba) y confirma con tu clave de administrador ACTUAL, la de antes del cambio. " +
+        "La nueva funcionará en cuanto se publique. No cierres la app antes de publicar o se perderá este cambio.");
     };
     $("admPwUser").onclick = function () {
-      var a = newPw("usuarios"); if (!a) return;
-      Vault.rewrap(PENDING_VAULT || VAULT, SESSION.raw, "user", a).then(function (v) { PENDING_VAULT = v; adminPanel(box); toast("Clave de usuarios cambiada en borrador. Publica para aplicarla."); });
+      STATUS_AT = "admStatus";
+      newPw("usuarios").then(function (a) { if (!a) return;
+        return Vault.rewrap(PENDING_VAULT || VAULT, (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw, "user", a).then(function (v) { v._raw = PENDING_VAULT && PENDING_VAULT._raw; PENDING_VAULT = v; afterChange("Cambio de la clave de usuarios"); });
+      });
     };
     $("admPwAdmin").onclick = function () {
-      var a = newPw("administrador"); if (!a) return;
-      Vault.rewrap(PENDING_VAULT || VAULT, SESSION.raw, "admin", a).then(function (v) {
-        PENDING_VAULT = v; adminPanel(box);
-        if (lsGet(TOK)) toast("Clave cambiada en borrador. Vuelve a guardar el token con la clave nueva tras publicar.");
-        else toast("Clave de administrador cambiada en borrador. Publica para aplicarla.");
+      STATUS_AT = "admStatus";
+      newPw("administrador").then(function (a) { if (!a) return;
+        return Vault.rewrap(PENDING_VAULT || VAULT, (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw, "admin", a).then(function (v) {
+          v._raw = PENDING_VAULT && PENDING_VAULT._raw; PENDING_VAULT = v; PENDING_ADMIN_PW = a; afterChange("Cambio de la clave de administrador");
+        });
       });
     };
     $("admRotate").onclick = function () {
+      STATUS_AT = "admStatus";
       if (!window.confirm("Se creará una clave de contenido nueva: todos los dispositivos tendrán que volver a entrar con la clave nueva. ¿Continuar?")) return;
-      var u = newPw("usuarios"); if (!u) return; var a = newPw("administrador"); if (!a) return;
-      Vault.create(C, u, a, (VAULT.rev || 0) + 1).then(function (r) { PENDING_VAULT = r.vault; PENDING_VAULT._raw = r.raw; DIRTY = false; adminPanel(box); toast("Preparado. Publica para aplicarlo."); });
+      var u;
+      newPw("usuarios").then(function (x) { u = x; return u ? newPw("administrador") : null; }).then(function (a) {
+        if (!u || !a) return;
+        return Vault.create(C, u, a, (VAULT.rev || 0) + 1).then(function (r) { PENDING_VAULT = r.vault; PENDING_VAULT._raw = r.raw; PENDING_ADMIN_PW = a; afterChange("Cambio completo de claves"); });
+      });
+    };
+    $("admCheck").onclick = function () {
+      STATUS_AT = "admCheckMsg";
+      var pw = $("admCheckPw").value; if (!pw) { setStatus("Escribe una clave para comprobarla.", true); return; }
+      var name = function (u) { return u ? (u.role === "admin" ? "abre como ADMINISTRADOR" : "abre como USUARIO") : "NO es válida"; };
+      setStatus("Comprobando…");
+      var one = function (v) { return Vault.unlock(v, pw).then(function (u) { return u; }, function () { return null; }); };
+      Promise.all([one(VAULT), PENDING_VAULT ? one(PENDING_VAULT) : Promise.resolve(undefined)]).then(function (r) {
+        var t = "En la versión publicada: " + name(r[0]) + ".";
+        if (r[1] !== undefined) t += "\nEn los cambios sin publicar: " + name(r[1]) + ".";
+        setStatus(t, !r[0] && !r[1]);
+      });
     };
     $("admTokSave").onclick = function () {
       var t = $("admTok").value.replace(/\s+/g, ""); if (!/^(github_pat_|ghp_)/.test(t)) { setStatus(t ? "Eso no parece un token de GitHub: debe empezar por «github_pat_». Cópialo de nuevo entero." : "Pega primero el token en la casilla «Token».", true); return; }
-      askPassword("Clave de administrador", "Para guardar el token cifrado en este dispositivo.").then(function (pw) {
+      askPassword("Clave de administrador", "Para guardar el token cifrado en este dispositivo. Escribe tu clave de administrador" + (PENDING_ADMIN_PW ? " <b>ACTUAL</b> (la de antes del cambio sin publicar)" : "") + ".").then(function (pw) {
         if (!pw) return;
         return adminVerify(pw).then(function () { return Vault.sealWithPassword(VAULT, pw, t); }).then(function (box2) {
           lsSet(TOK, JSON.stringify(box2)); setStatus("Token guardado. Pulsa «Probar conexión» para comprobarlo."); adminPanel(box);
@@ -618,7 +664,7 @@
     $("admDiscard").onclick = function () {
       if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios que descartar."); return; }
       if (!window.confirm("¿Descartar los cambios sin publicar?")) return;
-      DIRTY = false; PENDING_VAULT = null; lsDel(DRAFT);
+      DIRTY = false; PENDING_VAULT = null; PENDING_ADMIN_PW = null; lsDel(DRAFT);
       Vault.readData(VAULT, SESSION.key).then(function (c) { C = c; buildIndex(); adminPanel(box); toast("Cambios descartados"); });
     };
     var at = function (id) { return function () { STATUS_AT = id; }; };
@@ -632,7 +678,10 @@
   }
   function publish() {
     if (!lsGet(TOK)) { setStatus("Falta el token de GitHub: pégalo en «Conexión con GitHub» y pulsa «Guardar token».", true); return Promise.resolve(); }
-    return askPassword("Publicar cambios", "Confirma con tu clave de administrador.").then(function (pw) {
+    var why = PENDING_ADMIN_PW || (PENDING_VAULT && PENDING_VAULT._raw)
+      ? "Escribe tu clave de administrador <b>ACTUAL</b>, la de <b>antes</b> del cambio. La nueva funcionará en cuanto se publique."
+      : "Escribe tu clave de administrador.";
+    return askPassword("Publicar cambios", why).then(function (pw) {
       if (!pw) return;
       var token, base = PENDING_VAULT || VAULT, nextRaw = (PENDING_VAULT && PENDING_VAULT._raw) || SESSION.raw, nv;
       setStatus("Publicando… (no cierres la app)");
@@ -652,7 +701,8 @@
             if (lsGet(SESS)) lsSet(SESS, JSON.stringify({ role: "admin", raw: nextRaw }));
             buildIndex();
             setStatus("Publicado: rev. " + nv.rev + ". GitHub lo actualiza en 1–2 minutos; los móviles lo reciben al abrir la app con conexión.");
-            return Vault.sealWithPassword(nv, pw, token).then(function (b) { lsSet(TOK, JSON.stringify(b)); });
+            var adminNow = PENDING_ADMIN_PW || pw; PENDING_ADMIN_PW = null;
+            return Vault.sealWithPassword(nv, adminNow, token).then(function (b) { lsSet(TOK, JSON.stringify(b)); });
           });
         })
         .catch(function (e) { setStatus("No se ha publicado. " + explain(e), true); });
@@ -660,7 +710,7 @@
   }
   function testConnection() {
     if (!lsGet(TOK)) { setStatus("No hay ningún token guardado en este dispositivo: pégalo en la casilla «Token» y pulsa «Guardar token». Después vuelve a probar.", true); return Promise.resolve(); }
-    return askPassword("Probar conexión", "Confirma con tu clave de administrador.").then(function (pw) {
+    return askPassword("Probar conexión", "Escribe tu clave de administrador" + (PENDING_ADMIN_PW ? " <b>ACTUAL</b> (la de antes del cambio sin publicar)" : "") + ".").then(function (pw) {
       if (!pw) return;
       setStatus("Comprobando…");
       var token;
