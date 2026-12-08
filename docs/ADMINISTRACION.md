@@ -20,7 +20,8 @@ En Android: Chrome › menú › **Instalar aplicación**.
 1. GitHub › *Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token*.
 2. *Repository access*: **Only select repositories** › `cancionero-derecho-murcia`.
 3. *Permissions › Repository › Contents*: **Read and write**. Caducidad: la que prefieras (p. ej. 1 año).
-4. En la app: *Administración › Conexión con GitHub* › pegar › confirmar con la clave de administrador. Se guarda cifrado solo en ese dispositivo.
+4. En la app: *Administración › Conexión con GitHub* › pegar › «Guardar token». Se guarda cifrado con una llave propia de ese dispositivo: a partir de ahí el administrador publica sin volver a escribir su clave.
+5. **Seguridad:** quien tenga ese dispositivo desbloqueado con la app abierta puede publicar. En ordenadores compartidos usa *Ajustes › Cerrar sesión* (borra el token y la llave). Si pierdes el dispositivo, borra el token en GitHub.
 
 ## 5. Editar y publicar
 - *Administración › Editar canción* (o botón «Editar (admin)» en la ficha). Formato por columnas:
@@ -31,7 +32,7 @@ En Android: Chrome › menú › **Instalar aplicación**.
    Si Adelita se fuera con otro        ← espacio = letra
   ```
   Cada acorde se ancla al carácter de la letra que está en su misma columna. `**negrita**`, `__cursiva__` (piano).
-- «Vista previa» → «Guardar en borrador» → **«Publicar cambios»** (pide la clave de administrador). Los móviles reciben la nueva versión al abrir la app con conexión.
+- «Vista previa» → «Guardar en borrador» → **«Publicar cambios»** (pide solo una confirmación). Los móviles reciben la nueva versión al abrir la app con conexión.
 - Para cambios grandes: flujo Word (`tools/export_docx.py` → corregir → `tools/import_docx.py` → `tools/vault.mjs update`).
 
 ## 6. Desde el ordenador

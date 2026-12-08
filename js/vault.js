@@ -83,7 +83,12 @@
   function sealWithPassword(vault, password, text) { return kek(password, vault.kdf).then(function (k) { return seal(k, te.encode(text), "local"); }); }
   function openWithPassword(vault, password, box) { return kek(password, vault.kdf).then(function (k) { return open(k, box, "local"); }).then(function (b) { return td.decode(b); }); }
 
-  var api = { unlock: unlock, readData: readData, keyFromRaw: keyFromRaw, create: create, update: update, rewrap: rewrap,
+  /* Cifrado con una clave en bruto (llave del dispositivo del administrador). */
+  function sealRaw(rawB64, text, ad) { return importK(unb64(rawB64)).then(function (k) { return seal(k, te.encode(text), ad); }); }
+  function openRaw(rawB64, box, ad) { return importK(unb64(rawB64)).then(function (k) { return open(k, box, ad); }).then(function (b) { return td.decode(b); }); }
+  function randomKey() { return b64(rnd(32)); }
+
+  var api = { sealRaw: sealRaw, openRaw: openRaw, randomKey: randomKey, unlock: unlock, readData: readData, keyFromRaw: keyFromRaw, create: create, update: update, rewrap: rewrap,
     sealWithPassword: sealWithPassword, openWithPassword: openWithPassword, b64: b64, ITER: ITER };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Vault = api;
 })(this);
