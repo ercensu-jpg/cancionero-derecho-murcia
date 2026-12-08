@@ -151,6 +151,8 @@ details.grp[open]>summary::after{content:"−"}
 .c{position:absolute;left:0;bottom:calc(100% - .22em);font-weight:700;font-style:normal;font-size:calc(1em * var(--cs));line-height:1;white-space:pre;color:var(--ink);pointer-events:none}
 .k.h>.c{left:50%}           /* medio carácter: igual que en el PDF original */
 .c.up{bottom:calc(100% - .22em + var(--chh))}
+.c.up2{bottom:calc(100% - .22em + var(--chh) * 2)}
+.v.t3{line-height:calc(var(--lh) * 1em + var(--chh) * 3)}
 .pre{display:inline-block;width:0;direction:rtl;unicode-bidi:isolate;white-space:pre;vertical-align:baseline}
 .pre .k{direction:ltr}
 .post{white-space:pre}
@@ -186,7 +188,7 @@ details.grp[open]>summary::after{content:"−"}
 .m-perform.diag-on .dgrow{display:flex}
 .diag-off .dgrow,.diag-off .legend{display:none}
 .m-sing .dgrow,.m-sing .legend,.m-sing .c,.m-sing .v.in,.m-sing .v.co,.m-sing .ic,.m-sing .pre,.m-sing .post{display:none}
-.m-sing .v.hc,.m-sing .v.t2{line-height:var(--lh);margin-top:0}
+.m-sing .v.hc,.m-sing .v.t2,.m-sing .v.t3{line-height:var(--lh);margin-top:0}
 .singnote{display:none;font:500 12px/1.3 var(--lyr);color:#8a5a00;background:#fff4d6;border-radius:6px;padding:6px 8px;margin:0 0 8px}
 .m-sing .singnote{display:block}
 .no-fresh .card .nw{display:none}.no-fresh .card.new{box-shadow:none}

@@ -14,6 +14,8 @@ class Q(http.server.SimpleHTTPRequestHandler):
 import shutil, tempfile
 SITE = tempfile.mkdtemp(prefix="pwa_site_")
 shutil.copytree(ROOT, SITE, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "tests"))
+for f in os.listdir(os.path.join(SITE, "private", "songs")):        # cofre de prueba: solo las 3 del piloto
+    if f[:-5] not in ("guantanamera", "adelita", "clavelitos"): os.remove(os.path.join(SITE, "private", "songs", f))
 subprocess.run(["node", "tools/vault.mjs", "create"], cwd=SITE, check=True, capture_output=True, env=dict(os.environ))
 srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Q, directory=SITE)); port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
