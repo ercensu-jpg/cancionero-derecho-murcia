@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cancionero PRUEBA">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' blob: https://api.github.com https://cancionero-dm.tuna-derecho-murcia.workers.dev; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'">
+<meta name="dm-api" content="https://cancionero-dm.tuna-derecho-murcia.workers.dev">
+<title>Cancionero (PRUEBA)</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="locked">
+
+<!-- Pantalla de acceso -->
+<section id="lock" class="lock" aria-labelledby="lockTitle">
+  <img class="locklogo" src="icons/logo-256.webp" alt="Logotipo Tuna de Derecho de Murcia" width="168" height="168">
+  <h1 id="lockTitle">Cancionero</h1>
+  <p class="locksub">Tuna de Derecho de Murcia · uso interno</p>
+  <form id="lockForm" autocomplete="on">
+    <label for="pw">Clave de acceso</label>
+    <div class="pwrow"><input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="pw" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>
+    <label class="chk"><input id="remember" type="checkbox" checked> Recordar en este dispositivo</label>
+    <button id="unlockBtn" type="submit" class="primary">Entrar</button>
+    <p id="lockMsg" class="lockmsg" role="alert"></p>
+  </form>
+  <p class="lockfine">Pide la clave a la tuna. Una vez dentro, el cancionero funciona sin conexión.</p>
+</section>
+
+<header class="top">
+  <img class="logo" src="icons/logo-256.webp" alt="" width="56" height="56">
+  <div class="brand"><strong>TUNA DERECHO MURCIA</strong><small id="brandSub">Cancionero</small></div>
+</header>
+
+<div id="app" hidden>
+  <main id="home">
+    <h1 class="h1">Cancionero</h1>
+    <p class="sub" id="homeSub"></p>
+    <div class="searchwrap"><input id="q" type="search" placeholder="Buscar canción…" aria-label="Buscar canción" autocomplete="off" spellcheck="false"></div>
+    <button id="resume" class="resume" type="button" hidden></button>
+    <button id="updateBanner" class="resume" type="button" hidden>Hay una versión nueva de la aplicación. <b>Toca para actualizar</b></button>
+    <nav id="tabs" class="tabs" aria-label="Secciones">
+      <button type="button" data-tab="az">Todas A–Z</button>
+      <button type="button" data-tab="groups">Grupos</button>
+      <button type="button" data-tab="fav">Favoritas</button>
+      <button type="button" data-tab="learn">Aprendizaje</button>
+      <button type="button" data-tab="sets">Repertorios</button>
+      <button type="button" data-tab="chords">Acordes</button>
+      <button type="button" data-tab="suggest">Contactar</button>
+      <button type="button" data-tab="settings">Ajustes</button>
+      <button type="button" data-tab="admin" id="adminTab" hidden>Administración</button>
+    </nav>
+    <p id="persistWarn" class="warn" hidden>Este navegador no permite guardar cambios: favoritas, progreso y ajustes se perderán al cerrar. Usa <b>Ajustes › Copia de seguridad</b>.</p>
+    <section id="panel" class="panel" aria-live="polite"></section>
+    <p class="fineprint" id="fineprint"></p>
+  </main>
+
+  <section id="reader" hidden aria-label="Ficha de canción">
+    <div class="rbar">
+      <button id="back" class="ib" type="button" aria-label="Volver al índice"><span aria-hidden="true">‹</span><span class="lbl">Índice</span></button>
+      <div class="rtitle"><strong id="rt"></strong><small id="rpos"></small></div>
+      <button id="fav" class="ib" type="button" aria-pressed="false" aria-label="Marcar como favorita"><span aria-hidden="true">☆</span></button>
+      <button id="studyBtn" class="ib study-btn" type="button" aria-pressed="false" hidden><span aria-hidden="true">♪</span><span class="lbl">Estudio</span><span class="n"></span></button>
+      <button id="menuBtn" class="ib" type="button" aria-expanded="false" aria-controls="rmenu" aria-label="Opciones de lectura"><span aria-hidden="true">Aa</span></button>
+    </div>
+    <div id="rmenu" class="rmenu" hidden>
+      <div class="seg" role="group" aria-label="Modo de lectura">
+        <button type="button" data-mode="learn">Aprendizaje</button>
+        <button type="button" data-mode="perform">Actuación</button>
+        <button type="button" data-mode="sing">Cantante</button>
+      </div>
+      <div class="row">
+        <button type="button" id="szDown" class="ib" aria-label="Reducir letra">A−</button>
+        <output id="szOut" aria-live="polite">18 px</output>
+        <button type="button" id="szUp" class="ib" aria-label="Ampliar letra">A+</button>
+        <button type="button" id="szAuto" aria-pressed="true">Ajustar</button>
+      </div>
+      <div class="row wrap">
+        <button type="button" id="tDiag" aria-pressed="true">Diagramas</button>
+        <button type="button" id="tNight" aria-pressed="false">Nocturno</button>
+        <button type="button" id="tAwake" aria-pressed="true">Pantalla encendida</button>
+        <button type="button" id="tFull" hidden>Pantalla completa</button>
+      </div>
+      <div class="row wrap">
+        <label class="inl">Estado <select id="status"><option value="0">Pendiente</option><option value="1">Aprendiendo</option><option value="2">Dominada</option></select></label>
+        <button type="button" id="addSet">+ Repertorio</button>
+        <button type="button" id="suggestSong">Sugerir cambio</button>
+        <button type="button" id="editSong" hidden>Editar (admin)</button>
+      </div>
+    </div>
+    <div id="rinfo" class="rinfo"></div>
+    <div id="study" class="study" hidden>
+      <div class="stbar">
+        <label for="stDoc">Ver</label><select id="stDoc"></select>
+        <span id="stZoom" class="stzoom" hidden><button id="stZoomOut" class="ib" type="button" aria-label="Reducir partitura">−</button><button id="stZoomIn" class="ib" type="button" aria-label="Ampliar partitura">+</button></span>
+      </div>
+      <div class="stbar">
+        <button id="stFilesBtn" type="button" aria-expanded="false">Archivos</button>
+        <button id="stUpload" type="button" hidden>Subir</button>
+        <button id="stReload" type="button">Actualizar</button>
+      </div>
+      <p id="stMsg" class="status" aria-live="polite"></p>
+      <p id="stEmpty" class="count" hidden></p>
+      <div id="stFiles" class="stfiles" hidden></div>
+    </div>
+    <div id="host"></div>
+    <div id="stDocHost" class="stdoc" hidden></div>
+    <nav class="rnav" aria-label="Navegación entre canciones">
+      <button id="prev" type="button">‹ Anterior</button>
+      <span id="ctx"></span>
+      <button id="next" type="button">Siguiente ›</button>
+    </nav>
+    <p id="awakeMsg" class="awakeMsg"></p>
+    <div id="player" class="player" hidden aria-label="Reproductor">
+      <div class="prow"><select id="plAudio" aria-label="Audio"></select><span id="plTime" class="ptime"></span></div>
+      <input id="plSeek" type="range" min="0" max="1000" value="0" aria-label="Posición">
+      <div class="prow ctrls">
+        <button id="plBack" type="button" aria-label="Retroceder 10 segundos">−10 s</button>
+        <button id="plPlay" type="button" class="play" aria-label="Reproducir">▶</button>
+        <button id="plFwd" type="button" aria-label="Adelantar 10 segundos">+10 s</button>
+      </div>
+      <div class="prow ab"><button id="plA" type="button" aria-pressed="false">A</button><button id="plB" type="button" aria-pressed="false">B</button><button id="plLoop" type="button" aria-pressed="false">Repetir A–B</button></div>
+      <div class="prow speeds"><span>Velocidad</span><button type="button" data-rate="0.5">0,5</button><button type="button" data-rate="0.75">0,75</button><button type="button" data-rate="1">1</button>
+        <input id="plRate" type="range" min="50" max="125" step="5" value="100" aria-label="Velocidad"><output id="plRateOut">1×</output></div>
+      <audio id="plEl" preload="auto" playsinline></audio>
+    </div>
+  </section>
+
+  <div id="overlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
+
+<noscript><p class="lock">Esta aplicación necesita JavaScript.</p></noscript>
+<script src="js/vault.js"></script>
+<script src="js/render.js"></script>
+<script src="js/media.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
