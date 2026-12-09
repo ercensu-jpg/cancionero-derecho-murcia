@@ -1,9 +1,13 @@
 {
- "fecha": "2026-12-09T22:04:38.843Z",
+ "fecha": "2026-12-09T22:33:06.860Z",
  "token_ok": true,
  "listar_ok": true,
- "almacenamiento": "creado",
+ "almacenamiento": "existe",
  "whoami": "npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead\n\n ⛅️ wrangler 4.172.1\n────────────────────\nGetting User settings...\n👋 You are logged in with an User API Token. Unable to retrieve email for this user. Are you missing the `User->User Details->Read` permission?\nℹ️  The API Token is read from the CLOUDFLARE_API_TOKEN environment variable.\n┌─────────────────────────────┬──────────────────────────────────┐\n│ Account Name                │ Account ID                       │\n├─────────────────────────────┼──────────────────────────────────┤\n│ Ercensu@gmail.com's Account │ *** │\n└─────────────────────────────┴──────────────────────────────────┘\n🔓 To see token permissions visit https://dash.cloudflare.com/profile/api-tokens\n",
  "lista": "\n ⛅️ wrangler 4.172.1\n────────────────────\nListing buckets...\nname:           cancionero-dm\ncreation_date:  2026-12-09T22:04:35.979Z\n",
- "crear": "\n ⛅️ wrangler 4.172.1\n────────────────────\nCreating bucket 'cancionero-dm'...\n✅ Created bucket 'cancionero-dm' with location hint WEUR and default storage class of Standard.\nTo access your new R2 Bucket in your Worker, add the following snippet to your configuration file:\n{\n  \"r2_buckets\": [\n    {\n      \"bucket_name\": \"cancionero-dm\",\n      \"binding\": \"cancionero_dm\"\n    }\n  ]\n}\n"
+ "crear": "",
+ "despliegue": "error",
+ "url": "",
+ "ping": "",
+ "registro": "\n ⛅️ wrangler 4.172.1\n────────────────────\n\nCloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md\n\u001b[33m▲ \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mYou need to register a workers.dev subdomain before publishing to workers.dev\u001b[0m\n\n\n? Would you like to register a workers.dev subdomain now?\n🤖 Using fallback value in non-interactive context: no\n\n\u001b[31m✘ \u001b[41;31m[\u001b[41;97mERROR\u001b[41;31m]\u001b[0m \u001b[1mYou can either deploy your worker to one or more routes by specifying them in your wrangler.toml file, or register a workers.dev subdomain here:\u001b[0m\n\n  \u001b[4mhttps://dash.cloudflare.com/***/workers/onboarding\u001b[0m\n\n\n🪵  Logs were written to \"/home/runner/.config/.wrangler/logs/***.log\"\n"
 }
