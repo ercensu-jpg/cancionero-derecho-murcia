@@ -1,0 +1,660 @@
+/* Audios y documentos del cancionero: modo estudio, reproductor, visor y subida.
+ *
+ * Los archivos se cifran en el móvil con la clave del cancionero (AES-GCM) antes de subirlos a Cloudflare
+ * y se descifran al abrirlos: el servidor nunca ve ni el contenido ni los títulos.
+ * Credenciales ante el servidor (worker/src/index.js):
+ *   usuario       r:<HMAC(clave del cancionero, "dm-r2-read")>
+ *   colaborador   c:<PBKDF2(clave de colaborador)>        (guardada solo en este dispositivo)
+ *   administrador g:<token de GitHub>                      (el mismo con el que publica)
+ */
+(function () {
+  "use strict";
+  var API = (document.querySelector('meta[name="dm-api"]') || {}).content || "";
+  var COLLAB = "derechoMurcia.collab", NAME = "derechoMurcia.name", STUDY = "derechoMurcia.study";
+  var MB = 1024 * 1024, MAX = { a: 20 * MB, d: 10 * MB };
+  var CAT = {
+    a: [["ensayo", "Ensayo completo"], ["instrumento", "Instrumento solo"], ["voces", "Voces"], ["explicacion", "Explicación de un pasaje"], ["actuacion", "Actuación"], ["otro", "Otro audio"]],
+    d: [["partitura", "Partitura"], ["instrucciones", "Instrucciones / comentarios"], ["letra", "Letra o versión alternativa"], ["historia", "Historia de la canción"], ["otro", "Otro documento"]]
+  };
+  var INST = ["", "Guitarra", "Bandurria", "Laúd", "Contrabajo", "Pandereta", "Voz", "Todos"];
+  var RATES = [0.5, 0.6, 0.75, 0.9, 1];
+  var X = null;                       // contexto que pasa app.js
+  var $ = function (id) { return document.getElementById(id); };
+  var qa = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  var te = new TextEncoder(), td = new TextDecoder();
+  var catName = function (k, c) { var r = CAT[k].filter(function (x) { return x[0] === c; })[0]; return r ? r[1] : c; };
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } }
+  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function b64url(buf) { return Vault.b64(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function rid() { var u = crypto.getRandomValues(new Uint8Array(10)); return Array.prototype.map.call(u, function (b) { return ("0" + b.toString(36)).slice(-2); }).join("").slice(0, 16); }
+  function fmtT(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function fmtMB(n) { return n >= MB ? (n / MB).toFixed(1).replace(".", ",") + " MB" : (n ? Math.max(1, Math.round(n / 1024)) : 0) + " KB"; }
+  function fmtD(ms) { var d = new Date(ms); return d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear(); }
+
+  /* ---------------------------------------------------------------- credenciales y cifrado */
+  var readTok = null, readTokRaw = null, registered = null;
+  function readToken() {
+    var raw = X.session().raw;
+    if (readTok && readTokRaw === raw) return Promise.resolve(readTok);
+    return crypto.subtle.importKey("raw", unb64(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+      .then(function (k) { return crypto.subtle.sign("HMAC", k, te.encode("dm-r2-read")); })
+      .then(function (s) { readTokRaw = raw; readTok = b64url(s); return readTok; });
+  }
+  function collabCred(key) {
+    return crypto.subtle.importKey("raw", te.encode(key.normalize("NFC")), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 200000, salt: te.encode("dm-r2-collab-v1") }, k, 256);
+    }).then(b64url);
+  }
+  function sha256hex(s) { return crypto.subtle.digest("SHA-256", te.encode(s)).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }); }
+  function isAdmin() { return X.session().role === "admin"; }
+  function isCollab() { return !!lsGet(COLLAB); }
+  function canUpload() { return (isAdmin() && X.hasToken()) || isCollab(); }
+  /* Credencial con más permisos disponible en este dispositivo. */
+  function cred(need) {
+    if (isAdmin() && X.hasToken()) return X.getToken().then(function (t) { return "g:" + t; });
+    if (need === "admin") return Promise.reject(err("admin"));
+    if (isCollab()) return Promise.resolve("c:" + lsGet(COLLAB));
+    if (need === "collab") return Promise.reject(err("collab"));
+    return readToken().then(function (t) { return "r:" + t; });
+  }
+  function err(kind, status) { var e = new Error(kind); e.kind = kind; e.status = status; return e; }
+  function explain(e) {
+    var k = e && e.kind, s = e && e.status;
+    if (k === "noapi") return "Los audios y documentos aún no están activados en esta versión.";
+    if (k === "red") return "Sin conexión. Los audios y partituras necesitan internet.";
+    if (k === "admin") return "Para esto hace falta el token de GitHub guardado en este dispositivo (Administración › Conexión con GitHub).";
+    if (k === "collab") return "Para subir archivos activa el modo colaborador en Ajustes.";
+    if (s === 401) return isCollab() && !isAdmin() ? "La clave de colaborador ya no es válida: pide la nueva al administrador." : (isAdmin() ? "GitHub no reconoce el token guardado." : "El acceso a los audios aún no está activado: avisa al administrador.");
+    if (s === 403) return "No tienes permiso para esto.";
+    if (s === 413) return "El archivo es demasiado grande.";
+    if (s === 429) return "Se han subido muchos archivos en la última hora. Prueba más tarde.";
+    if (s === 507) return "El almacenamiento está casi lleno. Avisa al administrador.";
+    if (k === "descifrar") return "No se pudo descifrar el archivo (¿ha cambiado la clave del cancionero?).";
+    return "No se pudo completar (" + (s || k || "error") + ").";
+  }
+  function api(method, path, need, body, headers) {
+    if (!API) return Promise.reject(err("noapi"));
+    return cred(need).then(function (c) {
+      var h = Object.assign({ Authorization: "Bearer " + c }, headers || {});
+      if (body && !(body instanceof Blob) && !(body instanceof Uint8Array)) { body = JSON.stringify(body); h["Content-Type"] = "application/json"; }
+      return fetch(API + path, { method: method, headers: h, body: body, cache: "no-store" }).catch(function () { throw err("red"); });
+    }).then(function (r) {
+      if (!r.ok) throw err("http", r.status);
+      return r;
+    });
+  }
+  function seal(obj, ad) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode(ad) }, X.session().key, te.encode(JSON.stringify(obj)))
+      .then(function (ct) { return { iv: Vault.b64(iv), ct: Vault.b64(ct) }; });
+  }
+  function open(box, ad) {
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(box.iv), additionalData: te.encode(ad) }, X.session().key, unb64(box.ct))
+      .then(function (b) { return JSON.parse(td.decode(b)); });
+  }
+
+  /* ---------------------------------------------------------------- índice */
+  var IDX = null, IDXAT = 0, loading = null, used = 0, quota = 0;
+  function loadIndex(force) {
+    if (!API) return Promise.resolve([]);
+    if (IDX && !force && Date.now() - IDXAT < 60000) return Promise.resolve(IDX);
+    if (loading) return loading;
+    loading = registerRead().then(function () { return api("GET", "/index"); }).then(function (r) { return r.json(); }).then(function (j) {
+      used = j.used; quota = j.quota;
+      return Promise.all(j.items.map(function (m) {
+        return open(m.box, "m:" + m.id).then(function (d) {
+          var it = Object.assign({}, m, d);
+          return m.delreq ? open(m.delreq.box, "d:" + m.id).then(function (q) { it.reason = q.reason; it.reqBy = q.by; return it; }, function () { return it; }) : it;
+        }, function () { return null; });
+      }));
+    }).then(function (list) {
+      IDX = list.filter(Boolean); IDXAT = Date.now(); loading = null; return IDX;
+    }, function (e) { loading = null; throw e; });
+    return loading;
+  }
+  /* El administrador registra (sin mostrar nada) el token de lectura de la clave actual del cancionero. */
+  function registerRead() {
+    if (!isAdmin() || !X.hasToken() || registered === X.session().raw) return Promise.resolve();
+    return readToken().then(sha256hex).then(function (h) { return api("PUT", "/auth", "admin", { read: h }); })
+      .then(function () { registered = X.session().raw; }, function () { /* se reintenta en la próxima carga */ });
+  }
+  function itemsOf(song, all) {
+    return (IDX || []).filter(function (m) { return m.song === song && (all || !m.deleted); }).sort(function (a, b) {
+      return (b.ref - a.ref) || (CAT[a.kind].map(function (x) { return x[0]; }).indexOf(a.cat) - CAT[b.kind].map(function (x) { return x[0]; }).indexOf(b.cat)) || a.created - b.created;
+    });
+  }
+  function isNew(m) { return Date.now() - m.created < 14 * 86400000; }
+  function label(m) { return (m.ref ? "★ " : "") + m.title + (m.inst ? " · " + m.inst : ""); }
+
+  /* ---------------------------------------------------------------- descarga y descifrado */
+  var urls = {}, order = [];
+  function fileURL(m, onProgress) {
+    if (urls[m.id]) return Promise.resolve(urls[m.id]);
+    return api("GET", "/f/" + m.id).then(function (r) {
+      var total = +r.headers.get("Content-Length") || m.size, got = 0, parts = [];
+      if (!r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+      var rd = r.body.getReader();
+      var pump = function () {
+        return rd.read().then(function (x) {
+          if (x.done) { var out = new Uint8Array(got), o = 0; parts.forEach(function (p) { out.set(p, o); o += p.length; }); return out; }
+          parts.push(x.value); got += x.value.length; if (onProgress) onProgress(got / total); return pump();
+        });
+      };
+      return pump();
+    }).then(function (u8) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12), additionalData: te.encode("f:" + m.id) }, X.session().key, u8.subarray(12))
+        .catch(function () { throw err("descifrar"); });
+    }).then(function (plain) {
+      var u = URL.createObjectURL(new Blob([plain], { type: m.mime || "application/octet-stream" }));
+      urls[m.id] = u; order.push(m.id);
+      var keep = order.filter(function (k) { return k === curAudio || k === curDoc || k === m.id; });
+      var rest = order.filter(function (k) { return keep.indexOf(k) < 0; });
+      while (rest.length + keep.length > 8) { var o = rest.shift(); URL.revokeObjectURL(urls[o]); delete urls[o]; delete pdfDocs[o]; }
+      order = rest.concat(keep);
+      return u;
+    });
+  }
+
+  /* ---------------------------------------------------------------- estado por canción (solo este dispositivo) */
+  function st() { try { return JSON.parse(lsGet(STUDY) || "{}"); } catch (e) { return {}; } }
+  function stSet(song, patch) { var s = st(); s[song] = Object.assign(s[song] || {}, patch); if (patch.doc && patch.inst !== undefined) s._inst = patch.inst; lsSet(STUDY, JSON.stringify(s)); }
+
+  /* ---------------------------------------------------------------- modo estudio */
+  var song = "", on = false, curAudio = "", curDoc = "guitar", zoom = 1, A = null, B = null, loop = false, raf = 0, saveT = 0;
+  var audio = null;
+  function el(id) { return $(id); }
+
+  function setSong(id) {
+    if (song && song !== id) leave();
+    song = id;
+    if (!API) { el("studyBtn").hidden = true; return; }
+    el("studyBtn").hidden = false;
+    loadIndex().then(function () { if (song === id) { badge(); if (on) render(); } }, function (e) { if (song === id && on) msg(explain(e), true); });
+    if (on) render();
+  }
+  function badge() {
+    var l = itemsOf(song), na = l.filter(function (m) { return m.kind === "a"; }).length, nd = l.length - na;
+    var b = el("studyBtn"); b.querySelector(".n").textContent = l.length ? String(l.length) : "";
+    b.setAttribute("aria-label", "Modo estudio: " + na + " audios, " + nd + " documentos");
+    var p = el("rinfo").querySelector(".pill.media");
+    if (l.length && !p) { p = document.createElement("button"); p.type = "button"; p.className = "pill media"; p.onclick = function () { toggle(true); }; el("rinfo").appendChild(p); }
+    if (p) { if (!l.length) p.remove(); else p.textContent = "♪ " + na + " audio" + (na === 1 ? "" : "s") + " · " + nd + " documento" + (nd === 1 ? "" : "s") + (l.some(isNew) ? " · nuevo" : ""); }
+  }
+  function toggle(v) {
+    on = v === undefined ? !on : v;
+    el("reader").classList.toggle("studying", on);
+    el("studyBtn").setAttribute("aria-pressed", on ? "true" : "false");
+    el("study").hidden = !on; el("player").hidden = !on;
+    if (on) render(); else { pause(); showDoc("guitar", true); }
+  }
+  function leave() {
+    pause(); A = B = null; loop = false; curAudio = ""; curDoc = "guitar";
+    if (audio) { audio.removeAttribute("src"); audio.load(); }
+    el("host").hidden = false; el("stDocHost").innerHTML = ""; el("stDocHost").hidden = true;
+  }
+  function msg(t, bad) { var m = el("stMsg"); m.textContent = t || ""; m.className = "status" + (bad ? " bad" : ""); }
+
+  function render() {
+    var l = itemsOf(song), auds = l.filter(function (m) { return m.kind === "a"; }), docs = l.filter(function (m) { return m.kind === "d"; });
+    var mem = st()[song] || {}, inst = st()._inst;
+    // documentos
+    if (curDoc !== "guitar" && !docs.some(function (m) { return m.id === curDoc; })) curDoc = "guitar";
+    if (!el("stDoc").dataset.song || el("stDoc").dataset.song !== song) {
+      el("stDoc").dataset.song = song;
+      var want = mem.doc || (inst && (docs.filter(function (m) { return m.inst === inst; })[0] || {}).id) || "guitar";
+      curDoc = want === "guitar" || docs.some(function (m) { return m.id === want; }) ? want : "guitar";
+      zoom = mem.zoom || 1;
+    }
+    el("stDoc").innerHTML = '<option value="guitar">Guitarra y letra (ficha)</option>' + docs.map(function (m) {
+      return '<option value="' + m.id + '">' + X.esc(label(m)) + (isNew(m) ? " · nuevo" : "") + "</option>";
+    }).join("");
+    el("stDoc").value = curDoc;
+    // audios
+    el("plAudio").innerHTML = auds.length ? auds.map(function (m) {
+      return '<option value="' + m.id + '">' + X.esc(label(m) + " · " + catName("a", m.cat)) + (isNew(m) ? " · nuevo" : "") + "</option>";
+    }).join("") : '<option value="">Sin audios todavía</option>';
+    el("plAudio").disabled = !auds.length;
+    qa("#player .ctrls button, #player .speeds button, #plSeek").forEach(function (b) { b.disabled = !auds.length; });
+    if (!auds.some(function (m) { return m.id === curAudio; })) {
+      var a0 = auds.filter(function (m) { return m.id === mem.audio; })[0] || auds[0];
+      if (a0) selectAudio(a0.id, mem.audio === a0.id ? mem.t : 0); else { curAudio = ""; updTime(); }
+    } else el("plAudio").value = curAudio;
+    el("stUpload").hidden = !canUpload();
+    el("stEmpty").hidden = !!l.length;
+    el("stEmpty").textContent = "Aún no hay audios ni partituras para esta canción." + (canUpload() ? " Pulsa «Subir» para añadir el primero." : "");
+    setRate(mem.rate || 1, true);
+    showDoc(curDoc);
+    if (!el("stFiles").hidden) renderFiles();
+  }
+
+  function showDoc(id, quiet) {
+    curDoc = id;
+    var host = el("stDocHost");
+    if (id === "guitar") { el("host").hidden = false; host.hidden = true; host.innerHTML = ""; el("stZoom").hidden = true; if (!quiet) { stSet(song, { doc: "guitar", inst: "Guitarra" }); X.layout(); } return; }
+    var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return showDoc("guitar");
+    stSet(song, { doc: id, inst: m.inst || "" });
+    el("host").hidden = true; host.hidden = false; el("stZoom").hidden = false;
+    host.innerHTML = '<p class="stload">Abriendo «' + X.esc(m.title) + '»…</p>';
+    fileURL(m, function (p) { if (curDoc === id) host.firstChild.textContent = "Descargando… " + Math.round(p * 100) + " %"; }).then(function (u) {
+      if (curDoc !== id) return;
+      if (/pdf/.test(m.mime)) return renderPDF(u, host, id);
+      if (/^image\//.test(m.mime)) { host.innerHTML = '<div class="stpage"><img alt="' + X.esc(m.title) + '" src="' + u + '"></div>'; applyZoom(); return; }
+      host.innerHTML = '<div class="stother"><p><b>' + X.esc(m.title) + "</b></p><p>" + X.esc(m.desc || "") + '</p><p>Este formato no se puede ver dentro de la app.</p><p><a class="btnlink" download="' + X.esc(m.name || m.title) + '" href="' + u + '">Descargar «' + X.esc(m.name || m.title) + "»</a></p></div>";
+    }).catch(function (e) { if (curDoc === id) host.innerHTML = '<p class="status bad">' + X.esc(explain(e)) + "</p>"; });
+  }
+  var pdfLib = null, pdfDocs = {};
+  function pdfjs() {
+    if (pdfLib) return pdfLib;
+    var base = new URL("vendor/pdfjs/", document.baseURI).href;
+    pdfLib = import(base + "pdf.min.mjs").then(function (lib) { lib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs"; return lib; });
+    pdfLib.catch(function () { pdfLib = null; });
+    return pdfLib;
+  }
+  function renderPDF(u, host, id) {
+    var base = new URL("vendor/pdfjs/", document.baseURI).href;
+    return pdfjs().then(function (lib) {
+      if (!pdfDocs[id]) pdfDocs[id] = fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+        return lib.getDocument({ data: new Uint8Array(b), cMapUrl: base + "cmaps/", cMapPacked: true, standardFontDataUrl: base + "standard_fonts/", isEvalSupported: false }).promise;
+      });
+      return pdfDocs[id];
+    }).then(function (doc) {
+      if (curDoc !== id) return;
+      host.innerHTML = "";
+      var width = Math.min(host.clientWidth || window.innerWidth, 1400) * zoom, dpr = Math.min(window.devicePixelRatio || 1, 3);
+      var n = 1, next = function () {
+        if (n > doc.numPages || curDoc !== id) return;
+        return doc.getPage(n).then(function (pg) {
+          var vp0 = pg.getViewport({ scale: 1 }), scale = width / vp0.width;
+          var px = Math.min(dpr, 4096 / width, 16e6 / (width * width * vp0.height / vp0.width));   // límite de memoria de iOS
+          var vp = pg.getViewport({ scale: scale * px });
+          var cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+          cv.style.width = Math.floor(width) + "px"; cv.setAttribute("aria-label", "Página " + n + " de " + doc.numPages);
+          var wrap = document.createElement("div"); wrap.className = "stpage"; wrap.appendChild(cv); host.appendChild(wrap);
+          n++;
+          return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(next);
+        });
+      };
+      return next();
+    }).catch(function () { if (curDoc === id) host.innerHTML = '<p class="status bad">No se pudo mostrar el PDF en este dispositivo.</p><p><a class="btnlink" download href="' + u + '">Descargar el PDF</a></p>'; });
+  }
+  function applyZoom() {
+    var host = el("stDocHost"), img = host.querySelector("img");
+    if (img) img.style.width = (zoom * 100) + "%";
+    else if (curDoc !== "guitar") showDoc(curDoc, true);
+    el("stZoomOut").disabled = zoom <= 1; el("stZoomIn").disabled = zoom >= 3;
+    stSet(song, { zoom: zoom });
+  }
+
+  /* ---------------------------------------------------------------- reproductor */
+  function selectAudio(id, t) {
+    pause(); curAudio = id; A = B = null; loop = false; updAB();
+    el("plAudio").value = id;
+    var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    stSet(song, { audio: id });
+    el("plTime").textContent = "Cargando…";
+    fileURL(m, function (p) { if (curAudio === id) el("plTime").textContent = "Descargando " + Math.round(p * 100) + " %"; }).then(function (u) {
+      if (curAudio !== id) return;
+      audio.src = u; audio.load();
+      var go = function () { audio.removeEventListener("loadedmetadata", go); if (t && t < audio.duration - 1) audio.currentTime = t; setRate(currentRate(), true); updTime(); };
+      audio.addEventListener("loadedmetadata", go);
+      mediaSession(m);
+    }).catch(function (e) { if (curAudio === id) { el("plTime").textContent = ""; msg(explain(e), true); } });
+  }
+  function currentRate() { return audio ? audio.playbackRate || 1 : 1; }
+  function setRate(r, quiet) {
+    r = Math.max(0.5, Math.min(1.25, Math.round(r * 100) / 100));
+    if (audio) { audio.playbackRate = r; audio.defaultPlaybackRate = r; audio.preservesPitch = true; audio.webkitPreservesPitch = true; audio.mozPreservesPitch = true; }
+    el("plRate").value = String(Math.round(r * 100)); el("plRateOut").textContent = String(r).replace(".", ",") + "×";
+    qa("#player [data-rate]").forEach(function (b) { b.setAttribute("aria-pressed", +b.dataset.rate === r ? "true" : "false"); });
+    if (!quiet && song) stSet(song, { rate: r });
+  }
+  function play() {
+    if (!audio || !audio.src) return;
+    var p = audio.play(); if (p && p.catch) p.catch(function () { msg("Toca ▶ de nuevo para reproducir.", true); });
+  }
+  function pause() { if (audio && !audio.paused) audio.pause(); }
+  function seek(d) { if (!audio || !audio.duration) return; audio.currentTime = Math.max(0, Math.min(audio.duration - 0.05, audio.currentTime + d)); updTime(); }
+  function updTime() {
+    if (!audio) return;
+    var d = audio.duration || 0, t = audio.currentTime || 0;
+    if (curAudio && d) el("plTime").textContent = fmtT(t) + " / " + fmtT(d);
+    else if (!curAudio) el("plTime").textContent = "";
+    if (!dragging) el("plSeek").value = d ? String(Math.round(t / d * 1000)) : "0";
+    el("plPlay").textContent = audio.paused ? "▶" : "❚❚";
+    el("plPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa");
+    if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && d && isFinite(d)) {
+      try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate, position: Math.min(t, d) }); } catch (e) { /* nada */ }
+    }
+  }
+  function tick() {
+    if (loop && A !== null && B !== null && audio.currentTime >= B) audio.currentTime = A;
+    updTime();
+    raf = audio.paused ? 0 : requestAnimationFrame(tick);
+  }
+  function updAB() {
+    el("plA").textContent = A === null ? "A" : "A " + fmtT(A);
+    el("plB").textContent = B === null ? "B" : "B " + fmtT(B);
+    el("plA").setAttribute("aria-pressed", A !== null ? "true" : "false");
+    el("plB").setAttribute("aria-pressed", B !== null ? "true" : "false");
+    el("plLoop").setAttribute("aria-pressed", loop ? "true" : "false");
+    el("plLoop").textContent = loop ? "Repetir A–B ✓" : "Repetir A–B";
+  }
+  function mediaSession(m) {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: m.title, artist: X.songTitle(song), album: "Tuna Derecho Murcia",
+        artwork: [{ src: new URL("icons/icon-512.png", document.baseURI).href, sizes: "512x512", type: "image/png" }] });
+      var h = { play: play, pause: pause, seekbackward: function () { seek(-10); }, seekforward: function () { seek(10); },
+        seekto: function (d) { if (d && d.seekTime !== undefined) { audio.currentTime = d.seekTime; updTime(); } } };
+      Object.keys(h).forEach(function (k) { try { navigator.mediaSession.setActionHandler(k, h[k]); } catch (e) { /* no admitido */ } });
+    } catch (e) { /* nada */ }
+  }
+  var dragging = false;
+  function bindPlayer() {
+    audio = el("plEl");
+    audio.addEventListener("play", function () { if (!raf) raf = requestAnimationFrame(tick); updTime(); });
+    audio.addEventListener("pause", function () { updTime(); remember(); });
+    audio.addEventListener("ended", function () { if (loop && A !== null) { audio.currentTime = A; play(); } updTime(); });
+    audio.addEventListener("timeupdate", function () { if (loop && A !== null && B !== null && audio.currentTime >= B) audio.currentTime = A; if (audio.paused) updTime(); clearTimeout(saveT); saveT = setTimeout(remember, 2000); });
+    audio.addEventListener("error", function () { if (audio.getAttribute("src")) msg("Este dispositivo no puede reproducir este audio.", true); });
+    el("plPlay").onclick = function () { if (audio.paused) play(); else pause(); };
+    el("plBack").onclick = function () { seek(-10); };
+    el("plFwd").onclick = function () { seek(10); };
+    el("plAudio").onchange = function () { selectAudio(el("plAudio").value, 0); };
+    el("plSeek").addEventListener("input", function () { dragging = true; var d = audio.duration || 0; el("plTime").textContent = fmtT(d * el("plSeek").value / 1000) + " / " + fmtT(d); });
+    el("plSeek").addEventListener("change", function () { dragging = false; if (audio.duration) audio.currentTime = audio.duration * el("plSeek").value / 1000; updTime(); });
+    el("plRate").addEventListener("input", function () { setRate(el("plRate").value / 100); });
+    qa("#player [data-rate]").forEach(function (b) { b.onclick = function () { setRate(+b.dataset.rate); }; });
+    el("plA").onclick = function () { if (!audio.duration) return; A = A === null ? audio.currentTime : null; if (A !== null && B !== null && B <= A) B = null; if (A === null) loop = false; updAB(); };
+    el("plB").onclick = function () {
+      if (!audio.duration) return;
+      if (B !== null) { B = null; loop = false; } else if (A !== null && audio.currentTime > A + 0.5) { B = audio.currentTime; loop = true; audio.currentTime = A; }
+      else { msg("Marca primero A (inicio) y después B (final), más adelante.", true); return; }
+      msg(""); updAB();
+    };
+    el("plLoop").onclick = function () {
+      if (A === null || B === null) { msg("Marca A al inicio del pasaje y B al final para repetirlo.", true); return; }
+      loop = !loop; msg(""); updAB(); if (loop && (audio.currentTime < A || audio.currentTime > B)) audio.currentTime = A;
+    };
+    el("studyBtn").onclick = function () { toggle(); };
+    el("stDoc").onchange = function () { showDoc(el("stDoc").value); };
+    el("stZoomIn").onclick = function () { zoom = Math.min(3, zoom + 0.5); applyZoom(); };
+    el("stZoomOut").onclick = function () { zoom = Math.max(1, zoom - 0.5); applyZoom(); };
+    el("stUpload").onclick = function () { uploadForm(); };
+    el("stFilesBtn").onclick = function () { var h = el("stFiles").hidden; el("stFiles").hidden = !h; el("stFilesBtn").setAttribute("aria-expanded", h ? "true" : "false"); if (h) renderFiles(); };
+    el("stReload").onclick = function () { msg("Actualizando…"); loadIndex(true).then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); }); };
+    var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (on && curDoc !== "guitar" && el("stDocHost").querySelector("canvas")) showDoc(curDoc, true); }, 300); });
+    updAB(); setRate(1, true);
+  }
+  function remember() { if (song && curAudio && audio && audio.duration) stSet(song, { audio: curAudio, t: Math.round(audio.currentTime) }); }
+  /* Teclado (ordenador): espacio = reproducir/pausa, ← → = 10 s, A / B / L = pasaje. */
+  function key(e) {
+    if (!on || !curAudio) return false;
+    if (e.key === " " || e.key === "k") { e.preventDefault(); if (audio.paused) play(); else pause(); return true; }
+    if (e.key === "ArrowLeft") { seek(-10); return true; }
+    if (e.key === "ArrowRight") { seek(10); return true; }
+    if (e.key === "a" || e.key === "A") { el("plA").click(); return true; }
+    if (e.key === "b" || e.key === "B") { el("plB").click(); return true; }
+    if (e.key === "l" || e.key === "L") { el("plLoop").click(); return true; }
+    return false;
+  }
+
+  /* ---------------------------------------------------------------- lista de archivos y acciones */
+  function renderFiles() {
+    var l = itemsOf(song, isAdmin()), box = el("stFiles");
+    if (!l.length) { box.innerHTML = '<p class="count">No hay archivos en esta canción.</p>'; return; }
+    box.innerHTML = l.map(function (m) {
+      var acts = [];
+      acts.push('<button type="button" data-f="open">' + (m.kind === "a" ? "Escuchar" : "Ver") + "</button>");
+      if ((isAdmin() && X.hasToken()) || (isCollab() && m.by === "c")) acts.push('<button type="button" data-f="edit">Editar</button>');
+      if (isAdmin() && X.hasToken()) {
+        acts.push('<button type="button" data-f="ref">' + (m.ref ? "Quitar «de referencia»" : "Marcar «de referencia»") + "</button>");
+        acts.push(m.deleted ? '<button type="button" data-f="restore">Recuperar</button>' : '<button type="button" data-f="trash" class="danger">A la papelera</button>');
+        if (m.delreq) acts.push('<button type="button" data-f="keep">Descartar petición</button>');
+      } else if (isCollab() && !m.delreq) acts.push('<button type="button" data-f="ask">Pedir que se borre</button>');
+      return '<div class="fitem' + (m.deleted ? " del" : "") + '" data-id="' + m.id + '"><b>' + X.esc(label(m)) + "</b>" + (isNew(m) ? ' <span class="nuevo">nuevo</span>' : "") +
+        '<small>' + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + (m.dur ? " · " + fmtT(m.dur) : "") + " · " + (m.by === "a" ? "admin." : "colab.") + (m.who ? " " + X.esc(m.who) : "") + " · " + fmtD(m.created) + "</small>" +
+        (m.desc ? "<p>" + X.esc(m.desc) + "</p>" : "") +
+        (m.deleted ? '<p class="pend">En la papelera desde el ' + fmtD(m.deleted) + " (se borra a los 30 días).</p>" : "") +
+        (m.delreq ? '<p class="pend">Borrado pedido' + (m.reqBy ? " por " + X.esc(m.reqBy) : "") + (m.reason ? ": «" + X.esc(m.reason) + "»" : "") + "</p>" : "") +
+        '<div class="facts">' + acts.join(" ") + "</div></div>";
+    }).join("");
+    qa("[data-f]", box).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.closest("[data-id]").dataset.id, m = (IDX || []).filter(function (x) { return x.id === id; })[0], f = b.dataset.f;
+        if (f === "open") { if (m.kind === "a") { selectAudio(id, 0); } else { el("stDoc").value = id; showDoc(id); } window.scrollTo(0, 0); return; }
+        if (f === "edit") return editForm(m);
+        if (f === "ask") return askDelete(m);
+        var body = f === "ref" ? { ref: !m.ref } : f === "trash" ? { deleted: true } : f === "restore" ? { deleted: false } : { delreq: null };
+        if (f === "trash" && !window.confirm("¿Mover «" + m.title + "» a la papelera? Se podrá recuperar durante 30 días desde Administración.")) return;
+        patch(m, body, "admin");
+      };
+    });
+  }
+  function patch(m, body, need) {
+    msg("Guardando…");
+    return api("PATCH", "/item/" + m.id, need, body).then(function () { return loadIndex(true); })
+      .then(function () { msg("Hecho."); badge(); render(); if (X.refreshAdmin) X.refreshAdmin(); }, function (e) { msg(explain(e), true); throw e; });
+  }
+  function fields(k, m) {
+    m = m || {};
+    return '<label for="upCat">Tipo</label><select id="upCat">' + CAT[k].map(function (c) { return '<option value="' + c[0] + '"' + (m.cat === c[0] ? " selected" : "") + ">" + c[1] + "</option>"; }).join("") + "</select>" +
+      '<label for="upInst">Instrumento o voz</label><select id="upInst">' + INST.map(function (i) { return '<option value="' + i + '"' + (m.inst === i ? " selected" : "") + ">" + (i || "—") + "</option>"; }).join("") + "</select>" +
+      '<label for="upTitle">Título</label><input id="upTitle" type="text" maxlength="80" value="' + X.esc(m.title || "") + '">' +
+      '<label for="upDesc">Descripción (opcional)</label><textarea id="upDesc" rows="3" maxlength="600">' + X.esc(m.desc || "") + "</textarea>";
+  }
+  function editForm(m) {
+    X.overlay('<div class="ovform"><h2 id="ovTitle">Editar «' + X.esc(m.title) + '»</h2>' + fields(m.kind, m) +
+      '<p><button type="button" id="upOk">Guardar</button></p><p><button type="button" data-close>Cancelar</button></p><p id="upMsg" class="status"></p></div>', function (o, close) {
+      $("upOk").onclick = function () {
+        var t = $("upTitle").value.trim(); if (!t) { $("upMsg").textContent = "Falta el título."; return; }
+        var d = { song: m.song, cat: $("upCat").value, inst: $("upInst").value, title: t, desc: $("upDesc").value.trim(), who: m.who, mime: m.mime, name: m.name, dur: m.dur };
+        $("upOk").disabled = true;
+        seal(d, "m:" + m.id).then(function (box) { return patch(m, { box: box }, isAdmin() ? "admin" : "collab"); }).then(close, function (e) { $("upMsg").textContent = explain(e); $("upOk").disabled = false; });
+      };
+    });
+  }
+  function askDelete(m) {
+    X.overlay('<div class="ovform"><h2 id="ovTitle">Pedir que se borre</h2><p>«' + X.esc(m.title) + '». El administrador decidirá.</p>' +
+      '<label for="dqWhy">Motivo</label><textarea id="dqWhy" rows="3" maxlength="400"></textarea>' +
+      '<label for="dqWho">Tu nombre</label><input id="dqWho" type="text" maxlength="40" value="' + X.esc(lsGet(NAME) || "") + '">' +
+      '<p><button type="button" id="dqOk">Enviar petición</button></p><p><button type="button" data-close>Cancelar</button></p><p id="dqMsg" class="status"></p></div>', function (o, close) {
+      $("dqOk").onclick = function () {
+        var why = $("dqWhy").value.trim(), who = $("dqWho").value.trim();
+        if (!why) { $("dqMsg").textContent = "Escribe el motivo."; return; }
+        if (who) lsSet(NAME, who);
+        $("dqOk").disabled = true;
+        seal({ reason: why, by: who }, "d:" + m.id).then(function (box) { return patch(m, { delreq: box }, "collab"); })
+          .then(function () { close(); X.toast("Petición enviada al administrador"); }, function (e) { $("dqMsg").textContent = explain(e); $("dqOk").disabled = false; });
+      };
+    });
+  }
+
+  /* ---------------------------------------------------------------- subida */
+  function kindOf(f) { return /^audio\//.test(f.type) || /\.(m4a|mp3|aac|wav|ogg|opus|caf)$/i.test(f.name) ? "a" : "d"; }
+  function mimeOf(f) {
+    if (f.type) return f.type;
+    var e = (f.name.split(".").pop() || "").toLowerCase();
+    return { m4a: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
+      doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }[e] || "application/octet-stream";
+  }
+  /* Fotos: se reducen (lado mayor 2200 px) y se guardan como JPG. Si el navegador no sabe abrirlas (p. ej. HEIC fuera del iPhone), se avisa. */
+  function prepareImage(f) {
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) && !/\.(heic|heif)$/i.test(f.name)) return Promise.resolve({ blob: f, mime: mimeOf(f), name: f.name });
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(f), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u);
+        c.toBlob(function (b) {
+          if (!b) return rej(err("imagen"));
+          if (f.type === "image/png" && f.size <= b.size && s === 1) return res({ blob: f, mime: "image/png", name: f.name });   // PNG pequeño: se deja igual
+          res({ blob: b, mime: "image/jpeg", name: f.name.replace(/\.[^.]+$/, "") + ".jpg" });
+        }, "image/jpeg", 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); rej(err("imagen")); };
+      img.src = u;
+    });
+  }
+  function duration(blob) {
+    return new Promise(function (res) {
+      var a = new Audio(), u = URL.createObjectURL(blob), done = function (d) { URL.revokeObjectURL(u); res(d && isFinite(d) ? Math.round(d) : 0); };
+      a.preload = "metadata"; a.onloadedmetadata = function () { done(a.duration); }; a.onerror = function () { done(0); };
+      setTimeout(function () { done(0); }, 6000); a.src = u;
+    });
+  }
+  function uploadForm() {
+    if (!canUpload()) { X.toast(explain(err(isAdmin() ? "admin" : "collab"))); return; }
+    X.overlay('<div class="ovform"><h2 id="ovTitle">Subir a «' + X.esc(X.songTitle(song)) + '»</h2>' +
+      '<label for="upFile">Archivo (audio, PDF o foto)</label><input id="upFile" type="file" accept="audio/*,.m4a,.mp3,.aac,.wav,application/pdf,.pdf,image/*,.doc,.docx,.odt,.txt">' +
+      '<div id="upFields"></div>' +
+      '<label for="upWho">Tu nombre</label><input id="upWho" type="text" maxlength="40" value="' + X.esc(lsGet(NAME) || "") + '">' +
+      '<p class="count">Audio: hasta 20 MB (M4A o MP3). Documentos: hasta 10 MB (PDF, JPG o PNG; Word solo para descargar). Lo que subas se publica al momento.</p>' +
+      '<p><button type="button" id="upOk" disabled>Subir</button></p><p><button type="button" data-close>Cancelar</button></p><p id="upMsg" class="status" aria-live="polite"></p></div>', function (o, close) {
+      var kind = "a", busy = false;
+      $("upFile").onchange = function () {
+        var f = $("upFile").files[0]; if (!f) return;
+        kind = kindOf(f);
+        $("upFields").innerHTML = fields(kind, { title: f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").slice(0, 80), cat: kind === "a" ? "ensayo" : "partitura", inst: st()._inst || "" });
+        $("upOk").disabled = false; $("upMsg").textContent = (kind === "a" ? "Audio" : "Documento") + " · " + fmtMB(f.size);
+      };
+      $("upOk").onclick = function () {
+        if (busy) return;
+        var f = $("upFile").files[0], t = ($("upTitle") || {}).value; if (!f) return;
+        if (!t || !t.trim()) { $("upMsg").textContent = "Falta el título."; return; }
+        var who = $("upWho").value.trim(); if (who) lsSet(NAME, who);
+        busy = true; $("upOk").disabled = true; $("upMsg").className = "status"; $("upMsg").textContent = "Preparando…";
+        var id = rid(), meta = { song: song, cat: $("upCat").value, inst: $("upInst").value, title: t.trim(), desc: $("upDesc").value.trim(), who: who };
+        (kind === "a" ? Promise.resolve({ blob: f, mime: mimeOf(f), name: f.name }) : prepareImage(f)).then(function (p) {
+          if (p.blob.size > MAX[kind]) throw err("http", 413);
+          meta.mime = p.mime; meta.name = p.name;
+          return (kind === "a" ? duration(p.blob) : Promise.resolve(0)).then(function (d) { meta.dur = d; return p.blob.arrayBuffer(); });
+        }).then(function (buf) {
+          $("upMsg").textContent = "Cifrando…";
+          var iv = crypto.getRandomValues(new Uint8Array(12));
+          return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, buf), seal(meta, "m:" + id)])
+            .then(function (r) { var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12); return { body: out, box: r[1] }; });
+        }).then(function (enc) {
+          return cred(isAdmin() && X.hasToken() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { $("upMsg").textContent = "Subiendo… " + Math.round(p * 100) + " %"; }); });
+        }).then(function () { return loadIndex(true); }).then(function () {
+          close(); X.toast("Subido: " + meta.title); badge(); render();
+          if (kind === "a") selectAudio(id, 0); else { el("stDoc").value = id; showDoc(id); }
+        }).catch(function (e) {
+          busy = false; $("upOk").disabled = false; $("upMsg").className = "status bad";
+          $("upMsg").textContent = e && e.kind === "imagen" ? "No se pudo abrir la foto en este dispositivo. Guárdala como JPG o PDF y vuelve a intentarlo." : explain(e);
+        });
+      };
+    });
+  }
+  /* PUT con progreso (XMLHttpRequest: fetch no informa del avance de subida). */
+  function send(id, body, meta, c, onp) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest();
+      x.open("PUT", API + "/item/" + id);
+      x.setRequestHeader("Authorization", "Bearer " + c);
+      x.setRequestHeader("X-Meta", btoa(JSON.stringify(meta)));
+      x.upload.onprogress = function (e) { if (e.lengthComputable) onp(e.loaded / e.total); };
+      x.onload = function () { if (x.status >= 200 && x.status < 300) res(); else rej(err("http", x.status)); };
+      x.onerror = function () { rej(err("red")); };
+      x.send(new Blob([body], { type: "application/octet-stream" }));
+    });
+  }
+
+  /* ---------------------------------------------------------------- Ajustes: modo colaborador */
+  function settingsHTML() {
+    if (!API) return "";
+    return "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir») y pedir que se borre algo.</p>' +
+      '<p><button type="button" id="coOff">Desactivar en este dispositivo</button></p>' :
+      '<p>Si el administrador te ha dado la <b>clave de colaborador</b>, escríbela aquí para poder subir audios y partituras.</p>' +
+      '<label for="coKey">Clave de colaborador</label><div class="pwrow"><input id="coKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="coKey" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
+      '<p><button type="button" id="coOn">Activar</button></p>') + '<p id="coMsg" class="status" aria-live="polite"></p>';
+  }
+  function bindSettings(rerender) {
+    if (!API) return;
+    if ($("coOff")) $("coOff").onclick = function () { lsDel(COLLAB); IDX = null; rerender(); };
+    if ($("coOn")) $("coOn").onclick = function () {
+      var k = $("coKey").value; if (!k) return;
+      $("coMsg").className = "status"; $("coMsg").textContent = "Comprobando…";
+      collabCred(k).then(function (c) {
+        return fetch(API + "/me", { headers: { Authorization: "Bearer c:" + c }, cache: "no-store" }).catch(function () { throw err("red"); }).then(function (r) {
+          if (r.status === 401) { var e = new Error("x"); e.bad = true; throw e; }
+          if (!r.ok) throw err("http", r.status);
+          lsSet(COLLAB, c); IDX = null; rerender(); X.toast("Modo colaborador activado");
+        });
+      }).catch(function (e) { $("coMsg").className = "status bad"; $("coMsg").textContent = e.bad ? "Esa clave de colaborador no es válida." : explain(e); });
+    };
+  }
+
+  /* ---------------------------------------------------------------- Administración */
+  function adminHTML() {
+    if (!API) return "";
+    return '<div class="box" id="admMedia"><b>Audios y documentos</b><p id="amState">Cargando…</p>' +
+      '<p><b>Clave de colaborador</b> (la comparten quienes pueden subir; cámbiala para quitar el permiso a todos).</p>' +
+      '<label for="amK1">Nueva clave de colaborador</label><div class="pwrow"><input id="amK1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="amK1" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
+      '<label for="amK2">Repítela</label><input id="amK2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false">' +
+      '<p><button type="button" id="amSet">Guardar clave de colaborador</button> <button type="button" id="amOff" class="danger">Quitar el permiso a todos</button></p>' +
+      '<p id="amMsg" class="status admstatus" aria-live="polite"></p><div id="amLists"></div></div>';
+  }
+  function bindAdmin(box) {
+    if (!API || !$("admMedia")) return;
+    var out = function (t, bad) { $("amMsg").className = "status admstatus" + (bad ? " bad" : ""); $("amMsg").textContent = t; };
+    if (!X.hasToken()) { $("amState").innerHTML = "⚠️ Para gestionar audios y documentos guarda primero el token de GitHub (más abajo, «Conexión con GitHub»)."; return; }
+    var refresh = function () {
+      return loadIndex(true).then(function () { return api("GET", "/auth", "admin"); }).then(function (x) { return x.json(); }).then(function (a0) { return [a0]; }).then(function (r) {
+        var a = r[0], l = IDX || [], live = l.filter(function (m) { return !m.deleted; });
+        $("amState").innerHTML = "✅ Conectado. " + live.length + " archivos · " + fmtMB(used) + " usados de " + fmtMB(quota) + " (" + Math.round(used / quota * 100) + " %).<br>" +
+          (a.read ? "Acceso de la tuna activado." : "⚠️ El acceso de la tuna aún no está activado.") + " " + (a.collab ? "Hay clave de colaborador." : "No hay clave de colaborador: nadie más puede subir.");
+        var reqs = l.filter(function (m) { return m.delreq && !m.deleted; }), trash = l.filter(function (m) { return m.deleted; });
+        var row = function (m, btns) {
+          return '<div class="fitem" data-id="' + m.id + '"><b>' + X.esc(m.title) + "</b><small>" + X.esc(X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + "</small>" +
+            (m.delreq ? '<p class="pend">' + (m.reqBy ? X.esc(m.reqBy) + ": " : "") + "«" + X.esc(m.reason || "") + "»</p>" : "") + '<div class="facts">' + btns + "</div></div>";
+        };
+        $("amLists").innerHTML = "<p><b>Peticiones de borrado</b> (" + reqs.length + ")</p>" + (reqs.map(function (m) { return row(m, '<button type="button" data-a="trash" class="danger">A la papelera</button> <button type="button" data-a="keep">Descartar petición</button>'); }).join("") || '<p class="count">Ninguna.</p>') +
+          "<p><b>Papelera</b> (" + trash.length + ") — se vacía sola a los 30 días.</p>" + (trash.map(function (m) { return row(m, '<button type="button" data-a="restore">Recuperar</button> <button type="button" data-a="purge" class="danger">Borrar ya</button>'); }).join("") || '<p class="count">Vacía.</p>');
+        qa("[data-a]", $("amLists")).forEach(function (b) {
+          b.onclick = function () {
+            var id = b.closest("[data-id]").dataset.id, m = l.filter(function (x) { return x.id === id; })[0], a2 = b.dataset.a;
+            if (a2 === "purge") {
+              if (!window.confirm("¿Borrar definitivamente «" + m.title + "»? No se puede deshacer.")) return;
+              return api("DELETE", "/item/" + id, "admin").then(refresh).then(function () { out("Borrado definitivamente."); }, function (e) { out(explain(e), true); });
+            }
+            var body = a2 === "trash" ? { deleted: true } : a2 === "restore" ? { deleted: false } : { delreq: null };
+            api("PATCH", "/item/" + id, "admin", body).then(refresh).then(function () { out("Hecho."); if (song) { badge(); if (on) render(); } }, function (e) { out(explain(e), true); });
+          };
+        });
+      }).catch(function (e) { $("amState").textContent = explain(e); });
+    };
+    X.refreshAdmin = function () { if ($("admMedia")) refresh(); };
+    $("amSet").onclick = function () {
+      var k = $("amK1").value;
+      if (k.length < 8) { out("La clave de colaborador debe tener al menos 8 caracteres.", true); return; }
+      if (k !== $("amK2").value) { out("Las dos claves no coinciden.", true); return; }
+      out("Guardando…");
+      collabCred(k).then(sha256hex).then(function (h) { return api("PUT", "/auth", "admin", { collab: h }); })
+        .then(function () { $("amK1").value = $("amK2").value = ""; out("Clave de colaborador guardada. Las anteriores dejan de valer. Comunícala a los colaboradores: la escriben en Ajustes › Colaborador."); refresh(); }, function (e) { out(explain(e), true); });
+    };
+    $("amOff").onclick = function () {
+      if (!window.confirm("¿Quitar el permiso de subida a todos los colaboradores?")) return;
+      api("PUT", "/auth", "admin", { collab: null }).then(function () { out("Nadie salvo el administrador puede subir ahora."); refresh(); }, function (e) { out(explain(e), true); });
+    };
+    refresh();
+  }
+
+  window.Media = {
+    enabled: function () { return !!API; },
+    init: function (ctx) { X = ctx; bindPlayer(); },
+    song: setSong,
+    leave: function () { if (on) toggle(false); leave(); song = ""; },
+    key: key,
+    relayout: function () { if (on && curDoc === "guitar") X.layout(); },
+    settingsHTML: settingsHTML, bindSettings: bindSettings,
+    adminHTML: adminHTML, bindAdmin: bindAdmin,
+    reset: function () { IDX = null; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
+    _state: function () { return { on: on, song: song, audio: curAudio, doc: curDoc, A: A, B: B, loop: loop, rate: currentRate(), t: audio && audio.currentTime, items: (IDX || []).length }; }
+  };
+})();

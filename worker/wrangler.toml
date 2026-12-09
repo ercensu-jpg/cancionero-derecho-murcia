@@ -1,0 +1,13 @@
+# Worker del cancionero (audios y documentos). Se despliega desde GitHub Actions (.github/workflows/cloudflare.yml).
+name = "cancionero-dm"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+OWNER = "ercensu-jpg"
+ALLOWED_ORIGINS = "https://ercensu-jpg.github.io"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "cancionero-dm"

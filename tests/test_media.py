@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Prueba del modo estudio (audios y partituras) de principio a fin, con el Worker en local.
+   Requiere: `wrangler dev` en 127.0.0.1:8787 con ALLOWED_ORIGINS=http://127.0.0.1:8765 y GH_API apuntando a tests/mock_github.py.
+   DM_USER_PW=… DM_ADMIN_PW=… DM_FILES=carpeta python3 tests/test_media.py"""
+import os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UPW, APW = os.environ["DM_USER_PW"], os.environ["DM_ADMIN_PW"]
+API = os.environ.get("DM_API", "http://127.0.0.1:8787")
+F = os.environ["DM_FILES"]
+OUT = os.environ.get("DM_SHOTS", "/tmp/shots"); os.makedirs(OUT, exist_ok=True)
+RES = []
+def check(n, ok, d=""): RES.append((n, bool(ok), d)); print(("  OK  " if ok else "  FALLO ") + n + ("  · " + str(d) if d else ""))
+
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def guess_type(self, path):
+        return "text/javascript" if path.endswith(".mjs") else super().guess_type(path)
+SITE = tempfile.mkdtemp(prefix="media_site_")
+shutil.copytree(ROOT, SITE, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "tests", "node_modules", "worker"))
+for f in os.listdir(os.path.join(SITE, "private", "songs")):
+    if f[:-5] not in ("guantanamera", "adelita", "clavelitos", "bolero-a-murcia"): os.remove(os.path.join(SITE, "private", "songs", f))
+subprocess.run(["node", "tools/vault.mjs", "create"], cwd=SITE, check=True, capture_output=True, env=dict(os.environ))
+ix = open(os.path.join(SITE, "index.html")).read()
+ix = ix.replace('<meta name="dm-api" content="">', '<meta name="dm-api" content="%s">' % API).replace("https://api.github.com;", "https://api.github.com %s;" % API)
+open(os.path.join(SITE, "index.html"), "w").write(ix)
+socketserver.TCPServer.allow_reuse_address = True
+srv = socketserver.ThreadingTCPServer(("127.0.0.1", 8765), functools.partial(Q, directory=SITE))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:8765/"
+IP = dict(viewport={"width": 430, "height": 932}, device_scale_factor=2, is_mobile=True, has_touch=True)
+GHTOK = "github_pat_admin_" + "y" * 24
+
+def login(pg, pw):
+    pg.goto(URL); pg.wait_for_timeout(600)
+    if pg.is_visible("#lock"):
+        pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+def logout(pg):
+    pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
+def state(pg): return pg.evaluate("Media._state()")
+def upload(pg, path, title, cat=None, inst=None):
+    pg.click("#stUpload"); pg.wait_for_timeout(150)
+    pg.set_input_files("#upFile", path); pg.wait_for_timeout(150)
+    pg.fill("#upTitle", title)
+    if cat: pg.select_option("#upCat", cat)
+    if inst: pg.select_option("#upInst", inst)
+    pg.click("#upOk")
+    pg.wait_for_selector("#overlay", state="hidden", timeout=30000)
+    pg.wait_for_timeout(300)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+    ctx = b.new_context(**IP); pg = ctx.new_page(); errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "favicon" not in m.text and "status of 401" not in m.text else None)
+    httpbad = []   # respuestas de error del almacenamiento (salvo la clave de colaborador mala, que es a propósito)
+    pg.on("response", lambda r: httpbad.append((r.status, r.url)) if r.url.startswith(API) and r.status >= 400 and not r.url.endswith("/me") else None)
+    pg.on("dialog", lambda d: d.accept())
+
+    # --- administrador: conecta y activa
+    login(pg, APW)
+    pg.click("#adminTab"); pg.wait_for_timeout(300)
+    check("admin: sin token pide guardarlo", "token de GitHub" in pg.inner_text("#amState"))
+    pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(1500)
+    check("admin: conectado al almacenamiento", "Conectado" in pg.inner_text("#amState"), pg.inner_text("#amState"))
+    check("admin: acceso de la tuna activado solo", "Acceso de la tuna activado" in pg.inner_text("#amState"))
+    pg.fill("#amK1", "corta"); pg.fill("#amK2", "corta"); pg.click("#amSet"); pg.wait_for_timeout(200)
+    check("admin: clave de colaborador corta rechazada", "al menos 8" in pg.inner_text("#amMsg"))
+    pg.fill("#amK1", "colab-prueba-2026"); pg.fill("#amK2", "colab-prueba-2026"); pg.click("#amSet"); pg.wait_for_timeout(2500)
+    check("admin: clave de colaborador guardada", "guardada" in pg.inner_text("#amMsg") and "Hay clave de colaborador" in pg.inner_text("#amState"))
+
+    pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(800)
+    check("ficha: botón Estudio visible", pg.is_visible("#studyBtn"))
+    pg.click("#studyBtn"); pg.wait_for_timeout(500)
+    check("estudio: reproductor y selector visibles", pg.is_visible("#player") and pg.is_visible("#stDoc"))
+    check("estudio vacío: mensaje y botón Subir", pg.is_visible("#stEmpty") and pg.is_visible("#stUpload"))
+    pg.screenshot(path=OUT + "/1_estudio_vacio.png")
+    upload(pg, F + "/Bolero_a_Murcia_-_Bandurria_1.pdf", "Bandurria 1ª", "partitura", "Bandurria")
+    check("subida PDF: se abre la partitura", state(pg)["doc"] != "guitar")
+    pg.wait_for_selector("#stDocHost canvas", timeout=20000); pg.wait_for_timeout(1500)
+    w = pg.evaluate("(()=>{const c=document.querySelector('#stDocHost canvas');const g=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let dark=0;for(let i=0;i<g.length;i+=4*97)if(g[i]<100)dark++;return [c.width,dark]})()")
+    check("PDF dibujado (con notas, no en blanco)", w[0] > 500 and w[1] > 100, w)
+    pg.screenshot(path=OUT + "/2_partitura_bandurria.png")
+    upload(pg, F + "/Bolero_a_Murcia_-_Bandurria_2.pdf", "Bandurria 2ª", "partitura", "Bandurria")
+    upload(pg, F + "/prueba_ensayo.mp3", "Ensayo completo (prueba)", "ensayo", "Todos")
+    check("subida audio: queda seleccionado", state(pg)["audio"] != "")
+    upload(pg, F + "/WhatsApp_Audio_2026-12-09_at_23.07.43.m4a", "Bandurria sola (prueba m4a)", "instrumento", "Bandurria")
+    s = state(pg)
+    check("4 archivos en la canción", s["items"] == 4, s)
+    check("selector: ficha + 2 partituras", pg.locator("#stDoc option").count() == 3)
+    check("audios: 2 en el selector", pg.locator("#plAudio option").count() == 2)
+
+    # --- reproductor (MP3: el Chromium de pruebas no trae AAC)
+    mp3 = pg.evaluate("[...document.querySelectorAll('#plAudio option')].find(o=>o.textContent.includes('Ensayo')).value")
+    pg.select_option("#plAudio", mp3); pg.wait_for_timeout(1500)
+    pg.select_option("#stDoc", label="Bandurria 1ª · Bandurria · nuevo"); pg.wait_for_timeout(1500)
+    pg.click("#plPlay"); pg.wait_for_timeout(1500)
+    t1 = pg.evaluate("document.getElementById('plEl').currentTime")
+    check("reproduce mientras se ve la partitura", t1 > 0.5 and state(pg)["doc"] != "guitar", round(t1, 2))
+    pg.click("#plFwd"); pg.wait_for_timeout(100); t2 = pg.evaluate("document.getElementById('plEl').currentTime")
+    check("+10 s", 9 < t2 - t1 < 11.5, round(t2 - t1, 2))
+    pg.click("#plBack"); pg.wait_for_timeout(100); t3 = pg.evaluate("document.getElementById('plEl').currentTime")
+    check("−10 s", -11 < t3 - t2 < -8.5, round(t3 - t2, 2))
+    pg.click('#player [data-rate="0.5"]'); r = pg.evaluate("[plEl.playbackRate, plEl.preservesPitch]")
+    check("velocidad 0,5× sin cambiar el tono", r[0] == 0.5 and r[1] is True, r)
+    pg.fill("#plRate", "85"); pg.dispatch_event("#plRate", "input"); r = pg.evaluate("plEl.playbackRate")
+    check("velocidad fina 0,85×", abs(r - 0.85) < 0.001, r)
+    pg.click('#player [data-rate="1"]')
+    pg.evaluate("plEl.currentTime=20"); pg.wait_for_timeout(150); pg.click("#plA"); pg.wait_for_timeout(1600); pg.click("#plB"); pg.wait_for_timeout(200)
+    s = state(pg)
+    check("A–B marcado y en bucle", s["A"] and s["B"] and s["loop"] and s["B"] > s["A"], s)
+    pg.wait_for_timeout(3000); t = pg.evaluate("plEl.currentTime")
+    check("el bucle vuelve a A", s["A"] - 0.2 <= t <= s["B"] + 0.3, round(t, 2))
+    pg.screenshot(path=OUT + "/3_reproduciendo_con_partitura.png")
+    pg.click("#plPlay"); pg.wait_for_timeout(300)
+    check("pausa", pg.evaluate("plEl.paused"))
+    # teclado
+    pg.keyboard.press("Space"); pg.wait_for_timeout(400)
+    check("teclado: espacio reproduce", not pg.evaluate("plEl.paused")); pg.keyboard.press("Space")
+    ms = pg.evaluate("navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title")
+    check("controles de pantalla de bloqueo (Media Session)", ms == "Ensayo completo (prueba)", ms)
+    # recuerda al volver
+    pg.wait_for_timeout(2500); before = state(pg)
+    pg.reload(); pg.wait_for_timeout(1500); pg.click("#studyBtn"); pg.wait_for_timeout(2500)
+    after = state(pg)
+    check("recuerda audio, partitura y posición", after["audio"] == before["audio"] and after["doc"] == before["doc"] and abs(after["t"] - before["t"]) < 3, (before["t"], after["t"]))
+    # m4a: al menos se descarga y descifra (en el iPhone se reproduce)
+    m4a = pg.evaluate("[...document.querySelectorAll('#plAudio option')].find(o=>o.textContent.includes('m4a')).value")
+    pg.select_option("#plAudio", m4a); pg.wait_for_timeout(1500)
+    src = pg.evaluate("plEl.src")
+    check("m4a descargado y descifrado", src.startswith("blob:"))
+    # zoom y vista horizontal
+    pg.click("#stZoomIn"); pg.wait_for_timeout(1500)
+    cw = pg.evaluate("parseInt(document.querySelector('#stDocHost canvas').style.width)")
+    check("zoom de partitura", cw > 500, cw)
+    pg.click("#stZoomOut"); pg.wait_for_timeout(800)
+    pg.set_viewport_size({"width": 932, "height": 430}); pg.wait_for_timeout(1500)
+    pg.screenshot(path=OUT + "/4_horizontal.png")
+    pg.set_viewport_size({"width": 430, "height": 932}); pg.wait_for_timeout(600)
+    pg.select_option("#stDoc", "guitar"); pg.wait_for_timeout(500)
+    check("vuelve a la ficha de guitarra", pg.is_visible("#host") and pg.locator("#host .c").count() > 10)
+    # marcar referencia
+    pg.click("#stFilesBtn"); pg.wait_for_timeout(200)
+    pg.locator(".fitem", has_text="Bandurria 2ª").locator('[data-f="ref"]').click(); pg.wait_for_timeout(1500)
+    check("admin marca «de referencia»", "★ Bandurria 2ª" in pg.inner_text("#stFiles"))
+    pg.screenshot(path=OUT + "/5_archivos_admin.png", full_page=False)
+    logout(pg)
+
+    # --- usuario normal
+    login(pg, UPW)
+    pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(1500)
+    check("usuario: aviso de audios en la ficha", "4" in pg.inner_text("#studyBtn") and pg.locator("#rinfo .pill.media").count() == 1)
+    pg.click("#studyBtn"); pg.wait_for_timeout(1500)
+    check("usuario: ve los 4 archivos", state(pg)["items"] == 4)
+    check("usuario: no puede subir", pg.is_hidden("#stUpload"))
+    pg.click("#stFilesBtn"); pg.wait_for_timeout(200)
+    acts = pg.inner_text("#stFiles")
+    check("usuario: sin editar ni borrar", "Editar" not in acts and "papelera" not in acts and "Pedir" not in acts)
+    # se hace colaborador
+    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]')
+    pg.fill("#coKey", "clave-mala-123"); pg.click("#coOn"); pg.wait_for_timeout(1500)
+    check("colaborador: clave mala rechazada", "no es válida" in pg.inner_text("#coMsg"))
+    pg.fill("#coKey", "colab-prueba-2026"); pg.click("#coOn"); pg.wait_for_timeout(1500)
+    check("colaborador: activado", "Modo colaborador activo" in pg.inner_text("#panel"))
+    pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(1200)
+    if not state(pg)["on"]: pg.click("#studyBtn"); pg.wait_for_timeout(800)
+    check("colaborador: puede subir", pg.is_visible("#stUpload"))
+    upload(pg, F + "/foto_partitura.png", "Foto de partitura (prueba)", "partitura", "Laúd")
+    pg.wait_for_selector("#stDocHost img", timeout=10000); pg.wait_for_timeout(500)
+    meta = pg.evaluate("Media._state()")
+    jpg = pg.evaluate("(()=>{const i=document.querySelector('#stDocHost img');return [i.naturalWidth,i.naturalHeight]})()")
+    check("foto reducida a 2200 px y convertida", jpg == [2200, 1467], jpg)
+    pg.click("#stFilesBtn") if pg.is_hidden("#stFiles") else None; pg.wait_for_timeout(200)
+    acts = pg.inner_text("#stFiles")
+    check("colaborador: puede pedir borrado, no borrar", "Pedir que se borre" in acts and "papelera" not in acts)
+    item = pg.locator(".fitem", has_text="Bandurria sola")
+    check("colaborador: no edita lo del administrador", item.locator('[data-f="edit"]').count() == 0)
+    item.locator('[data-f="ask"]').click(); pg.wait_for_timeout(200)
+    pg.fill("#dqWhy", "No es del Bolero, era de prueba"); pg.fill("#dqWho", "Pepe"); pg.click("#dqOk"); pg.wait_for_timeout(1500)
+    check("colaborador: petición enviada", "Borrado pedido por Pepe" in pg.inner_text("#stFiles"))
+    own = pg.locator(".fitem", has_text="Foto de partitura")
+    own.locator('[data-f="edit"]').click(); pg.wait_for_timeout(200)
+    pg.fill("#upTitle", "Laúd · foto (prueba)"); pg.click("#upOk"); pg.wait_for_timeout(1500)
+    check("colaborador: edita lo suyo", "Laúd · foto (prueba)" in pg.inner_text("#stFiles"))
+    pg.screenshot(path=OUT + "/6_colaborador.png")
+    logout(pg)
+    check("cerrar sesión quita el modo colaborador", pg.evaluate("localStorage.getItem('derechoMurcia.collab')") is None)
+
+    # --- administrador resuelve la petición
+    login(pg, APW)
+    pg.click("#adminTab"); pg.wait_for_timeout(300)
+    pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)   # cerrar sesión borró el token
+    lists = pg.inner_text("#amLists")
+    check("admin: ve la petición con motivo", "Pepe" in lists and "No es del Bolero" in lists)
+    pg.locator("#amLists .fitem", has_text="Bandurria sola").locator('[data-a="trash"]').click(); pg.wait_for_timeout(2000)
+    lists = pg.inner_text("#amLists")
+    check("admin: a la papelera", "Papelera (1)" in lists and "Peticiones de borrado (0)" in lists, lists[:200])
+    pg.screenshot(path=OUT + "/7_admin_papelera.png")
+    pg.locator("#amLists .fitem", has_text="Bandurria sola").locator('[data-a="restore"]').click(); pg.wait_for_timeout(2000)
+    check("admin: recuperar", "Papelera (0)" in pg.inner_text("#amLists"))
+    pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(1500)
+    check("sin errores en la consola", not errs, errs[:5])
+    check("sin respuestas de error del almacenamiento", not httpbad, httpbad[:5])
+    b.close()
+
+ok = sum(1 for r in RES if r[1]); print("\n%d/%d correctas" % (ok, len(RES)))
+raise SystemExit(0 if ok == len(RES) else 1)

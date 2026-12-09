@@ -47,3 +47,15 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - Protege: nadie sin clave puede leer el cancionero, aunque el repositorio sea público; solo quien tenga la clave de administrador **y** el token puede publicar.
 - No protege: quien tenga la clave de usuario puede compartirla o hacer capturas. Un dispositivo desbloqueado con la sesión recordada da acceso.
 - Los datos personales (favoritas, repertorios, progreso) se guardan solo en cada dispositivo.
+
+## Audios y documentos (modo estudio)
+
+- **Dónde se guardan:** en Cloudflare R2 (espacio `cancionero-dm`, plan gratuito: 10 GB). La app y las letras siguen en GitHub.
+- **Cifrado:** cada archivo y sus datos (título, canción, descripción) se cifran en el móvil con la clave del cancionero antes de subirlos. Cloudflare solo ve datos cifrados.
+- **Quién puede qué:**
+  - Usuario: ver, escuchar y descargar.
+  - Colaborador (clave compartida, se escribe en *Ajustes › Colaborador*): subir; editar lo subido por colaboradores; pedir que se borre algo.
+  - Administrador (con el token de GitHub guardado): todo, incluida la papelera (30 días) y la clave de colaborador (*Administración › Audios y documentos*).
+- **Límites:** audio hasta 20 MB, documentos hasta 10 MB, 20 subidas por hora de colaboradores, tope total de 9 GB.
+- **Montaje:** `.github/workflows/cloudflare.yml` despliega `worker/` con los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` del repositorio y deja el resultado en `cloudflare/estado.json`.
+- **Pruebas:** `tests/test_worker.mjs` (permisos del servidor) y `tests/test_media.py` (modo estudio completo en el navegador), ambos contra `wrangler dev` en local.

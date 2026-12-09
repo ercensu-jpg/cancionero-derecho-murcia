@@ -10,7 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cancionero">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' blob: https://api.github.com; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'">
+<meta name="dm-api" content="">
 <title>Cancionero · Derecho Murcia</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png">
@@ -67,6 +68,7 @@
       <button id="back" class="ib" type="button" aria-label="Volver al índice"><span aria-hidden="true">‹</span><span class="lbl">Índice</span></button>
       <div class="rtitle"><strong id="rt"></strong><small id="rpos"></small></div>
       <button id="fav" class="ib" type="button" aria-pressed="false" aria-label="Marcar como favorita"><span aria-hidden="true">☆</span></button>
+      <button id="studyBtn" class="ib study-btn" type="button" aria-pressed="false" hidden><span aria-hidden="true">♪</span><span class="lbl">Estudio</span><span class="n"></span></button>
       <button id="menuBtn" class="ib" type="button" aria-expanded="false" aria-controls="rmenu" aria-label="Opciones de lectura"><span aria-hidden="true">Aa</span></button>
     </div>
     <div id="rmenu" class="rmenu" hidden>
@@ -95,13 +97,41 @@
       </div>
     </div>
     <div id="rinfo" class="rinfo"></div>
+    <div id="study" class="study" hidden>
+      <div class="stbar">
+        <label for="stDoc">Ver</label><select id="stDoc"></select>
+        <span id="stZoom" class="stzoom" hidden><button id="stZoomOut" class="ib" type="button" aria-label="Reducir partitura">−</button><button id="stZoomIn" class="ib" type="button" aria-label="Ampliar partitura">+</button></span>
+      </div>
+      <div class="stbar">
+        <button id="stFilesBtn" type="button" aria-expanded="false">Archivos</button>
+        <button id="stUpload" type="button" hidden>Subir</button>
+        <button id="stReload" type="button">Actualizar</button>
+      </div>
+      <p id="stMsg" class="status" aria-live="polite"></p>
+      <p id="stEmpty" class="count" hidden></p>
+      <div id="stFiles" class="stfiles" hidden></div>
+    </div>
     <div id="host"></div>
+    <div id="stDocHost" class="stdoc" hidden></div>
     <nav class="rnav" aria-label="Navegación entre canciones">
       <button id="prev" type="button">‹ Anterior</button>
       <span id="ctx"></span>
       <button id="next" type="button">Siguiente ›</button>
     </nav>
     <p id="awakeMsg" class="awakeMsg"></p>
+    <div id="player" class="player" hidden aria-label="Reproductor">
+      <div class="prow"><select id="plAudio" aria-label="Audio"></select><span id="plTime" class="ptime"></span></div>
+      <input id="plSeek" type="range" min="0" max="1000" value="0" aria-label="Posición">
+      <div class="prow ctrls">
+        <button id="plBack" type="button" aria-label="Retroceder 10 segundos">−10 s</button>
+        <button id="plPlay" type="button" class="play" aria-label="Reproducir">▶</button>
+        <button id="plFwd" type="button" aria-label="Adelantar 10 segundos">+10 s</button>
+      </div>
+      <div class="prow ab"><button id="plA" type="button" aria-pressed="false">A</button><button id="plB" type="button" aria-pressed="false">B</button><button id="plLoop" type="button" aria-pressed="false">Repetir A–B</button></div>
+      <div class="prow speeds"><span>Velocidad</span><button type="button" data-rate="0.5">0,5</button><button type="button" data-rate="0.75">0,75</button><button type="button" data-rate="1">1</button>
+        <input id="plRate" type="range" min="50" max="125" step="5" value="100" aria-label="Velocidad"><output id="plRateOut">1×</output></div>
+      <audio id="plEl" preload="auto" playsinline></audio>
+    </div>
   </section>
 
   <div id="overlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle"></div>
@@ -111,6 +141,7 @@
 <noscript><p class="lock">Esta aplicación necesita JavaScript.</p></noscript>
 <script src="js/vault.js"></script>
 <script src="js/render.js"></script>
+<script src="js/media.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
