@@ -72,6 +72,7 @@
     if (s === 413) return "El archivo es demasiado grande.";
     if (s === 429) return "Se han subido muchos archivos en la última hora. Prueba más tarde.";
     if (s === 507) return "El almacenamiento está casi lleno. Avisa al administrador.";
+    if (k === "clave" || k === "cancel" || k === "token2" || k === "notoken") return "No se pudo usar el token de GitHub de este dispositivo. Ve a Administración › Conexión con GitHub, pulsa «Borrar token», pega el token otra vez y pulsa «Guardar token».";
     if (k === "descifrar") return "No se pudo descifrar el archivo (¿ha cambiado la clave del cancionero?).";
     return "No se pudo completar (" + (s || k || "error") + ").";
   }
@@ -605,7 +606,8 @@
   function bindAdmin(box) {
     if (!API || !$("admMedia")) return;
     var out = function (t, bad) { $("amMsg").className = "status admstatus" + (bad ? " bad" : ""); $("amMsg").textContent = t; };
-    if (!X.hasToken()) { $("amState").innerHTML = "⚠️ Para gestionar audios y documentos guarda primero el token de GitHub (más abajo, «Conexión con GitHub»)."; return; }
+    if (!X.hasToken()) { $("amState").innerHTML = X.oldToken && X.oldToken() ? "⚠️ El token de GitHub de este dispositivo está guardado con un formato antiguo. Más abajo, en «Conexión con GitHub», pulsa <b>«Borrar token»</b>, pégalo de nuevo y pulsa <b>«Guardar token»</b>." :
+      "⚠️ Para gestionar audios y documentos guarda primero el token de GitHub (más abajo, «Conexión con GitHub»)."; return; }
     var refresh = function () {
       return loadIndex(true).then(function () { return api("GET", "/auth", "admin"); }).then(function (x) { return x.json(); }).then(function (a0) { return [a0]; }).then(function (r) {
         var a = r[0], l = IDX || [], live = l.filter(function (m) { return !m.deleted; });
