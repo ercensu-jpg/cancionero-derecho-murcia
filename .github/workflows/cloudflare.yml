@@ -30,6 +30,10 @@ jobs:
           if grep -q "name:\s*$BUCKET" /tmp/list.txt; then B=existe; else
             npx -y wrangler@4 r2 bucket create "$BUCKET" --location weur > /tmp/create.txt 2>&1 && B=creado || B=error; fi
           npx -y wrangler@4 r2 bucket list > /tmp/list2.txt 2>&1
+          # subdominio workers.dev de la cuenta (solo la primera vez)
+          CF=https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" $CF | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).result.subdomain||"")}catch(e){console.log("")}})')
+          if [ -z "$SUB" ]; then curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data '{"subdomain":"tuna-derecho-murcia"}' $CF > /tmp/sub.txt; sleep 20; fi
           (cd worker && npm ci --silent && npx wrangler deploy) > /tmp/deploy.txt 2>&1 && D=ok || D=error
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.txt | head -1)
           [ -n "$URL" ] && curl -s "$URL/ping" > /tmp/ping.txt 2>&1
@@ -38,7 +42,7 @@ jobs:
             fs.writeFileSync("cloudflare/estado.json",JSON.stringify({fecha:new Date().toISOString(),
               token_ok:process.argv[1]==="0",listar_ok:process.argv[2]==="0",almacenamiento:process.argv[3],
               whoami:t("/tmp/whoami.txt"),lista:t("/tmp/list2.txt"),crear:t("/tmp/create.txt"),
-              despliegue:process.argv[4],url:process.argv[5]||"",ping:t("/tmp/ping.txt"),registro:t("/tmp/deploy.txt")},null,1));
+              despliegue:process.argv[4],url:process.argv[5]||"",ping:t("/tmp/ping.txt"),subdominio:t("/tmp/sub.txt"),registro:t("/tmp/deploy.txt")},null,1));
           ' "$W" "$L" "$B" "$D" "$URL"
           cat cloudflare/estado.json
       - name: Guardar estado
