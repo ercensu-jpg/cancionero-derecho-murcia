@@ -1,0 +1,45 @@
+# Montaje en Cloudflare (almacenamiento de audios y documentos).
+# Usa los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID del repositorio.
+# Deja el resultado (sin datos secretos) en cloudflare/estado.json.
+name: Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cloudflare.yml', 'worker/**']
+permissions:
+  contents: write
+concurrency: cloudflare
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: cancionero-dm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Comprobar token y crear almacenamiento
+        run: |
+          set +e
+          mkdir -p cloudflare
+          npx -y wrangler@4 whoami > /tmp/whoami.txt 2>&1; W=$?
+          npx -y wrangler@4 r2 bucket list > /tmp/list.txt 2>&1; L=$?
+          if grep -q "name:\s*$BUCKET" /tmp/list.txt; then B=existe; else
+            npx -y wrangler@4 r2 bucket create "$BUCKET" --location weur > /tmp/create.txt 2>&1 && B=creado || B=error; fi
+          npx -y wrangler@4 r2 bucket list > /tmp/list2.txt 2>&1
+          node -e '
+            const fs=require("fs");const t=f=>{try{return fs.readFileSync(f,"utf8").replace(/[A-Za-z0-9_-]{30,}/g,"***").slice(-1500)}catch{return ""}};
+            fs.writeFileSync("cloudflare/estado.json",JSON.stringify({fecha:new Date().toISOString(),
+              token_ok:process.argv[1]==="0",listar_ok:process.argv[2]==="0",almacenamiento:process.argv[3],
+              whoami:t("/tmp/whoami.txt"),lista:t("/tmp/list2.txt"),crear:t("/tmp/create.txt")},null,1));
+          ' "$W" "$L" "$B"
+          cat cloudflare/estado.json
+      - name: Guardar estado
+        run: |
+          git config user.name "cloudflare-bot"; git config user.email "actions@users.noreply.github.com"
+          git add cloudflare/estado.json
+          git commit -m "Estado de Cloudflare [automático]" || exit 0
+          git pull --rebase && git push
