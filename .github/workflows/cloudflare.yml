@@ -30,12 +30,16 @@ jobs:
           if grep -q "name:\s*$BUCKET" /tmp/list.txt; then B=existe; else
             npx -y wrangler@4 r2 bucket create "$BUCKET" --location weur > /tmp/create.txt 2>&1 && B=creado || B=error; fi
           npx -y wrangler@4 r2 bucket list > /tmp/list2.txt 2>&1
+          (cd worker && npm ci --silent && npx wrangler deploy) > /tmp/deploy.txt 2>&1 && D=ok || D=error
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.txt | head -1)
+          [ -n "$URL" ] && curl -s "$URL/ping" > /tmp/ping.txt 2>&1
           node -e '
             const fs=require("fs");const t=f=>{try{return fs.readFileSync(f,"utf8").replace(/[A-Za-z0-9_-]{30,}/g,"***").slice(-1500)}catch{return ""}};
             fs.writeFileSync("cloudflare/estado.json",JSON.stringify({fecha:new Date().toISOString(),
               token_ok:process.argv[1]==="0",listar_ok:process.argv[2]==="0",almacenamiento:process.argv[3],
-              whoami:t("/tmp/whoami.txt"),lista:t("/tmp/list2.txt"),crear:t("/tmp/create.txt")},null,1));
-          ' "$W" "$L" "$B"
+              whoami:t("/tmp/whoami.txt"),lista:t("/tmp/list2.txt"),crear:t("/tmp/create.txt"),
+              despliegue:process.argv[4],url:process.argv[5]||"",ping:t("/tmp/ping.txt"),registro:t("/tmp/deploy.txt")},null,1));
+          ' "$W" "$L" "$B" "$D" "$URL"
           cat cloudflare/estado.json
       - name: Guardar estado
         run: |

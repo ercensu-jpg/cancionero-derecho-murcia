@@ -1,0 +1,1 @@
+{ "name": "cancionero-dm-worker", "private": true, "type": "module", "devDependencies": { "wrangler": "4.172.1" } }
