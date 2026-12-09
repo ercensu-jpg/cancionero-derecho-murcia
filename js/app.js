@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.0.7";
+  var APPVER = "1.1.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -22,7 +22,7 @@
   var LIM = { size: [12, 40], lh: [1, 1.8] };
 
   /* ------------------------------------------------------------ estado de contenido */
-  var VAULT = null, SESSION = null, C = null, PENDING_ADMIN_PW = null;    // cofre, {role, raw, key}, contenido descifrado
+  var VAULT = null, SESSION = null, C = null, PENDING_ADMIN_PW = null, mediaReady = false;    // cofre, {role, raw, key}, contenido descifrado
   var SONGS = [], BY = {}, BYNUM = {}, DB = null, DIRTY = false, PENDING_VAULT = null;
 
   function buildIndex() {
@@ -170,11 +170,15 @@
     if (store.migrated) save();
     tab = prefs.home;
     document.body.classList.remove("locked"); $("app").hidden = false;
+    if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
+      hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
+      overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; } }); }
     applyGlobal(); route();
     restoreDraft();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
+    Media.leave(); Media.reset();
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -272,7 +276,7 @@
     else if (tab === "admin" && SESSION.role === "admin") h = '<div id="admBox" class="adm"></div>';
     p.innerHTML = h;
     if (tab === "suggest") suggestForm($("sugBox"), "");
-    if (tab === "settings") bindSettings();
+    if (tab === "settings") { bindSettings(); Media.bindSettings(renderHome); }
     if (tab === "sets") bindSets();
     if (tab === "chords") qa(".lib .card", p).forEach(bindCard);
     if (tab === "admin" && SESSION.role === "admin") adminPanel($("admBox"));
@@ -411,6 +415,7 @@
       '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
       '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
       '<p><button type="button" id="bkCopy">Preparar y copiar texto</button> <button type="button" id="bkPaste">Restaurar desde texto</button></p><p id="bkMsg" class="status" aria-live="polite"></p>' +
+      Media.settingsHTML() +
       "<h2>Sesión</h2><p>Perfil actual: <b>" + (SESSION.role === "admin" ? "administrador" : "usuario") + "</b>.</p>" +
       '<p><button type="button" id="logout" class="danger">Cerrar sesión en este dispositivo</button></p>' +
       '<p class="count">Al cerrar sesión se borra la clave guardada' + (SESSION.role === "admin" ? " y el permiso de GitHub de este dispositivo (hazlo en ordenadores compartidos)" : "") + '; tus favoritas y ajustes se conservan.</p>';
@@ -442,7 +447,7 @@
       catch (e) { msg("Texto preparado y seleccionado: cópialo manualmente."); }
     };
     $("bkPaste").onclick = function () { restore($("bkText").value, msg); };
-    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lsDel(DEVK); lsDel(DRAFT); lock("Sesión cerrada."); };
+    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lsDel(DEVK); lsDel(DRAFT); lsDel("derechoMurcia.collab"); lock("Sesión cerrada."); };
   }
   function download(name, text, type) {
     var u = URL.createObjectURL(new Blob([text], { type: type || "application/json" })), a = document.createElement("a");
@@ -522,7 +527,7 @@
     if (!box) { var e0 = new Error("no token"); e0.kind = "notoken"; return Promise.reject(e0); }
     if (box.v === 2) return Vault.openRaw(devKey(), box, "token").catch(function () { var e = new Error("token"); e.kind = "token2"; throw e; });
     // formato anterior (cifrado con la clave de administrador): se convierte una sola vez
-    return askPassword("Actualizar el token (una sola vez)", "Desde esta versión no tendrás que escribir la clave para publicar. Escríbela <b>una última vez</b> para convertir el token guardado.").then(function (pw) {
+    return askPassword("Escribe tu CLAVE DE ADMINISTRADOR (no el token)", "El token de GitHub de este dispositivo está guardado con un formato antiguo. Escribe <b>tu clave de administrador</b> una última vez para convertirlo. Si prefieres, cancela, pulsa «Borrar token» y vuelve a pegarlo.").then(function (pw) {
       if (!pw) { var e1 = new Error("cancelado"); e1.kind = "cancel"; throw e1; }
       return Vault.openWithPassword(VAULT, pw, box).catch(function () { var e2 = new Error("clave"); e2.kind = "clave"; throw e2; })
         .then(function (t) { return saveToken(t).then(function () { return t; }); });
@@ -558,7 +563,7 @@
       (pend ? '<span class="pend">Hay cambios sin publicar en este dispositivo.</span>' : "Sin cambios pendientes.") + "</p>" +
       '<p><button type="button" id="admPublish" class="primary">Publicar cambios</button> <button type="button" id="admDiscard">Descartar cambios</button></p>' +
       '<p id="admStatus" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatus" ? LAST.msg : "") + "</p>" +
-      '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' +
+      '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' + Media.adminHTML() +
       '<div class="box"><b>Editar canción</b><p>Formato: la primera columna indica el tipo de línea — <code>|</code> acordes, espacio = letra, <code>!</code> indicación; línea vacía = nueva estrofa. Cada acorde va sobre la columna de su carácter. <code>**negrita**</code>, <code>__cursiva__</code>.</p>' +
       '<label for="admSong">Canción</label><select id="admSong">' + opts + "</select>" +
       '<textarea id="admText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>' +
@@ -692,6 +697,7 @@
       publish().then(function () { adminPanel(box); });
     };
     $("admTest").onclick = function () { testConnection(); };
+    Media.bindAdmin(box);
     $("admImpBtn").onclick = function () { STATUS_AT = "admImpMsg"; $("admImpFile").click(); };
     $("admImpFile").onchange = function (e) {
       var f = e.target.files && e.target.files[0]; if (!f) return; e.target.value = "";
@@ -802,10 +808,12 @@
         (SESSION.role === "admin" && s.review ? '<span class="pill">' + s.review + " anclajes por revisar</span>" : "");
     }
     $("rinfo").innerHTML = info;
+    Media.song(id);
     store.last = id; save();
     applyReader(); window.scrollTo(0, 0); syncAwake();
   }
   function showHome() {
+    Media.leave();
     var was = current; current = "";
     $("reader").hidden = true; $("home").hidden = false; document.body.classList.add("home-on");
     $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false");
@@ -942,6 +950,7 @@
     if (!$("overlay").hidden || !C) return;
     var t = e.target.tagName;
     if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+    if (current && Media.key(e)) return;
     if (current) {
       if (e.key === "ArrowLeft") step(-1); else if (e.key === "ArrowRight") step(1); else if (e.key === "Escape") location.hash = "#/";
     } else if (e.key === "/") { e.preventDefault(); $("q").focus(); }

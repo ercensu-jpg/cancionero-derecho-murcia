@@ -22,7 +22,8 @@ for f in os.listdir(os.path.join(SITE, "private", "songs")):
     if f[:-5] not in ("guantanamera", "adelita", "clavelitos", "bolero-a-murcia"): os.remove(os.path.join(SITE, "private", "songs", f))
 subprocess.run(["node", "tools/vault.mjs", "create"], cwd=SITE, check=True, capture_output=True, env=dict(os.environ))
 ix = open(os.path.join(SITE, "index.html")).read()
-ix = ix.replace('<meta name="dm-api" content="">', '<meta name="dm-api" content="%s">' % API).replace("https://api.github.com;", "https://api.github.com %s;" % API)
+ix = re.sub(r'<meta name="dm-api" content="[^"]*">', '<meta name="dm-api" content="%s">' % API, ix)
+ix = re.sub(r"https://api\.github\.com[^;]*;", "https://api.github.com %s;" % API, ix, count=1)
 open(os.path.join(SITE, "index.html"), "w").write(ix)
 socketserver.TCPServer.allow_reuse_address = True
 srv = socketserver.ThreadingTCPServer(("127.0.0.1", 8765), functools.partial(Q, directory=SITE))

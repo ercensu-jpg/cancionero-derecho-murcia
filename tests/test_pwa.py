@@ -181,7 +181,7 @@ with sync_playwright() as p:
     pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
     left = pg.evaluate("()=>[localStorage.getItem('derechoMurcia.ghtoken'),localStorage.getItem('derechoMurcia.devkey')]")
     check("cerrar sesión de administrador borra el token y la llave del dispositivo", left == [None, None])
-    check("sin peticiones a terceros salvo GitHub simulado", not [u for u in ext if "api.github.com" not in u], ext[:3])
+    check("sin peticiones a terceros salvo GitHub simulado y el almacenamiento de audios", not [u for u in ext if "api.github.com" not in u and not u.startswith("https://cancionero-dm.tuna-derecho-murcia.workers.dev/")], ext[:3])
     check("sin errores de JavaScript", not errs, errs[:2])
     # manifiesto y SW
     man = pg.evaluate("()=>fetch('manifest.webmanifest').then(r=>r.json())")
