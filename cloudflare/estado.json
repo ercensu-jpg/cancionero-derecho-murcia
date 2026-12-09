@@ -1,0 +1,9 @@
+{
+ "fecha": "2026-12-09T22:04:38.843Z",
+ "token_ok": true,
+ "listar_ok": true,
+ "almacenamiento": "creado",
+ "whoami": "npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead\n\n ⛅️ wrangler 4.172.1\n────────────────────\nGetting User settings...\n👋 You are logged in with an User API Token. Unable to retrieve email for this user. Are you missing the `User->User Details->Read` permission?\nℹ️  The API Token is read from the CLOUDFLARE_API_TOKEN environment variable.\n┌─────────────────────────────┬──────────────────────────────────┐\n│ Account Name                │ Account ID                       │\n├─────────────────────────────┼──────────────────────────────────┤\n│ Ercensu@gmail.com's Account │ *** │\n└─────────────────────────────┴──────────────────────────────────┘\n🔓 To see token permissions visit https://dash.cloudflare.com/profile/api-tokens\n",
+ "lista": "\n ⛅️ wrangler 4.172.1\n────────────────────\nListing buckets...\nname:           cancionero-dm\ncreation_date:  2026-12-09T22:04:35.979Z\n",
+ "crear": "\n ⛅️ wrangler 4.172.1\n────────────────────\nCreating bucket 'cancionero-dm'...\n✅ Created bucket 'cancionero-dm' with location hint WEUR and default storage class of Standard.\nTo access your new R2 Bucket in your Worker, add the following snippet to your configuration file:\n{\n  \"r2_buckets\": [\n    {\n      \"bucket_name\": \"cancionero-dm\",\n      \"binding\": \"cancionero_dm\"\n    }\n  ]\n}\n"
+}
