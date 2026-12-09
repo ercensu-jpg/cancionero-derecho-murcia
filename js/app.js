@@ -170,7 +170,8 @@
     if (store.migrated) save();
     tab = prefs.home;
     document.body.classList.remove("locked"); $("app").hidden = false;
-    if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, hasToken: function () { return !!lsGet(TOK); }, getToken: getToken,
+    if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
+      hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
       overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; } }); }
     applyGlobal(); route();
     restoreDraft();
@@ -526,7 +527,7 @@
     if (!box) { var e0 = new Error("no token"); e0.kind = "notoken"; return Promise.reject(e0); }
     if (box.v === 2) return Vault.openRaw(devKey(), box, "token").catch(function () { var e = new Error("token"); e.kind = "token2"; throw e; });
     // formato anterior (cifrado con la clave de administrador): se convierte una sola vez
-    return askPassword("Actualizar el token (una sola vez)", "Desde esta versión no tendrás que escribir la clave para publicar. Escríbela <b>una última vez</b> para convertir el token guardado.").then(function (pw) {
+    return askPassword("Escribe tu CLAVE DE ADMINISTRADOR (no el token)", "El token de GitHub de este dispositivo está guardado con un formato antiguo. Escribe <b>tu clave de administrador</b> una última vez para convertirlo. Si prefieres, cancela, pulsa «Borrar token» y vuelve a pegarlo.").then(function (pw) {
       if (!pw) { var e1 = new Error("cancelado"); e1.kind = "cancel"; throw e1; }
       return Vault.openWithPassword(VAULT, pw, box).catch(function () { var e2 = new Error("clave"); e2.kind = "clave"; throw e2; })
         .then(function (t) { return saveToken(t).then(function () { return t; }); });
