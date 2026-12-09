@@ -188,7 +188,9 @@
     el("reader").classList.toggle("studying", on);
     el("studyBtn").setAttribute("aria-pressed", on ? "true" : "false");
     el("study").hidden = !on; el("player").hidden = !on;
-    if (on) render(); else { pause(); showDoc("guitar", true); }
+    if (on) { render(); if (!IDX) { msg("Cargando audios y partituras…"); el("stEmpty").hidden = true;
+      loadIndex().then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); el("stEmpty").hidden = true; }); } }
+    else { pause(); showDoc("guitar", true); }
   }
   function leave() {
     pause(); A = B = null; loop = false; curAudio = ""; curDoc = "guitar";
