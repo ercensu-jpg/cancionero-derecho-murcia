@@ -59,3 +59,14 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Límites:** audio hasta 20 MB, documentos hasta 10 MB, 20 subidas por hora de colaboradores, tope total de 9 GB.
 - **Montaje:** `.github/workflows/cloudflare.yml` despliega `worker/` con los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` del repositorio y deja el resultado en `cloudflare/estado.json`.
 - **Pruebas:** `tests/test_worker.mjs` (permisos del servidor) y `tests/test_media.py` (modo estudio completo en el navegador), ambos contra `wrangler dev` en local.
+
+## Canciones nuevas y grupos
+
+- **Nueva canción** (Administración › Canciones y grupos): desde un PDF, un Word (.docx), un texto o una foto. La app saca letra y acordes al editor; se revisa con «Vista previa» y se guarda en borrador. Nada se publica hasta pulsar «Publicar cambios».
+  - PDF con texto: posición real de cada acorde (prueba con las 66 canciones del cancionero original: 99,7 % de versos y 94 % de acordes en su carácter exacto; el resto, a un carácter).
+  - Word/texto: columnas tal cual (exacto con letra de ancho fijo; si no, la app avisa de que es aproximado).
+  - Foto o PDF escaneado: lectura de texto (OCR) en el propio dispositivo (`vendor/tesseract`, se descarga solo al usarlo); acordes aproximados, siempre a revisar.
+- **Grupo automático**: el primer grupo en el que ya han salido todos sus acordes (contando los grupos anteriores); si trae algún acorde que no sale en ninguna otra canción, el último grupo, y la app dice cuáles son. Se puede cambiar a mano (Grupo/Posición › «Aplicar»).
+- **Grupos**: añadir, renombrar, reordenar (↑ ↓) y borrar los vacíos.
+- **Retirar canción**: deja de verse, pero no se borra; se recupera desde «Canciones y grupos».
+- Pruebas: `tests/test_import.py`.

@@ -326,3 +326,12 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .ovform .count{color:#555}
 @media print{.player,.study,.study-btn{display:none!important}}
 .ovform .status.bad{color:#b00020}
+
+/* ===== Administración: canciones y grupos ===== */
+.grow{display:flex;align-items:center;gap:6px;margin:6px 0}
+.grow input{flex:1;min-width:0}
+.grow .count{min-width:26px;text-align:right}
+.smeta2{margin:8px 0 4px;padding:8px 10px;border:1px solid #333;border-radius:10px}
+.row2{display:flex;gap:10px}
+.row2>span{flex:1;min-width:0}
+.row2 select,.row2 input{width:100%}
