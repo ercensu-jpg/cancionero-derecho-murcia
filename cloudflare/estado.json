@@ -1,14 +1,14 @@
 {
- "fecha": "2026-12-09T22:34:32.018Z",
+ "fecha": "2026-12-10T19:40:34.514Z",
  "token_ok": true,
  "listar_ok": true,
  "almacenamiento": "existe",
- "whoami": "npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead\n\n ⛅️ wrangler 4.172.1\n────────────────────\nGetting User settings...\n👋 You are logged in with an User API Token. Unable to retrieve email for this user. Are you missing the `User->User Details->Read` permission?\nℹ️  The API Token is read from the CLOUDFLARE_API_TOKEN environment variable.\n┌─────────────────────────────┬──────────────────────────────────┐\n│ Account Name                │ Account ID                       │\n├─────────────────────────────┼──────────────────────────────────┤\n│ Ercensu@gmail.com's Account │ *** │\n└─────────────────────────────┴──────────────────────────────────┘\n🔓 To see token permissions visit https://dash.cloudflare.com/profile/api-tokens\n",
- "lista": "\n ⛅️ wrangler 4.172.1\n────────────────────\nListing buckets...\nname:           cancionero-dm\ncreation_date:  2026-12-09T22:04:35.979Z\n",
+ "whoami": "npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead\n\n ⛅️ wrangler 4.173.1\n────────────────────\nGetting User settings...\n👋 You are logged in with an User API Token. Unable to retrieve email for this user. Are you missing the `User->User Details->Read` permission?\nℹ️  The API Token is read from the CLOUDFLARE_API_TOKEN environment variable.\n┌─────────────────────────────┬──────────────────────────────────┐\n│ Account Name                │ Account ID                       │\n├─────────────────────────────┼──────────────────────────────────┤\n│ Ercensu@gmail.com's Account │ *** │\n└─────────────────────────────┴──────────────────────────────────┘\n🔓 To see token permissions visit https://dash.cloudflare.com/profile/api-tokens\n",
+ "lista": "\n ⛅️ wrangler 4.173.1\n────────────────────\nListing buckets...\nname:           cancionero-dm\ncreation_date:  2026-12-09T22:04:35.979Z\n",
  "crear": "",
  "despliegue": "ok",
  "url": "https://cancionero-dm.tuna-derecho-murcia.workers.dev",
- "ping": "",
- "subdominio": "{\n  \"result\": {\n    \"subdomain\": \"tuna-derecho-murcia\"\n  },\n  \"success\": true,\n  \"errors\": [],\n  \"messages\": []\n}\n",
- "registro": "\n ⛅️ wrangler 4.172.1\n────────────────────\n\nCloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md\nTotal Upload: 9.70 KiB / gzip: 3.20 KiB\nYour Worker has access to the following bindings:\nBinding                                                    Resource                  \nenv.BUCKET (cancionero-dm)                                 R2 Bucket                 \nenv.OWNER (\"ercensu-jpg\")                                  Environment Variable      \nenv.ALLOWED_ORIGINS (\"https://ercensu-jpg.github.io\")      Environment Variable      \n\nUploaded cancionero-dm (1.38 sec)\nDeployed cancionero-dm triggers (0.67 sec)\n  https://cancionero-dm.tuna-derecho-murcia.workers.dev\nCurrent Version ID: ***\n"
+ "ping": "{\"ok\":true,\"version\":\"1\"}",
+ "subdominio": "",
+ "registro": "\n ⛅️ wrangler 4.172.1 (update available 4.173.1)\n───────────────────────────────────────────────\n\nCloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md\nTotal Upload: 10.08 KiB / gzip: 3.33 KiB\nYour Worker has access to the following bindings:\nBinding                                                    Resource                  \nenv.BUCKET (cancionero-dm)                                 R2 Bucket                 \nenv.OWNER (\"ercensu-jpg\")                                  Environment Variable      \nenv.ALLOWED_ORIGINS (\"https://ercensu-jpg.github.io\")      Environment Variable      \n\nUploaded cancionero-dm (2.51 sec)\nDeployed cancionero-dm triggers (0.34 sec)\n  https://cancionero-dm.tuna-derecho-murcia.workers.dev\nCurrent Version ID: ***\n"
 }
