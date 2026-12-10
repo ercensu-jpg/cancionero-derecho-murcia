@@ -1,7 +1,7 @@
 /* Worker del cancionero: guarda audios y documentos (cifrados en el móvil) en R2 y controla quién puede qué.
  *
  * Nunca ve el contenido: los archivos y sus datos (título, canción…) llegan ya cifrados con la clave del cancionero.
- * Solo guarda en claro lo imprescindible para aplicar permisos: tipo (a = audio, d = documento), tamaño, fecha,
+ * Solo guarda en claro lo imprescindible para aplicar permisos: tipo (a = audio, d = documento, s = canción), tamaño, fecha,
  * quién lo subió (c = colaborador, a = administrador), referencia, borrado y petición de borrado.
  *
  * Credenciales (cabecera Authorization: Bearer <rol>:<valor>):
@@ -12,7 +12,7 @@
  * Objetos en R2:  f/<id> (archivo cifrado)  ·  m/<id>.json (datos)  ·  sys/index.json (índice)  ·  sys/auth.json (hashes)
  */
 const MB = 1024 * 1024;
-const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096 };   // + margen del cifrado
+const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096, s: 1 * MB };   // + margen del cifrado; s = canción (JSON)
 const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo de los 10 GB gratuitos
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
@@ -32,7 +32,7 @@ function cors(env, req) {
   return {
     "Access-Control-Allow-Origin": ok.includes(o) ? o : ok[0] || "null",
     "Access-Control-Allow-Methods": "GET,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta,X-Replace",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -147,22 +147,25 @@ export default {
 
         if (req.method === "PUT") {                                  // subir (colaborador o administrador)
           if (can[r] < can.collab) return fail(403, "permiso", H);
-          if (await env.BUCKET.head(key)) return fail(409, "ya existe", H);
+          const old = await getJSON(env, key), replace = req.headers.get("X-Replace") === "1";
+          if (old && !replace) return fail(409, "ya existe", H);
+          if (replace && (!old || old.kind !== "s" || old.deleted || (r === "collab" && old.by !== "c"))) return fail(old ? 403 : 404, "permiso", H);
           let x;
           try { x = JSON.parse(atob(req.headers.get("X-Meta") || "")); } catch (e) { return fail(400, "datos", H); }
-          if (!x || (x.kind !== "a" && x.kind !== "d") || !validBox(x.box)) return fail(400, "datos", H);
+          if (!x || !LIMIT[x.kind] || !validBox(x.box) || (replace && x.kind !== "s")) return fail(400, "datos", H);
           const len = +req.headers.get("Content-Length");
           if (!len || len < 28) return fail(411, "tamaño", H);
           if (len > LIMIT[x.kind]) return fail(413, "demasiado grande", H);
           const idx = await index(env);
-          if (idx.used + len > QUOTA) return fail(507, "espacio", H);
-          if (r === "collab" && idx.items.filter((i) => i.by === "c" && i.created > Date.now() - 3600000).length >= COLLAB_PER_HOUR) return fail(429, "límite", H);
+          if (idx.used + len - (old ? old.size : 0) > QUOTA) return fail(507, "espacio", H);
+          if (!replace && r === "collab" && idx.items.filter((i) => i.by === "c" && i.created > Date.now() - 3600000).length >= COLLAB_PER_HOUR) return fail(429, "límite", H);
           const o = await env.BUCKET.put("f/" + id, req.body, { httpMetadata: { contentType: "application/octet-stream" } });
           if (!o || o.size !== len) { await env.BUCKET.delete("f/" + id); return fail(400, "subida incompleta", H); }
-          const meta = { id, kind: x.kind, size: o.size, created: Date.now(), by: r === "admin" ? "a" : "c", ref: false, box: x.box };
+          const meta = old ? Object.assign(old, { size: o.size, box: x.box, edited: Date.now() })
+            : { id, kind: x.kind, size: o.size, created: Date.now(), by: r === "admin" ? "a" : "c", ref: false, box: x.box };
           await putJSON(env, key, meta);
           await rebuild(env);
-          return json(meta, 201, H);
+          return json(meta, old ? 200 : 201, H);
         }
 
         const meta = await getJSON(env, key);

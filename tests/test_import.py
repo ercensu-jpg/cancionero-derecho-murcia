@@ -16,6 +16,9 @@ class Q(http.server.SimpleHTTPRequestHandler):
 SITE = tempfile.mkdtemp(prefix="imp_site_")
 shutil.copytree(ROOT, SITE, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "tests", "node_modules", "worker"))
 subprocess.run(["node", "tools/vault.mjs", "create"], cwd=SITE, check=True, capture_output=True, env=dict(os.environ))
+import re
+_ix = open(os.path.join(SITE, "index.html")).read()   # sin almacenamiento de audios: esta prueba no lo usa
+open(os.path.join(SITE, "index.html"), "w").write(re.sub(r'<meta name="dm-api" content="[^"]*">', '<meta name="dm-api" content="">', _ix))
 socketserver.TCPServer.allow_reuse_address = True
 srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Q, directory=SITE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -172,7 +172,7 @@
     song.rows.forEach(function (r) { (r.chords || []).forEach(function (c) { if (c.i !== undefined) nanc++; if (c.r) nrev++; }); });
     return '<article class="sheet" data-song="' + esc(song.id) + '" lang="es">' +
       '<h2 class="stitle">' + esc(meta.title) + "</h2>" +
-      '<p class="smeta">Grupo ' + meta.group + " · nº " + pad(meta.pos) + " · itinerario " + pad(meta.order) + "/66 · pág. " + meta.pages.join(", ") + " del original</p>" +
+      '<p class="smeta">Grupo ' + meta.group + " · nº " + pad(meta.pos) + " · itinerario " + pad(meta.seq || meta.order) + "/" + (meta.total || 66) + (meta.pages && meta.pages.length ? " · pág. " + meta.pages.join(", ") + " del original" : "") + "</p>" +
       '<div class="dgrow" role="list" aria-label="Diagramas de acordes">' + cards + "</div>" +
       '<p class="legend">○ al aire · × no tocar · 1–4 dedos · <span class="nwl">nuevo</span> = acorde nuevo en el itinerario</p>' +
       '<p class="singnote">Modo cantante: solo letra.</p>' +

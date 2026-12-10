@@ -3,7 +3,7 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-1.2.0";
+var VERSION = "app-1.3.0";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/app.js",

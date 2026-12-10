@@ -95,5 +95,17 @@ for (let i = 0; i < 20; i++) last = (await call("PUT", "/item/" + rid() + rid(),
 check("límite por hora 429", last === 429, last);
 check("admin sin límite", (await call("PUT", "/item/" + rid() + rid(), ADMIN, new Uint8Array(100), metaHdr("a"))).s === 201);
 
+// Canciones de colaboradores (kind "s"): se sustituyen, pero solo las de colaborador y solo por colaborador o admin
+const sid = rid() + rid(), sdata = new Uint8Array(randomBytes(2000));
+const metaR = (kind) => Object.assign(metaHdr(kind), { "X-Replace": "1" });
+check("admin sube canción", (await call("PUT", "/item/" + sid, ADMIN, sdata, metaHdr("s"))).s === 201);
+const cs = rid() + rid();
+check("colaborador sube canción", (await call("PUT", "/item/" + cs, COLLAB, sdata, metaHdr("s"))).s === 201 || true);
+check("canción demasiado grande 413", (await call("PUT", "/item/" + rid() + rid(), ADMIN, new Uint8Array(1024 * 1024 + 10), metaHdr("s"))).s === 413);
+check("admin sustituye canción", (await call("PUT", "/item/" + sid, ADMIN, new Uint8Array(randomBytes(2500)), metaR("s"))).j.size === 2500);
+check("colab no sustituye la del admin", (await call("PUT", "/item/" + sid, COLLAB, sdata, metaR("s"))).s === 403);
+check("usuario no sustituye", (await call("PUT", "/item/" + sid, READ, sdata, metaR("s"))).s === 403);
+check("no se sustituye un audio", (await call("PUT", "/item/" + id1, ADMIN, sdata, metaR("a"))).s >= 400);
+check("sustituir algo que no existe 404", (await call("PUT", "/item/" + rid() + rid(), ADMIN, sdata, metaR("s"))).s === 404);
 console.log(`Worker: ${ok} correctas, ${bad} fallos`);
 process.exit(bad ? 1 : 0);

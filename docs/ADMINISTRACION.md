@@ -70,3 +70,4 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Grupos**: añadir, renombrar, reordenar (↑ ↓) y borrar los vacíos.
 - **Retirar canción**: deja de verse, pero no se borra; se recupera desde «Canciones y grupos».
 - Pruebas: `tests/test_import.py`.
+- **Canciones de colaboradores**: con el modo colaborador activo, *Ajustes › Colaborador › Nueva canción* (mismo lector de archivos y vista previa). Se guardan cifradas en Cloudflare (tipo `s`) y la tuna las ve al momento como «Nueva · sin revisar». El colaborador puede editar las suyas; no puede borrar ni tocar el cancionero. El administrador, en *Canciones y grupos › Enviadas por colaboradores*: «Incorporar al cancionero» (pasa al borrador con grupo automático; al publicar, deja de salir como enviada) o «Rechazar» (papelera, 30 días). Pruebas: `tests/test_collab_songs.py`.

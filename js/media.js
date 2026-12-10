@@ -22,7 +22,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var te = new TextEncoder(), td = new TextDecoder();
-  var catName = function (k, c) { var r = CAT[k].filter(function (x) { return x[0] === c; })[0]; return r ? r[1] : c; };
+  var catName = function (k, c) { if (k === "s") return "Canción enviada"; var r = CAT[k].filter(function (x) { return x[0] === c; })[0]; return r ? r[1] : c; };
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
@@ -180,7 +180,7 @@
     var l = itemsOf(song), na = l.filter(function (m) { return m.kind === "a"; }).length, nd = l.length - na;
     var b = el("studyBtn"); b.querySelector(".n").textContent = l.length ? String(l.length) : "";
     b.setAttribute("aria-label", "Modo estudio: " + na + " audios, " + nd + " documentos");
-    var p = el("rinfo").querySelector(".pill.media");
+    var p = el("rinfo").querySelector(".pill.media:not(.edit)");
     if (l.length && !p) { p = document.createElement("button"); p.type = "button"; p.className = "pill media"; p.onclick = function () { toggle(true); }; el("rinfo").appendChild(p); }
     if (p) { if (!l.length) p.remove(); else p.textContent = "♪ " + na + " audio" + (na === 1 ? "" : "s") + " · " + nd + " documento" + (nd === 1 ? "" : "s") + (l.some(isNew) ? " · nuevo" : ""); }
   }
@@ -568,10 +568,55 @@
     });
   }
 
+  /* ---------------------------------------------------------------- canciones subidas por colaboradores (kind "s") */
+  function fetchJSON(m) {
+    return api("GET", "/f/" + m.id).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+      var u8 = new Uint8Array(b);
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12), additionalData: te.encode("f:" + m.id) }, X.session().key, u8.subarray(12));
+    }).then(function (p) { return JSON.parse(td.decode(p)); });
+  }
+  var SCACHE = {};
+  /* Lista de canciones enviadas (sin papelera), con su contenido. */
+  function loadSongs(force) {
+    if (!API) return Promise.resolve([]);
+    return loadIndex(force).then(function (list) {
+      var ss = list.filter(function (m) { return m.kind === "s" && !m.deleted; });
+      return Promise.all(ss.map(function (m) {
+        var key = m.id + ":" + (m.edited || m.created);
+        if (SCACHE[key]) return Promise.resolve(SCACHE[key]);
+        return fetchJSON(m).then(function (song) { var x = { item: m.id, title: m.title, who: m.who || "", by: m.by, created: m.created, edited: m.edited, song: song }; SCACHE[key] = x; return x; }, function () { return null; });
+      }));
+    }).then(function (l) { return l.filter(Boolean); });
+  }
+  /* Enviar (o sustituir, con item) una canción. */
+  function sendSong(song, title, who, item) {
+    if (!canUpload()) return Promise.reject(err(isAdmin() ? "admin" : "collab"));
+    var id = item || rid(), iv = crypto.getRandomValues(new Uint8Array(12)), meta = { title: title, who: who, cat: "cancion", mime: "application/json" };
+    if (who) lsSet(NAME, who);
+    return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, te.encode(JSON.stringify(song))), seal(meta, "m:" + id)])
+      .then(function (r) {
+        var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12);
+        return cred(isAdmin() && X.hasToken() ? "admin" : "collab").then(function (c) {
+          return new Promise(function (res, rej) {
+            var x = new XMLHttpRequest();
+            x.open("PUT", API + "/item/" + id);
+            x.setRequestHeader("Authorization", "Bearer " + c);
+            x.setRequestHeader("X-Meta", btoa(JSON.stringify({ kind: "s", box: r[1] })));
+            if (item) x.setRequestHeader("X-Replace", "1");
+            x.onload = function () { if (x.status >= 200 && x.status < 300) res(id); else rej(err("http", x.status)); };
+            x.onerror = function () { rej(err("red")); };
+            x.send(new Blob([out], { type: "application/octet-stream" }));
+          });
+        });
+      }).then(function (id2) { return loadIndex(true).then(function () { return id2; }); });
+  }
+  function trashItem(item) { return api("PATCH", "/item/" + item, "admin", { deleted: true }).then(function () { return loadIndex(true); }); }
+
   /* ---------------------------------------------------------------- Ajustes: modo colaborador */
   function settingsHTML() {
     if (!API) return "";
-    return "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir») y pedir que se borre algo.</p>' +
+    return "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
+      '<p><button type="button" id="coSong" class="primary">Nueva canción</button></p>' +
       '<p><button type="button" id="coOff">Desactivar en este dispositivo</button></p>' :
       '<p>Si el administrador te ha dado la <b>clave de colaborador</b>, escríbela aquí para poder subir audios y partituras.</p>' +
       '<label for="coKey">Clave de colaborador</label><div class="pwrow"><input id="coKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="coKey" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
@@ -580,6 +625,7 @@
   function bindSettings(rerender) {
     if (!API) return;
     if ($("coOff")) $("coOff").onclick = function () { lsDel(COLLAB); IDX = null; rerender(); };
+    if ($("coSong")) $("coSong").onclick = function () { X.songForm(null); };
     if ($("coOn")) $("coOn").onclick = function () {
       var k = $("coKey").value; if (!k) return;
       $("coMsg").className = "status"; $("coMsg").textContent = "Comprobando…";
@@ -615,7 +661,7 @@
           (a.read ? "Acceso de la tuna activado." : "⚠️ El acceso de la tuna aún no está activado.") + " " + (a.collab ? "Hay clave de colaborador." : "No hay clave de colaborador: nadie más puede subir.");
         var reqs = l.filter(function (m) { return m.delreq && !m.deleted; }), trash = l.filter(function (m) { return m.deleted; });
         var row = function (m, btns) {
-          return '<div class="fitem" data-id="' + m.id + '"><b>' + X.esc(m.title) + "</b><small>" + X.esc(X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + "</small>" +
+          return '<div class="fitem" data-id="' + m.id + '"><b>' + X.esc(m.title) + "</b><small>" + X.esc(m.kind === "s" ? "Canción nueva" : X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + "</small>" +
             (m.delreq ? '<p class="pend">' + (m.reqBy ? X.esc(m.reqBy) + ": " : "") + "«" + X.esc(m.reason || "") + "»</p>" : "") + '<div class="facts">' + btns + "</div></div>";
         };
         $("amLists").innerHTML = "<p><b>Peticiones de borrado</b> (" + reqs.length + ")</p>" + (reqs.map(function (m) { return row(m, '<button type="button" data-a="trash" class="danger">A la papelera</button> <button type="button" data-a="keep">Descartar petición</button>'); }).join("") || '<p class="count">Ninguna.</p>') +
@@ -651,6 +697,8 @@
 
   window.Media = {
     enabled: function () { return !!API; },
+    loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
+    who: function () { return lsGet(NAME) || ""; },
     init: function (ctx) { X = ctx; bindPlayer(); },
     song: setSong,
     leave: function () { if (on) toggle(false); leave(); song = ""; },
