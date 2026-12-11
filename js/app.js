@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.3.0";
+  var APPVER = "1.4.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -221,7 +221,9 @@
     document.body.classList.remove("locked"); $("app").hidden = false;
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
-      overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); } }); }
+      overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
+      fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
+      Metro.init(); Metro.onLayout = function () { Media.dockLayout(); }; }
     applyGlobal(); route();
     restoreDraft();
     loadExtra(false);
@@ -278,8 +280,11 @@
       '</span><span class="t">' + esc(s.title) + (s.collab ? ' <span class="nuevo">nueva · sin revisar</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
   }
   function filtered(list) { var q = norm($("q").value.trim()); return q ? list.filter(function (s) { return norm(s.title).indexOf(q) >= 0; }) : list; }
+  function tabsHint() { var t = $("tabs"); t.classList.toggle("more", t.scrollWidth - t.clientWidth - t.scrollLeft > 8); }
   function renderHome() {
     qa("#tabs button").forEach(function (b) { b.setAttribute("aria-current", b.dataset.tab === tab ? "true" : "false"); });
+    if (!$("tabs").dataset.hint) { $("tabs").dataset.hint = "1"; $("tabs").addEventListener("scroll", tabsHint, { passive: true }); window.addEventListener("resize", tabsHint); }
+    setTimeout(tabsHint, 0);
     $("q").parentNode.hidden = ["az", "groups", "fav", "learn"].indexOf(tab) < 0;
     var last = BY[store.last];
     $("resume").hidden = !last;
@@ -633,8 +638,9 @@
       '<label for="admSong">Canción</label><select id="admSong">' + opts + "</select>" +
       '<div class="smeta2"><label for="admTitle">Título</label><input id="admTitle" type="text" maxlength="90">' +
       '<div class="row2"><span><label for="admGroup">Grupo</label><select id="admGroup">' + C.groups.map(function (g, i) { return '<option value="' + (i + 1) + '">' + (i + 1) + ". " + esc(g.name) + "</option>"; }).join("") + "</select></span>" +
-      '<span><label for="admPos">Posición</label><input id="admPos" type="number" min="1" inputmode="numeric"></span></div>' +
-      '<p><button type="button" id="admMeta">Aplicar título, grupo y posición</button> <button type="button" id="admAuto">Grupo automático</button> <button type="button" id="admRetire" class="danger">Retirar canción</button></p>' +
+      '<span><label for="admPos">Posición</label><input id="admPos" type="number" min="1" inputmode="numeric"></span>' +
+      '<span><label for="admTempo">Tempo (bpm)</label><input id="admTempo" type="number" min="30" max="240" inputmode="numeric" placeholder="—"></span></div>' +
+      '<p><button type="button" id="admMeta">Aplicar título, grupo, posición y tempo</button> <button type="button" id="admAuto">Grupo automático</button> <button type="button" id="admRetire" class="danger">Retirar canción</button></p>' +
       '<p id="admMetaMsg" class="status admstatus" aria-live="polite"></p></div>' +
       '<textarea id="admText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>' +
       '<label class="chk"><input type="checkbox" id="admValid"> Marcar como revisada</label>' +
@@ -663,7 +669,7 @@
       $("admText").value = s ? Render.toText(s) : "";
       $("admValid").checked = !!(s && s.validated);
       $("admPreview").innerHTML = ""; $("admMsg").textContent = s ? "" : "Canción sin ficha: escribe la letra y los acordes para crearla.";
-      var m = BY[id]; if (m) { $("admTitle").value = m.title; $("admGroup").value = String(m.group); $("admPos").value = String(m.pos); }
+      var m = BY[id]; if (m) { $("admTitle").value = m.title; $("admGroup").value = String(m.group); $("admPos").value = String(m.pos); $("admTempo").value = m.tempo ? String(m.tempo) : ""; }
     };
     $("admSong").onchange = load;
     if (current) $("admSong").value = current;
@@ -930,8 +936,9 @@
       var id = sel(), m = BY[id], t = $("admTitle").value.trim(), g = +$("admGroup").value, pos = parseInt($("admPos").value, 10);
       if (!t) { $("admMetaMsg").textContent = "Falta el título."; return; }
       m.title = t; if (C.songs[id]) C.songs[id].title = t;
+      var tp = parseInt($("admTempo").value, 10); if (tp >= 30 && tp <= 240) m.tempo = tp; else delete m.tempo;
       if (g !== m.group || pos !== m.pos) { m.auto = false; placeSong(m, g, pos || 0); }
-      redo(id, "admMetaMsg", "Guardado en borrador: «" + t + "», " + groupName(m.group) + ", posición " + m.pos + ".");
+      redo(id, "admMetaMsg", "Guardado en borrador: «" + t + "», " + groupName(m.group) + ", posición " + m.pos + (m.tempo ? ", tempo " + m.tempo + " bpm" : "") + ".");
     };
     $("admAuto").onclick = function () {
       var id = sel(), m = BY[id];
@@ -1079,11 +1086,12 @@
     $("rinfo").innerHTML = info;
     if ($("editCollab")) $("editCollab").onclick = function () { songForm(EXTRA.filter(function (e) { return e.id === id; })[0]); };
     Media.song(id);
+    Metro.song(id, s.tempo);
     store.last = id; save();
     applyReader(); window.scrollTo(0, 0); syncAwake();
   }
   function showHome() {
-    Media.leave();
+    Media.leave(); Metro.stop();
     var was = current; current = "";
     $("reader").hidden = true; $("home").hidden = false; document.body.classList.add("home-on");
     $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false");
@@ -1111,6 +1119,7 @@
   $("szDown").onclick = function () { prefs.size = Math.max(LIM.size[0], Math.round(curFs()) - 1); prefs.fit = false; save(); applyReader(); };
   $("szUp").onclick = function () { prefs.size = Math.min(LIM.size[1], Math.round(curFs()) + 1); prefs.fit = false; save(); applyReader(); };
   $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
+  $("tMetro").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); Metro.open(); };
   var perfDiag = false;
   $("tDiag").onclick = function () { if (prefs.mode === "perform") perfDiag = !perfDiag; else { prefs.diagrams = !prefs.diagrams; save(); } applyReader(); };
   $("tNight").onclick = function () { prefs.night = !prefs.night; save(); applyGlobal(); };

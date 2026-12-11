@@ -66,10 +66,31 @@
   <section id="reader" hidden aria-label="Ficha de canción">
     <div class="rbar">
       <button id="back" class="ib" type="button" aria-label="Volver al índice"><span aria-hidden="true">‹</span><span class="lbl">Índice</span></button>
-      <div class="rtitle"><strong id="rt"></strong><small id="rpos"></small></div>
+      <div class="rtitle"><strong id="rt"></strong><small id="rpos"></small><select id="stDoc" class="stdocsel" aria-label="Qué ver: ficha o partitura"></select></div>
+      <span id="stZoom" class="stzoom"><button id="stZoomOut" class="ib" type="button" aria-label="Reducir">−</button><button id="stZoomIn" class="ib" type="button" aria-label="Ampliar">+</button></span>
       <button id="fav" class="ib" type="button" aria-pressed="false" aria-label="Marcar como favorita"><span aria-hidden="true">☆</span></button>
       <button id="studyBtn" class="ib study-btn" type="button" aria-pressed="false" hidden><span aria-hidden="true">♪</span><span class="lbl">Estudio</span><span class="n"></span></button>
+      <button id="stMenuBtn" class="ib" type="button" aria-expanded="false" aria-controls="stMenu" aria-label="Más opciones del modo estudio"><span aria-hidden="true">⋯</span></button>
       <button id="menuBtn" class="ib" type="button" aria-expanded="false" aria-controls="rmenu" aria-label="Opciones de lectura"><span aria-hidden="true">Aa</span></button>
+    </div>
+    <div id="stMenu" class="rmenu stmenu" hidden>
+      <div class="row wrap">
+        <button type="button" id="stFilesBtn" aria-expanded="false">Archivos</button>
+        <button type="button" id="stUpload" hidden>Subir</button>
+        <button type="button" id="stReload">Actualizar</button>
+        <button type="button" id="stMetro">Metrónomo</button>
+      </div>
+      <div class="row wrap">
+        <button type="button" id="stFitPage">Página entera</button>
+        <button type="button" id="stFitWidth">Ajustar al ancho</button>
+        <button type="button" id="stFull">Pantalla completa</button>
+        <button type="button" id="stSide" aria-pressed="false">Reproductor al lado</button>
+      </div>
+      <div class="row wrap">
+        <button type="button" id="stFav" aria-pressed="false">☆ Favorita</button>
+        <button type="button" id="stReading">Opciones de lectura (Aa)</button>
+        <button type="button" id="stExit">Salir del modo estudio</button>
+      </div>
     </div>
     <div id="rmenu" class="rmenu" hidden>
       <div class="seg" role="group" aria-label="Modo de lectura">
@@ -88,6 +109,7 @@
         <button type="button" id="tNight" aria-pressed="false">Nocturno</button>
         <button type="button" id="tAwake" aria-pressed="true">Pantalla encendida</button>
         <button type="button" id="tFull" hidden>Pantalla completa</button>
+        <button type="button" id="tMetro">Metrónomo</button>
       </div>
       <div class="row wrap">
         <label class="inl">Estado <select id="status"><option value="0">Pendiente</option><option value="1">Aprendiendo</option><option value="2">Dominada</option></select></label>
@@ -98,39 +120,50 @@
     </div>
     <div id="rinfo" class="rinfo"></div>
     <div id="study" class="study" hidden>
-      <div class="stbar">
-        <label for="stDoc">Ver</label><select id="stDoc"></select>
-        <span id="stZoom" class="stzoom" hidden><button id="stZoomOut" class="ib" type="button" aria-label="Reducir partitura">−</button><button id="stZoomIn" class="ib" type="button" aria-label="Ampliar partitura">+</button></span>
-      </div>
-      <div class="stbar">
-        <button id="stFilesBtn" type="button" aria-expanded="false">Archivos</button>
-        <button id="stUpload" type="button" hidden>Subir</button>
-        <button id="stReload" type="button">Actualizar</button>
-      </div>
       <p id="stMsg" class="status" aria-live="polite"></p>
       <p id="stEmpty" class="count" hidden></p>
       <div id="stFiles" class="stfiles" hidden></div>
     </div>
     <div id="host"></div>
     <div id="stDocHost" class="stdoc" hidden></div>
+    <div id="pgNav" class="pgnav" hidden><button id="pgUp" type="button" aria-label="Subir una pantalla">▲</button><button id="pgDown" type="button" aria-label="Bajar una pantalla">▼</button></div>
+    <button id="fsExit" class="fsexit" type="button" hidden aria-label="Salir de pantalla completa">✕</button>
     <nav class="rnav" aria-label="Navegación entre canciones">
       <button id="prev" type="button">‹ Anterior</button>
       <span id="ctx"></span>
       <button id="next" type="button">Siguiente ›</button>
     </nav>
     <p id="awakeMsg" class="awakeMsg"></p>
+    <div id="dock" class="dock">
+    <div id="metro" class="metro" hidden aria-label="Metrónomo">
+      <button id="mtPlay" type="button" class="mtplay" aria-label="Arrancar metrónomo">♩ ▶</button>
+      <button id="mtDown" type="button" aria-label="Más lento">−</button>
+      <label class="mtbpm"><input id="mtBpm" type="number" min="30" max="240" inputmode="numeric" aria-label="Tempo, negras por minuto"><span>bpm</span></label>
+      <button id="mtUp" type="button" aria-label="Más rápido">+</button>
+      <button id="mtTap" type="button">Marcar</button>
+      <select id="mtBeats" aria-label="Compás"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option><option value="1">Sin acento</option></select>
+      <input id="mtVol" type="range" min="0" max="100" value="70" aria-label="Volumen del metrónomo">
+      <label class="mtcount"><input id="mtCount" type="checkbox"> Cuenta antes del audio</label>
+      <span id="mtDot" class="mtdot" aria-hidden="true"></span>
+      <button id="mtClose" type="button" aria-label="Cerrar metrónomo">✕</button>
+    </div>
     <div id="player" class="player" hidden aria-label="Reproductor">
-      <div class="prow"><select id="plAudio" aria-label="Audio"></select><span id="plTime" class="ptime"></span></div>
-      <input id="plSeek" type="range" min="0" max="1000" value="0" aria-label="Posición">
-      <div class="prow ctrls">
+      <div class="pmain">
         <button id="plBack" type="button" aria-label="Retroceder 10 segundos">−10 s</button>
         <button id="plPlay" type="button" class="play" aria-label="Reproducir">▶</button>
         <button id="plFwd" type="button" aria-label="Adelantar 10 segundos">+10 s</button>
+        <input id="plSeek" type="range" min="0" max="1000" value="0" aria-label="Posición">
+        <span id="plTime" class="ptime"></span>
+        <button id="plMore" type="button" class="pmore" aria-expanded="false" aria-controls="plExtra" aria-label="Más controles: audio, pasaje y velocidad">⋯</button>
       </div>
-      <div class="prow ab"><button id="plA" type="button" aria-pressed="false">A</button><button id="plB" type="button" aria-pressed="false">B</button><button id="plLoop" type="button" aria-pressed="false">Repetir A–B</button></div>
-      <div class="prow speeds"><span>Velocidad</span><button type="button" data-rate="0.5">0,5</button><button type="button" data-rate="0.75">0,75</button><button type="button" data-rate="1">1</button>
-        <input id="plRate" type="range" min="50" max="125" step="5" value="100" aria-label="Velocidad"><output id="plRateOut">1×</output></div>
+      <div id="plExtra" class="pextra">
+        <select id="plAudio" aria-label="Audio"></select>
+        <div class="prow ab"><button id="plA" type="button" aria-pressed="false">A</button><button id="plB" type="button" aria-pressed="false">B</button><button id="plLoop" type="button" aria-pressed="false">Repetir A–B</button></div>
+        <div class="prow speeds"><span>Velocidad</span><button type="button" data-rate="0.5">0,5</button><button type="button" data-rate="0.75">0,75</button><button type="button" data-rate="1">1</button>
+          <input id="plRate" type="range" min="50" max="125" step="5" value="100" aria-label="Velocidad"><output id="plRateOut">1×</output></div>
+      </div>
       <audio id="plEl" preload="auto" playsinline></audio>
+    </div>
     </div>
   </section>
 
@@ -143,6 +176,7 @@
 <script src="js/render.js"></script>
 <script src="js/media.js"></script>
 <script src="js/songimport.js"></script>
+<script src="js/metro.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -71,3 +71,12 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Retirar canción**: deja de verse, pero no se borra; se recupera desde «Canciones y grupos».
 - Pruebas: `tests/test_import.py`.
 - **Canciones de colaboradores**: con el modo colaborador activo, *Ajustes › Colaborador › Nueva canción* (mismo lector de archivos y vista previa). Se guardan cifradas en Cloudflare (tipo `s`) y la tuna las ve al momento como «Nueva · sin revisar». El colaborador puede editar las suyas; no puede borrar ni tocar el cancionero. El administrador, en *Canciones y grupos › Enviadas por colaboradores*: «Incorporar al cancionero» (pasa al borrador con grupo automático; al publicar, deja de salir como enviada) o «Rechazar» (papelera, 30 días). Pruebas: `tests/test_collab_songs.py`.
+
+## Versión 1.4 (modo estudio y metrónomo)
+
+- Cabecera del modo estudio: «Ver» (ficha o partitura), − / + (zoom de la partitura o tamaño de letra en la ficha) y menú ⋯ (Archivos, Subir, Actualizar, Metrónomo, Página entera, Ajustar al ancho, Pantalla completa, Reproductor al lado, Favorita, Opciones de lectura, Salir).
+- Zoom de 0,4× a 3×; por debajo de 1× caben varias páginas a lo ancho. Pellizco en el móvil, ⌘/Ctrl + rueda o gesto del trackpad en el ordenador.
+- Pasar página: ▲ ▼, flechas ↑ ↓ o Av/Re Pág (pedal Bluetooth en esas teclas) y, si se activa en Ajustes, tocar abajo/arriba. ▼ deja arriba el último pentagrama que se veía (detecta las líneas del pentagrama); en la ficha salta por estrofas.
+- Reproductor compacto (⋯ despliega audio, A–B y velocidad); en pantallas anchas, dos filas; en horizontal, una; opción de reproductor al lado.
+- Metrónomo (Aa › Metrónomo o ⋯ › Metrónomo): tempo, compás con acento, «Marcar», pulso visual, volumen, cuenta de entrada antes del audio. Tempo de referencia por canción en Administración › Editar canción › Tempo.
+- Pruebas: `tests/test_v14.py`.

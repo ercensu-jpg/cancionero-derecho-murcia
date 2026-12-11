@@ -188,7 +188,9 @@
     on = v === undefined ? !on : v;
     el("reader").classList.toggle("studying", on);
     el("studyBtn").setAttribute("aria-pressed", on ? "true" : "false");
-    el("study").hidden = !on; el("player").hidden = !on;
+    el("study").hidden = !on; el("player").hidden = !on; el("pgNav").hidden = !on;
+    menu(false); if (!on) full(false);
+    sideMode(); playerOpen(); dockLayout();
     if (on) { render(); if (!IDX) { msg("Cargando audios y partituras…"); el("stEmpty").hidden = true;
       loadIndex().then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); el("stEmpty").hidden = true; }); } }
     else { pause(); showDoc("guitar", true); }
@@ -226,8 +228,9 @@
       if (a0) selectAudio(a0.id, mem.audio === a0.id ? mem.t : 0); else { curAudio = ""; updTime(); }
     } else el("plAudio").value = curAudio;
     el("stUpload").hidden = !canUpload();
+    el("stFav").setAttribute("aria-pressed", el("fav").getAttribute("aria-pressed"));
     el("stEmpty").hidden = !!l.length;
-    el("stEmpty").textContent = "Aún no hay audios ni partituras para esta canción." + (canUpload() ? " Pulsa «Subir» para añadir el primero." : "");
+    el("stEmpty").textContent = "Aún no hay audios ni partituras para esta canción." + (canUpload() ? " Pulsa ⋯ › «Subir» para añadir el primero." : "");
     setRate(mem.rate || 1, true);
     showDoc(curDoc);
     if (!el("stFiles").hidden) renderFiles();
@@ -236,15 +239,20 @@
   function showDoc(id, quiet) {
     curDoc = id;
     var host = el("stDocHost");
-    if (id === "guitar") { el("host").hidden = false; host.hidden = true; host.innerHTML = ""; el("stZoom").hidden = true; if (!quiet) { stSet(song, { doc: "guitar", inst: "Guitarra" }); X.layout(); } return; }
+    staves = [];
+    if (id === "guitar") { el("host").hidden = false; host.hidden = true; host.innerHTML = ""; zoomButtons(); if (!quiet) { stSet(song, { doc: "guitar", inst: "Guitarra" }); X.layout(); } return; }
     var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return showDoc("guitar");
     stSet(song, { doc: id, inst: m.inst || "" });
-    el("host").hidden = true; host.hidden = false; el("stZoom").hidden = false;
+    el("host").hidden = true; host.hidden = false; zoomButtons();
     host.innerHTML = '<p class="stload">Abriendo «' + X.esc(m.title) + '»…</p>';
     fileURL(m, function (p) { if (curDoc === id) host.firstChild.textContent = "Descargando… " + Math.round(p * 100) + " %"; }).then(function (u) {
       if (curDoc !== id) return;
       if (/pdf/.test(m.mime)) return renderPDF(u, host, id);
-      if (/^image\//.test(m.mime)) { host.innerHTML = '<div class="stpage"><img alt="' + X.esc(m.title) + '" src="' + u + '"></div>'; applyZoom(); return; }
+      if (/^image\//.test(m.mime)) {
+        host.innerHTML = '<div class="stpage"><img alt="' + X.esc(m.title) + '" src="' + u + '"></div>';
+        var im = host.querySelector("img"); im.onload = function () { applyZoom(true); findStaves(im); };
+        return;
+      }
       host.innerHTML = '<div class="stother"><p><b>' + X.esc(m.title) + "</b></p><p>" + X.esc(m.desc || "") + '</p><p>Este formato no se puede ver dentro de la app.</p><p><a class="btnlink" download="' + X.esc(m.name || m.title) + '" href="' + u + '">Descargar «' + X.esc(m.name || m.title) + "»</a></p></div>";
     }).catch(function (e) { if (curDoc === id) host.innerHTML = '<p class="status bad">' + X.esc(explain(e)) + "</p>"; });
   }
@@ -265,8 +273,8 @@
       return pdfDocs[id];
     }).then(function (doc) {
       if (curDoc !== id) return;
-      host.innerHTML = "";
-      var width = Math.min(host.clientWidth || window.innerWidth, 1400) * zoom, dpr = Math.min(window.devicePixelRatio || 1, 3);
+      host.innerHTML = ""; host.classList.toggle("multi", zoom < 1);
+      var width = Math.round(baseW() * zoom), dpr = Math.min(window.devicePixelRatio || 1, 3);
       var n = 1, next = function () {
         if (n > doc.numPages || curDoc !== id) return;
         return doc.getPage(n).then(function (pg) {
@@ -277,18 +285,156 @@
           cv.style.width = Math.floor(width) + "px"; cv.setAttribute("aria-label", "Página " + n + " de " + doc.numPages);
           var wrap = document.createElement("div"); wrap.className = "stpage"; wrap.appendChild(cv); host.appendChild(wrap);
           n++;
-          return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(next);
+          if (n === 2) pageAspect = vp0.height / vp0.width;
+          return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(function () { findStaves(cv); return next(); });
         });
       };
       return next();
     }).catch(function () { if (curDoc === id) host.innerHTML = '<p class="status bad">No se pudo mostrar el PDF en este dispositivo.</p><p><a class="btnlink" download href="' + u + '">Descargar el PDF</a></p>'; });
   }
-  function applyZoom() {
+  /* ---------------------------------------------------------------- zoom (0,4× a 3×; por debajo de 1× caben varias páginas a lo ancho) */
+  var ZS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3], pageAspect = 1.414;
+  function baseW() { var h = el("stDocHost"); return Math.min(h.clientWidth || window.innerWidth, 1400); }
+  function clampZ(z) { return Math.max(0.4, Math.min(3, Math.round(z * 100) / 100)); }
+  function zoomButtons() {
+    var g = curDoc === "guitar";
+    el("stZoomOut").disabled = !g && zoom <= 0.4; el("stZoomIn").disabled = !g && zoom >= 3;
+    el("stZoomOut").setAttribute("aria-label", g ? "Letra más pequeña" : "Reducir partitura");
+    el("stZoomIn").setAttribute("aria-label", g ? "Letra más grande" : "Ampliar partitura");
+  }
+  function stepZoom(d) {
+    if (curDoc === "guitar") { X.fontStep(d); return; }
+    var i = 0; while (i < ZS.length - 1 && ZS[i] < zoom - 0.001) i++;
+    var cur = Math.abs(ZS[i] - zoom) < 0.001 ? i : (d > 0 ? i - 1 : i);
+    zoom = ZS[Math.max(0, Math.min(ZS.length - 1, cur + d))]; applyZoom();
+  }
+  function applyZoom(quiet) {
     var host = el("stDocHost"), img = host.querySelector("img");
-    if (img) img.style.width = (zoom * 100) + "%";
-    else if (curDoc !== "guitar") showDoc(curDoc, true);
-    el("stZoomOut").disabled = zoom <= 1; el("stZoomIn").disabled = zoom >= 3;
-    stSet(song, { zoom: zoom });
+    if (img) { img.style.width = Math.round(baseW() * zoom) + "px"; host.classList.toggle("multi", zoom < 1); }
+    else if (curDoc !== "guitar" && !quiet) showDoc(curDoc, true);
+    zoomButtons();
+    if (!quiet) stSet(song, { zoom: zoom });
+  }
+  function visArea() {
+    var top = full.on ? 0 : el("reader").querySelector(".rbar").getBoundingClientRect().bottom, bot = window.innerHeight;
+    var dk = el("dock").getBoundingClientRect(); if (dk.height && !el("reader").classList.contains("pside")) bot = Math.min(bot, dk.top);
+    return { top: Math.max(0, top), bot: bot };
+  }
+  /* Página entera: que una página quepa a lo alto en lo que se ve. */
+  function fitPage() {
+    if (curDoc === "guitar") { X.fontFit(); return; }
+    var v = visArea(), img = el("stDocHost").querySelector("img"), asp = img && img.naturalWidth ? img.naturalHeight / img.naturalWidth : pageAspect;
+    zoom = clampZ((v.bot - v.top - 16) / asp / baseW()); applyZoom();
+    setTimeout(function () { var p = el("stDocHost").querySelector(".stpage"); if (p) window.scrollTo(0, window.scrollY + p.getBoundingClientRect().top - v.top - 6); }, 400);
+  }
+  function fitWidth() { if (curDoc === "guitar") { X.fontFit(); return; } zoom = 1; applyZoom(); }
+  /* Pellizco (móvil), ⌘/Ctrl + rueda y gesto del trackpad (Mac): vista previa al momento y redibujo al soltar. */
+  function bindPinch() {
+    var host = el("stDocHost"), d0 = 0, z0 = 1, live = 1, t = 0;
+    var preview = function (f) { live = f; host.style.transformOrigin = "50% 0"; host.style.transform = "scale(" + f + ")"; };
+    var commit = function () { host.style.transform = ""; var z = clampZ(z0 * live); live = 1; if (Math.abs(z - zoom) > 0.01) { zoom = z; applyZoom(); } };
+    var dist = function (e) { var a = e.touches[0], b = e.touches[1]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); };
+    host.addEventListener("touchstart", function (e) { if (e.touches.length === 2) { d0 = dist(e); z0 = zoom; } }, { passive: true });
+    host.addEventListener("touchmove", function (e) { if (e.touches.length === 2 && d0) { e.preventDefault(); preview(clampZ(z0 * dist(e) / d0) / z0); } }, { passive: false });
+    host.addEventListener("touchend", function (e) { if (d0 && e.touches.length < 2) { d0 = 0; commit(); } });
+    host.addEventListener("wheel", function (e) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault(); if (!t) z0 = zoom;
+      preview(clampZ(z0 * live * Math.exp(-e.deltaY / 200)) / z0);
+      clearTimeout(t); t = setTimeout(function () { t = 0; commit(); }, 250);
+    }, { passive: false });
+    host.addEventListener("gesturestart", function (e) { e.preventDefault(); z0 = zoom; });
+    host.addEventListener("gesturechange", function (e) { e.preventDefault(); preview(clampZ(z0 * e.scale) / z0); });
+    host.addEventListener("gestureend", function (e) { e.preventDefault(); commit(); });
+  }
+
+  /* ---------------------------------------------------------------- pasar página */
+  /* Localiza los pentagramas (5–6 rayas horizontales seguidas) de cada página para que ▼ deje arriba el último que se veía. */
+  var staves = [];
+  function findStaves(src) {
+    try {
+      var sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, k = Math.min(1, 1600 / sw), W = Math.round(sw * k), H = Math.round(sh * k);
+      if (!W || !H) return;
+      var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
+      var d = g.getImageData(0, 0, W, H).data, rows = [], lines = [], step = 3;
+      for (var y = 0; y < H; y++) { var n = 0, t = 0; for (var x = 0; x < W; x += step) { var i = (y * W + x) * 4; t++; if (d[i] + d[i + 1] + d[i + 2] < 420) n++; } rows.push(n / t); }
+      for (y = 0; y < H; y++) if (rows[y] > 0.4) { var y1 = y; while (y1 + 1 < H && rows[y1 + 1] > 0.4) y1++; lines.push((y + y1) / 2); y = y1; }
+      var out = [], grp = [];
+      var flush = function () { if (grp.length >= 4) { var sp = (grp[grp.length - 1] - grp[0]) / (grp.length - 1); out.push([Math.max(0, grp[0] - sp * 2.2) / H, Math.min(H, grp[grp.length - 1] + sp * 2.2) / H]); } grp = []; };
+      lines.forEach(function (l) { if (grp.length && l - grp[grp.length - 1] > H * 0.025) flush(); grp.push(l); }); flush();
+      src.dataset.staves = JSON.stringify(out);
+    } catch (e) { /* imagen protegida o sin memoria: se pasa por pantallas */ }
+  }
+  function units() {
+    var list = [];
+    if (curDoc === "guitar") {
+      qa("#host .stitle, #host .dgrow, #host .st").forEach(function (n) { var r = n.getBoundingClientRect(); list.push([r.top, r.bottom]); });
+      return list;
+    }
+    qa("#stDocHost canvas, #stDocHost img").forEach(function (n) {
+      var r = n.getBoundingClientRect(), sv = n.dataset.staves ? JSON.parse(n.dataset.staves) : [];
+      sv.forEach(function (s) { list.push([r.top + s[0] * r.height, r.top + s[1] * r.height]); });
+    });
+    return list.sort(function (a, b) { return a[0] - b[0]; });
+  }
+  function turn(dir) {
+    var v = visArea(), h = v.bot - v.top, u = units(), side = el("stDocHost").classList.contains("multi") && qa("#stDocHost .stpage").length > 1;
+    var fully = side ? [] : u.filter(function (x) { return x[0] >= v.top - 2 && x[1] <= v.bot + 2 && x[1] - x[0] < h; });
+    var dy;
+    if (dir > 0) { var L = fully[fully.length - 1]; dy = L && L[0] > v.top + 20 ? L[0] - v.top - 6 : h * 0.85; }
+    else { var F = fully[0]; dy = F && F[1] < v.bot - 20 ? F[1] - v.bot + 6 : -h * 0.85; }
+    window.scrollBy({ top: dy, behavior: "smooth" });
+  }
+  function tapTurnOn() { return lsGet("derechoMurcia.tapturn") === "1"; }
+  function bindTurn() {
+    el("pgDown").onclick = function () { turn(1); };
+    el("pgUp").onclick = function () { turn(-1); };
+    var sx = 0, sy = 0, moved = false;
+    ["stDocHost", "host"].forEach(function (id) {
+      el(id).addEventListener("pointerdown", function (e) { sx = e.clientX; sy = e.clientY; moved = false; });
+      el(id).addEventListener("pointermove", function (e) { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 12) moved = true; });
+      el(id).addEventListener("click", function (e) {
+        if (!on || !tapTurnOn() || moved || e.target.closest("a,button,select,input")) return;
+        var v = visArea(), f = (e.clientY - v.top) / (v.bot - v.top);
+        if (f > 0.66) turn(1); else if (f < 0.33) turn(-1);
+      });
+    });
+  }
+
+  /* ---------------------------------------------------------------- menú ⋯, pantalla completa, reproductor al lado */
+  function menu(v) { var m = el("stMenu"); v = v === undefined ? m.hidden : v; m.hidden = !v; el("stMenuBtn").setAttribute("aria-expanded", v ? "true" : "false"); }
+  function full(v) {
+    full.on = v === undefined ? !full.on : !!v;
+    document.body.classList.toggle("stfull", full.on); el("fsExit").hidden = !full.on;
+    var de = document.documentElement;
+    try {
+      if (full.on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(function () {});
+      if (!full.on && document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    } catch (e) { /* iPhone: solo el modo de la app */ }
+    setTimeout(function () { dockLayout(); if (curDoc !== "guitar" && el("stDocHost").querySelector("canvas")) showDoc(curDoc, true); else X.layout(); }, 300);
+  }
+  full.on = false;
+  function sideMode() {
+    var want = lsGet("derechoMurcia.pside") === "1", can = window.innerWidth >= 760 && window.innerWidth > window.innerHeight;
+    el("reader").classList.toggle("pside", on && want && can);
+    el("stSide").setAttribute("aria-pressed", want ? "true" : "false"); el("stSide").hidden = !can;
+  }
+  function wide() { return window.innerWidth >= 900 || (window.innerWidth > window.innerHeight && window.innerHeight <= 520); }
+  function playerOpen(v) {
+    var k = "derechoMurcia.popen." + (window.innerWidth >= 900 ? "w" : "n");
+    if (v !== undefined) lsSet(k, v ? "1" : "0");
+    var o = lsGet(k); o = o === null ? window.innerWidth >= 900 : o === "1";
+    el("player").classList.toggle("open", o); el("plMore").setAttribute("aria-expanded", o ? "true" : "false");
+    dockLayout();
+  }
+  /* Alto del reproductor/metrónomo para que la partitura no quede debajo. */
+  function dockLayout() {
+    requestAnimationFrame(function () {
+      var h = el("reader").classList.contains("pside") ? 0 : el("dock").getBoundingClientRect().height || 0;
+      document.documentElement.style.setProperty("--dockh", Math.ceil(h) + "px");
+      var rb = el("reader").querySelector(".rbar"); if (rb) document.documentElement.style.setProperty("--rbarh", Math.ceil(rb.getBoundingClientRect().height) + "px");
+    });
   }
 
   /* ---------------------------------------------------------------- reproductor */
@@ -316,7 +462,8 @@
   }
   function play() {
     if (!audio || !audio.src) return;
-    var p = audio.play(); if (p && p.catch) p.catch(function () { msg("Toca ▶ de nuevo para reproducir.", true); });
+    var go = function () { var p = audio.play(); if (p && p.catch) p.catch(function () { msg("Toca ▶ de nuevo para reproducir.", true); }); };
+    if (window.Metro) window.Metro.countIn(go); else go();
   }
   function pause() { if (audio && !audio.paused) audio.pause(); }
   function seek(d) { if (!audio || !audio.duration) return; audio.currentTime = Math.max(0, Math.min(audio.duration - 0.05, audio.currentTime + d)); updTime(); }
@@ -384,17 +531,34 @@
     };
     el("studyBtn").onclick = function () { toggle(); };
     el("stDoc").onchange = function () { showDoc(el("stDoc").value); };
-    el("stZoomIn").onclick = function () { zoom = Math.min(3, zoom + 0.5); applyZoom(); };
-    el("stZoomOut").onclick = function () { zoom = Math.max(1, zoom - 0.5); applyZoom(); };
-    el("stUpload").onclick = function () { uploadForm(); };
-    el("stFilesBtn").onclick = function () { var h = el("stFiles").hidden; el("stFiles").hidden = !h; el("stFilesBtn").setAttribute("aria-expanded", h ? "true" : "false"); if (h) renderFiles(); };
-    el("stReload").onclick = function () { msg("Actualizando…"); loadIndex(true).then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); }); };
-    var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (on && curDoc !== "guitar" && el("stDocHost").querySelector("canvas")) showDoc(curDoc, true); }, 300); });
+    el("stZoomIn").onclick = function () { stepZoom(1); };
+    el("stZoomOut").onclick = function () { stepZoom(-1); };
+    el("stMenuBtn").onclick = function () { menu(); };
+    el("stUpload").onclick = function () { menu(false); uploadForm(); };
+    el("stFilesBtn").onclick = function () { menu(false); var h = el("stFiles").hidden; el("stFiles").hidden = !h; el("stFilesBtn").setAttribute("aria-expanded", h ? "true" : "false"); if (h) { renderFiles(); window.scrollTo(0, 0); } };
+    el("stReload").onclick = function () { menu(false); msg("Actualizando…"); loadIndex(true).then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); }); };
+    el("stMetro").onclick = function () { menu(false); window.Metro.open(); };
+    el("stFitPage").onclick = function () { menu(false); fitPage(); };
+    el("stFitWidth").onclick = function () { menu(false); fitWidth(); };
+    el("stFull").onclick = function () { menu(false); full(true); };
+    el("fsExit").onclick = function () { full(false); };
+    el("stSide").onclick = function () { menu(false); lsSet("derechoMurcia.pside", lsGet("derechoMurcia.pside") === "1" ? "0" : "1"); sideMode(); dockLayout(); if (curDoc !== "guitar") showDoc(curDoc, true); else X.layout(); };
+    el("stFav").onclick = function () { el("fav").click(); el("stFav").setAttribute("aria-pressed", el("fav").getAttribute("aria-pressed")); };
+    el("stReading").onclick = function () { menu(false); el("menuBtn").click(); };
+    el("stExit").onclick = function () { menu(false); toggle(false); };
+    el("plMore").onclick = function () { playerOpen(!el("player").classList.contains("open")); };
+    document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && full.on) full(false); });
+    bindPinch(); bindTurn();
+    if (window.ResizeObserver) new ResizeObserver(dockLayout).observe(el("dock"));
+    var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { sideMode(); playerOpen(); if (on && curDoc !== "guitar" && el("stDocHost").querySelector("canvas")) showDoc(curDoc, true); }, 300); });
     updAB(); setRate(1, true);
   }
   function remember() { if (song && curAudio && audio && audio.duration) stSet(song, { audio: curAudio, t: Math.round(audio.currentTime) }); }
   /* Teclado (ordenador): espacio = reproducir/pausa, ← → = 10 s, A / B / L = pasaje. */
   function key(e) {
+    if (on && (e.key === "PageDown" || e.key === "ArrowDown")) { e.preventDefault(); turn(1); return true; }
+    if (on && (e.key === "PageUp" || e.key === "ArrowUp")) { e.preventDefault(); turn(-1); return true; }
+    if (on && e.key === "Escape" && full.on) { full(false); return true; }
     if (!on || !curAudio) return false;
     if (e.key === " " || e.key === "k") { e.preventDefault(); if (audio.paused) play(); else pause(); return true; }
     if (e.key === "ArrowLeft") { seek(-10); return true; }
@@ -615,7 +779,10 @@
   /* ---------------------------------------------------------------- Ajustes: modo colaborador */
   function settingsHTML() {
     if (!API) return "";
-    return "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
+    return '<h2>Modo estudio</h2><p><label class="inl"><input type="checkbox" id="stTap"' + (lsGet("derechoMurcia.tapturn") === "1" ? " checked" : "") +
+      '> Pasar página tocando la partitura: tocar abajo baja y tocar arriba sube.</label></p>' +
+      '<p class="count">También con los botones ▲ ▼, las flechas ↑ ↓ o Av Pág / Re Pág del teclado, o un pedal pasapáginas Bluetooth configurado en esas teclas.</p>' +
+      "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
       '<p><button type="button" id="coSong" class="primary">Nueva canción</button></p>' +
       '<p><button type="button" id="coOff">Desactivar en este dispositivo</button></p>' :
       '<p>Si el administrador te ha dado la <b>clave de colaborador</b>, escríbela aquí para poder subir audios y partituras.</p>' +
@@ -624,6 +791,7 @@
   }
   function bindSettings(rerender) {
     if (!API) return;
+    if ($("stTap")) $("stTap").onchange = function () { lsSet("derechoMurcia.tapturn", $("stTap").checked ? "1" : "0"); };
     if ($("coOff")) $("coOff").onclick = function () { lsDel(COLLAB); IDX = null; rerender(); };
     if ($("coSong")) $("coSong").onclick = function () { X.songForm(null); };
     if ($("coOn")) $("coOn").onclick = function () {
@@ -704,9 +872,11 @@
     leave: function () { if (on) toggle(false); leave(); song = ""; },
     key: key,
     relayout: function () { if (on && curDoc === "guitar") X.layout(); },
+    dockLayout: function () { dockLayout(); },
+    studying: function () { return on; },
     settingsHTML: settingsHTML, bindSettings: bindSettings,
     adminHTML: adminHTML, bindAdmin: bindAdmin,
     reset: function () { IDX = null; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
-    _state: function () { return { on: on, song: song, audio: curAudio, doc: curDoc, A: A, B: B, loop: loop, rate: currentRate(), t: audio && audio.currentTime, items: (IDX || []).length }; }
+    _state: function () { return { on: on, song: song, audio: curAudio, doc: curDoc, A: A, B: B, loop: loop, rate: currentRate(), t: audio && audio.currentTime, items: (IDX || []).length, zoom: zoom, staves: units().length, full: full.on }; }
   };
 })();
