@@ -45,7 +45,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
-    pg.goto(URL); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+    pg.goto(URL); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
     # pestañas en el móvil: indica que hay más
     check("móvil: pestañas con indicación de que hay más a la derecha", pg.evaluate("document.getElementById('tabs').classList.contains('more')"))
     pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)

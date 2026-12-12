@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.5.1";
+  var APPVER = "1.6.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -62,7 +62,7 @@
     $("homeSub").textContent = SONGS.length + " canciones · " + C.groups.length + " grupos · " + n + " fichas disponibles";
     $("fineprint").textContent = "Cancionero rev. " + VAULT.rev + " (" + VAULT.updated.slice(0, 10) + ") · app " + APPVER +
       " · perfil " + (SESSION.role === "admin" ? "administrador" : "usuario") + ". Uso interno de la Tuna de Derecho de Murcia.";
-    $("brandSub").textContent = SESSION.role === "admin" ? "Cancionero · administrador" : "Cancionero";
+    $("brandSub").textContent = SESSION.role === "admin" ? "Cancionero · administrador" : "Cancionero · Tuna de Derecho de Murcia";
     $("adminTab").hidden = SESSION.role !== "admin";
     $("editSong").hidden = SESSION.role !== "admin";
   }
@@ -231,7 +231,7 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
-    Media.leave(); Media.reset();
+    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave();
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -242,11 +242,24 @@
     $("unlockBtn").disabled = true; $("lockMsg").textContent = "Comprobando…";
     (VAULT ? Promise.resolve() : fetchVault().then(function (v) { VAULT = v; })).then(function () {
       return unlockWith(pw, $("remember").checked);
-    }).then(function (c) { $("lockMsg").textContent = ""; $("pw").value = ""; enter(c); toast(SESSION.role === "admin" ? "Perfil de administrador" : "Bienvenido"); },
+    }).then(function (c) { $("lockMsg").textContent = ""; $("pw").value = ""; toStart(); enter(c); toast(SESSION.role === "admin" ? "Perfil de administrador" : "Bienvenido"); },
       function (err) { $("lockMsg").textContent = /clave/.test(err && err.message) ? "Clave incorrecta." : "No se pudo cargar el cancionero. Comprueba la conexión la primera vez."; })
       .then(function () { $("unlockBtn").disabled = false; });
   });
+  /* Pantalla de carga: se ve al abrir la app al menos 1,8 s y se funde con lo que venga después (inicio o acceso). */
+  var SPLASH_MIN = 1800;
+  function endSplash() {
+    var b = document.body; if (!b.classList.contains("booting")) return;
+    var left = Math.max(0, SPLASH_MIN - performance.now());
+    setTimeout(function () {
+      b.classList.add("splash-out");
+      setTimeout(function () { b.classList.remove("booting", "splash-out"); }, 1000);
+    }, left);
+  }
+  /* Al abrir la app se entra siempre por el inicio (afinador), salvo un enlace directo a una canción. */
+  function toStart() { if (!/^#\/c\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/inicio"); }
   function boot() {
+    toStart();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         reg.addEventListener("updatefound", function () {
@@ -264,12 +277,12 @@
     fetchVault().then(function (v) {
       VAULT = v;
       var s = null; try { s = JSON.parse(lsGet(SESS) || "null"); } catch (e) { s = null; }
-      if (!s || !s.raw) { lock(); return; }
+      if (!s || !s.raw) { lock(); endSplash(); return; }
       return Vault.keyFromRaw(s.raw).then(function (key) {
         return Vault.readData(VAULT, key).then(function (c) { SESSION = { role: s.role === "admin" ? "admin" : "user", raw: s.raw, key: key }; enter(c); },
-          function () { lsDel(SESS); lock("La clave de acceso ha cambiado. Introduce la nueva."); });
+          function () { lsDel(SESS); lock("La contraseña ha cambiado. Introduce la nueva."); });
       });
-    }).catch(function () { lock("No se pudo cargar el cancionero. La primera vez necesitas conexión."); });
+    }).catch(function () { lock("No se pudo cargar la app. La primera vez necesitas conexión."); }).then(endSplash);
   }
 
   /* ------------------------------------------------------------ inicio */
@@ -1067,7 +1080,7 @@
     var s = BY[id]; if (!s) { showHome(); return; }
     if (!current) homeY = window.scrollY;
     current = id; ctx = c || "";
-    $("home").hidden = true; $("reader").hidden = false; document.body.classList.remove("home-on");
+    screen("reader");
     $("host").innerHTML = songOf(id) ? Render.renderSong(songOf(id), s, DB, s.fresh) : pendingArticle(s);
     qa(".card", $("host")).forEach(bindCard);
     $("rt").textContent = s.title;
@@ -1093,10 +1106,26 @@
     store.last = id; save();
     applyReader(); window.scrollTo(0, 0); syncAwake();
   }
+  /* Pantallas propias de TunApp: inicio (afinador) y agenda. */
+  function screen(name) {
+    $("start").hidden = name !== "start"; $("agenda").hidden = name !== "agenda";
+    $("home").hidden = name !== "home"; $("reader").hidden = name !== "reader";
+    document.body.classList.toggle("home-on", name === "home");
+    document.body.classList.toggle("start-on", name === "start" || name === "agenda");
+    if (name !== "start") Tuner.leave();
+  }
+  function showStart(which) {
+    Media.leave(); Metro.stop();
+    if (Tuner.isOpen()) Tuner.close();
+    current = ""; $("rmenu").hidden = true;
+    screen(which);
+    if (which === "start") Tuner.embed($("tunerSlot"));
+    window.scrollTo(0, 0); syncAwake();
+  }
   function showHome() {
     Media.leave(); Metro.stop();
     var was = current; current = "";
-    $("reader").hidden = true; $("home").hidden = false; document.body.classList.add("home-on");
+    screen("home");
     $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false");
     renderHome(); syncAwake();
     if (was) window.scrollTo(0, homeY);
@@ -1104,7 +1133,10 @@
   function route() {
     if (!C) return;
     var m = /^#\/c\/([a-z0-9-]+)(?:\?(.*))?$/.exec(location.hash);
-    if (m && BY[m[1]]) openSong(m[1], m[2]); else showHome();
+    if (m && BY[m[1]]) openSong(m[1], m[2]);
+    else if (location.hash === "#/inicio") showStart("start");
+    else if (location.hash === "#/agenda") showStart("agenda");
+    else showHome();
   }
   function step(d) { var sq = seq(), i = sq.ids.indexOf(current) + d; if (i >= 0 && i < sq.ids.length) go(sq.ids[i], ctx); }
   $("back").onclick = function () { location.hash = "#/"; };
@@ -1122,7 +1154,7 @@
   $("szDown").onclick = function () { prefs.size = Math.max(LIM.size[0], Math.round(curFs()) - 1); prefs.fit = false; save(); applyReader(); };
   $("szUp").onclick = function () { prefs.size = Math.min(LIM.size[1], Math.round(curFs()) + 1); prefs.fit = false; save(); applyReader(); };
   $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
-  $("tunerBtn").onclick = function () { Tuner.open(); };
+  $("tunerBtn").onclick = function () { location.hash = "#/inicio"; };
   $("tTuner").onclick = function () { Tuner.open(); };
   $("tMetro").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); Metro.open(); };
   var perfDiag = false;

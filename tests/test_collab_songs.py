@@ -29,6 +29,7 @@ URL = "http://127.0.0.1:8765/"; GHTOK = "github_pat_admin_" + "y" * 24
 def login(pg, pw):
     pg.goto(URL); pg.wait_for_timeout(600)
     if pg.is_visible("#lock"): pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(2000)
+    pg.wait_for_timeout(1300); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
 def logout(pg):
     pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
 def admin_token(pg):

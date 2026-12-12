@@ -189,7 +189,7 @@
     el("reader").classList.toggle("studying", on);
     el("studyBtn").setAttribute("aria-pressed", on ? "true" : "false");
     el("study").hidden = !on; el("player").hidden = !on; el("pgNav").hidden = !on;
-    menu(false); if (!on) full(false);
+    menu(false); if (!on) { full(false); setMini(false); } bars(true);
     sideMode(); playerOpen(); dockLayout();
     if (on) { render(); if (!IDX) { msg("Cargando audios y partituras…"); el("stEmpty").hidden = true;
       loadIndex().then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); el("stEmpty").hidden = true; }); } }
@@ -421,7 +421,15 @@
     el("stSide").setAttribute("aria-pressed", want ? "true" : "false"); el("stSide").hidden = !can;
   }
   function wide() { return window.innerWidth >= 900 || (window.innerWidth > window.innerHeight && window.innerHeight <= 520); }
+  /* Móvil en horizontal: lo desplegado del reproductor flota encima, no se recuerda y se cierra al tocar fuera. */
+  function phoneLand() { return window.innerWidth > window.innerHeight && window.innerHeight <= 520; }
   function playerOpen(v) {
+    if (phoneLand()) {
+      var o2 = v === undefined ? el("player").classList.contains("open") : !!v;
+      el("player").classList.toggle("open", o2); el("plMore").setAttribute("aria-expanded", o2 ? "true" : "false");
+      if (!o2 || v !== undefined) bars(true);
+      dockLayout(); return;
+    }
     var k = "derechoMurcia.popen." + (window.innerWidth >= 900 ? "w" : "n");
     if (v !== undefined) lsSet(k, v ? "1" : "0");
     var o = lsGet(k); o = o === null ? window.innerWidth >= 900 : o === "1";
@@ -429,9 +437,26 @@
     dockLayout();
   }
   /* Alto del reproductor/metrónomo para que la partitura no quede debajo. */
+  /* Reproductor escondido en un botón flotante (▶) para dejar toda la pantalla a la partitura. */
+  var mini = false;
+  function setMini(v) {
+    mini = !!v && on;
+    el("dock").classList.toggle("mini", mini); el("plMini").hidden = !mini;
+    if (mini) playerOpen(false);
+    updTime(); dockLayout();
+  }
+  /* En horizontal, la cabecera y el reproductor se esconden al bajar por la partitura y vuelven al subir. */
+  var lastY = 0;
+  function bars(show) { document.body.classList.toggle("lshide", !show); }
+  function onScroll() {
+    var y = window.scrollY || 0, dy = y - lastY; lastY = y;
+    if (!on || !phoneLand() || el("reader").hidden) { bars(true); return; }
+    if (y < 40 || dy < -10) bars(true);
+    else if (dy > 10 && !el("player").classList.contains("open") && el("stMenu").hidden && el("rmenu").hidden) bars(false);
+  }
   function dockLayout() {
     requestAnimationFrame(function () {
-      var h = el("reader").classList.contains("pside") ? 0 : el("dock").getBoundingClientRect().height || 0;
+      var h = el("reader").classList.contains("pside") || mini ? 0 : el("dock").getBoundingClientRect().height || 0;
       document.documentElement.style.setProperty("--dockh", Math.ceil(h) + "px");
       var rb = el("reader").querySelector(".rbar"); if (rb) document.documentElement.style.setProperty("--rbarh", Math.ceil(rb.getBoundingClientRect().height) + "px");
     });
@@ -473,8 +498,8 @@
     if (curAudio && d) el("plTime").textContent = fmtT(t) + " / " + fmtT(d);
     else if (!curAudio) el("plTime").textContent = "";
     if (!dragging) el("plSeek").value = d ? String(Math.round(t / d * 1000)) : "0";
-    el("plPlay").textContent = audio.paused ? "▶" : "❚❚";
-    el("plPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa");
+    el("plPlay").textContent = el("plMiniPlay").textContent = audio.paused ? "▶" : "❚❚";
+    el("plPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa"); el("plMiniPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa");
     if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && d && isFinite(d)) {
       try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate, position: Math.min(t, d) }); } catch (e) { /* nada */ }
     }
@@ -548,6 +573,13 @@
     el("stReading").onclick = function () { menu(false); el("menuBtn").click(); };
     el("stExit").onclick = function () { menu(false); toggle(false); };
     el("plMore").onclick = function () { playerOpen(!el("player").classList.contains("open")); };
+    el("plHide").onclick = function () { setMini(true); };
+    el("plMiniOpen").onclick = function () { setMini(false); };
+    el("plMiniPlay").onclick = function () { if (audio.paused) play(); else pause(); };
+    document.addEventListener("click", function (e) {
+      if (phoneLand() && el("player").classList.contains("open") && !el("player").contains(e.target)) playerOpen(false);
+    }, true);
+    window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && full.on) full(false); });
     bindPinch(); bindTurn();
     if (window.ResizeObserver) new ResizeObserver(dockLayout).observe(el("dock"));

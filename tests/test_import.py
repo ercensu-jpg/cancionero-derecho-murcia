@@ -49,7 +49,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.on("dialog", lambda d: d.accept())
-    pg.goto(URL); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+    pg.goto(URL); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
     pg.click("#adminTab"); pg.wait_for_timeout(400)
     n0 = len(pg.query_selector_all("#admSong option"))
 
@@ -125,7 +125,7 @@ with sync_playwright() as p:
     check("Recuperar canción", pg.locator('[data-unretire="adelita"]').count() == 0)
     pg.screenshot(path=OUT + "/imp_admin.png", full_page=False)
     # recarga: el borrador conserva todo
-    pg.reload(); pg.wait_for_timeout(1500); pg.click("#adminTab"); pg.wait_for_timeout(400)
+    pg.reload(); pg.wait_for_timeout(2500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300); pg.click("#adminTab"); pg.wait_for_timeout(400)
     check("El borrador conserva grupos y canciones nuevas", len(pg.query_selector_all("[data-gname]")) == 5 and len(pg.query_selector_all("#admSong option")) == n0 + 7)
     check("Sin errores en la consola", not errs, errs[:4])
     b.close()

@@ -1,7 +1,7 @@
 {
-  "name": "Cancionero · Tuna de Derecho de Murcia",
-  "short_name": "Cancionero",
-  "description": "Cancionero privado de la Tuna de Derecho de Murcia",
+  "name": "TunApp · Tuna de Derecho de Murcia",
+  "short_name": "TunApp",
+  "description": "TunApp, el hub de contenidos de la Tuna de Derecho de Murcia: afinador, cancionero y más",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

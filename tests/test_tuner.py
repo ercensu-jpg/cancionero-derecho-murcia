@@ -43,7 +43,7 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
         ctx.grant_permissions(["microphone"]); pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(URL); pg.fill("#pw", PW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+        pg.goto(URL); pg.fill("#pw", PW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
         if name == "bandurria_la_afinado":
             w = pg.evaluate("[document.querySelector('.searchrow .searchwrap').getBoundingClientRect().width, document.querySelector('.searchrow').getBoundingClientRect().width]")
             check("buscador a la mitad y botón Afinador a su derecha", 0.4 < w[0] / w[1] < 0.6 and pg.is_visible("#tunerBtn"), w)
@@ -58,6 +58,7 @@ with sync_playwright() as p:
             pg.click('#tabs [data-tab="az"]')
         pg.click("#tunerBtn"); pg.wait_for_timeout(300)
         pg.select_option("#tuInst", inst); pg.wait_for_timeout(100)
+        pg.click("#tuStart"); pg.wait_for_timeout(100)
         if mode == "manual": pg.locator("#tuStrings button").nth(s).click()
         else: pg.click("#tuAuto")
         vals = []
@@ -87,8 +88,8 @@ with sync_playwright() as p:
             check("«Oír la nota» suena", pg.get_attribute("#tuTone", "aria-pressed") == "true")
             check("bandurria: 6 órdenes La Mi Si Fa# Do# Sol#", [t.split("\n")[1] for t in pg.locator("#tuStrings button").all_inner_texts()] == ["La", "Mi", "Si", "Fa#", "Do#", "Sol#"],
                   pg.locator("#tuStrings button").all_inner_texts())
-            pg.click("#tuClose"); pg.wait_for_timeout(200)
-            check("al cerrar deja de escuchar", not pg.evaluate("Tuner._state().listening") and pg.is_hidden("#tuner"))
+            pg.wait_for_timeout(3000); pg.click("#tuStart"); pg.wait_for_timeout(200)
+            check("al pulsar Parar deja de escuchar", not pg.evaluate("Tuner._state().listening"))
         check("%s: sin errores" % name, not errs, errs[:2])
         b.close()
 ok = sum(1 for r in RES if r[1]); print("\n%d/%d correctas" % (ok, len(RES)))

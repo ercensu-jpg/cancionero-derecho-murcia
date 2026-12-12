@@ -87,3 +87,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - Instrumentos: bandurria (1ª La 440: La Mi Si Fa# Do# Sol#), laúd (las mismas, una octava más grave), guitarra, contrabajo y cromático. Modo automático (reconoce la cuerda) o manual (la elegida; corrige armónicos de octava). Afinado = ±5 cents.
 - La de referencia ajustable (430–450 Hz) y «Oír la nota». Al abrirlo se pausan el audio y el metrónomo; al cerrarlo se apaga el micrófono.
 - Pruebas: `tests/test_tuner.py` (micrófono simulado con cuerdas pulsadas; error medido < 0,5 cents).
+
+## Versión 1.6 (TunApp)
+
+- **Nombre:** la app pasa a llamarse **TunApp**, «el hub de contenidos de la Tuna de Derecho de Murcia». En el iPhone, el nombre bajo el icono solo cambia si se quita la app de la pantalla de inicio y se vuelve a añadir (Compartir › Añadir a pantalla de inicio); los datos guardados se conservan. El icono sigue siendo el escudo.
+- **Al abrir:** pantalla de carga con la capa (≈1,8 s) que se funde con la siguiente. La contraseña se pide solo la primera vez en cada dispositivo (o si cambia); después se entra directamente al **inicio**.
+- **Inicio:** el afinador, que **no escucha hasta pulsar «Empezar a afinar»** (así no se pide el micrófono a quien solo va al cancionero), y dos botones: **Cancionero** y **Agenda y avisos** (de momento «Próximamente», con la foto de la ronda). En el cancionero, «‹ Inicio» (arriba) o el botón Afinador vuelven al inicio. Un enlace directo a una canción la abre sin pasar por el inicio.
+- **Afinador:** pantalla encendida mientras escucha; «♪ Oír Mi (2ª)» dice qué nota suena (la elegida en manual, la última detectada en automático), apaga el micrófono mientras suena para no oírse a sí mismo y la saca por el altavoz; al terminar vuelve a escuchar. Al salir de la app o ir al cancionero deja de escuchar. Desde una canción (Aa o ⋯ › Afinador) se abre como ventana y escucha en el acto.
+- **Móvil en horizontal (modo estudio):** cabecera de una fila (título y «Ver» juntos), reproductor de una fila; ⋯ abre audio, A–B y velocidad en un panel flotante que se cierra al tocar fuera y no se recuerda abierto; ⌄ esconde el reproductor en un botón ▶ flotante (con ⌃ para recuperarlo); al bajar por la partitura se esconden cabecera y reproductor, y al subir vuelven.
+- Imágenes: `img/capa.webp` (carga, acceso e inicio) e `img/ronda.webp` (agenda).
+- Pruebas: `tests/test_v16.py` (carga, acceso, inicio, afinador con pantalla encendida y sesión de audio simuladas, agenda, horizontal).

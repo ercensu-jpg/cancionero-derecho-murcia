@@ -1,6 +1,8 @@
 /* Afinador: escucha por el micrófono y detecta la nota (algoritmo YIN) en el propio dispositivo, sin conexión.
  * Bandurria (1ª La 440 · La Mi Si Fa# Do# Sol#), laúd (las mismas, una octava más grave), guitarra, contrabajo y cromático.
- * Modo automático (reconoce la cuerda) o manual (escucha solo la elegida). La de referencia ajustable (438–445 Hz). */
+ * Modo automático (reconoce la cuerda) o manual (escucha solo la elegida). La de referencia ajustable (438–445 Hz).
+ * Dos formas de mostrarse: incrustado en la pantalla de inicio (escucha solo al pulsar «Empezar a afinar») o como
+ * ventana sobre una canción (empieza a escuchar al abrirse). Mientras escucha, la pantalla se mantiene encendida. */
 (function () {
   "use strict";
   var KEY = "derechoMurcia.tuner";
@@ -12,13 +14,13 @@
     laud: { name: "Laúd", strings: [57, 52, 47, 42, 37, 32], min: 45, max: 700, pairs: true },
     guitarra: { name: "Guitarra", strings: [64, 59, 55, 50, 45, 40], min: 70, max: 1000 },
     contrabajo: { name: "Contrabajo", strings: [43, 38, 33, 28], min: 35, max: 300 },
-    cromatico: { name: "Cromático (cualquier nota)", strings: [], min: 50, max: 1500 }
+    cromatico: { name: "Cromático (cualquier nota)", chip: "Cromático", strings: [], min: 50, max: 1500 }
   };
   var $ = function (id) { return document.getElementById(id); };
   var st = (function () { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } })();
   st.inst = INST[st.inst] ? st.inst : "bandurria"; st.ref = st.ref || 440; st.mode = st.mode || "auto"; st.str = st.str || 0;
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* nada */ } }
-  var ctx = null, stream = null, an = null, buf = null, timer = 0, hist = [], toneOsc = null, onOpen = null;
+  var ctx = null, stream = null, an = null, buf = null, timer = 0, hist = [], toneOsc = null, onOpen = null, embedded = false, home = null, wl = null, resumeAfterTone = false, lastIdx = -1;
 
   var freq = function (m) { return st.ref * Math.pow(2, (m - 69) / 12); };
   var nameOf = function (m) { var n = ((m % 12) + 12) % 12, o = Math.floor(m / 12) - 1; return { es: ES[n], en: EN[n], oct: o }; };
@@ -105,7 +107,7 @@
     var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "✓ Afinada" :
       a > 50 ? (j.cents > 0 ? "Muy alta: afloja" : "Muy baja: aprieta") : j.cents > 0 ? "Alta: afloja un poco" : "Baja: aprieta un poco";
     $("tuMsg").textContent = msg; $("tuMsg").className = "tumsg " + (verdict || "");
-    marks(j.idx);
+    marks(j.idx); if (j.idx >= 0 && j.idx !== lastIdx) { lastIdx = j.idx; toneLabel(); }
     window.Tuner._last = { f: st.ref * Math.pow(2, (midi - 69) / 12), note: n.es + n.oct, cents: j.cents, idx: j.idx, state: verdict, stable: stable, held: held };
   }
   function marks(idx) { Array.prototype.forEach.call(document.querySelectorAll("#tuStrings button"), function (b, i) { b.classList.toggle("hit", i === idx); }); }
@@ -121,24 +123,49 @@
       b.onclick = function () { st.str = +b.dataset.i; if (st.mode !== "manual") st.mode = "manual"; save(); ui(); if (toneOsc) tone(true); };
     });
   }
+  function chips() {
+    $("tuChips").innerHTML = Object.keys(INST).map(function (k) {
+      return '<button type="button" data-k="' + k + '" aria-pressed="' + (k === st.inst ? "true" : "false") + '">' + (INST[k].chip || INST[k].name) + "</button>";
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#tuChips button"), function (b) {
+      b.onclick = function () { $("tuInst").value = b.dataset.k; $("tuInst").onchange(); };
+    });
+  }
+  /* Qué cuerda suena con «Oír»: la elegida en manual; en automático, la última detectada (o la 1ª). */
+  function toneMidi() {
+    var I = INST[st.inst];
+    if (!I.strings.length) return { m: 69, i: -1 };
+    var i = st.mode === "manual" ? st.str : (lastIdx >= 0 && lastIdx < I.strings.length ? lastIdx : st.str);
+    return { m: I.strings[i] || I.strings[0], i: I.strings[i] ? i : 0 };
+  }
+  function toneLabel() {
+    var t = toneMidi(), n = nameOf(t.m);
+    $("tuTone").textContent = toneOsc ? "■ Parar la nota" : "♪ Oír " + n.es + (t.i >= 0 ? " (" + (t.i + 1) + "ª)" : "");
+  }
   function ui() {
-    $("tuInst").value = st.inst; $("tuRef").textContent = st.ref + " Hz";
+    $("tuInst").value = st.inst; chips(); toneLabel(); liveUI(); $("tuRef").textContent = st.ref + " Hz";
     $("tuAuto").setAttribute("aria-pressed", st.mode === "auto" ? "true" : "false");
     $("tuMan").setAttribute("aria-pressed", st.mode === "manual" ? "true" : "false");
     strings();
   }
-  /* Nota de referencia: la cuerda elegida (o el La) suena 2,5 s. */
+  /* Nota de referencia: la cuerda elegida (o el La) suena 2,5 s por el altavoz. Mientras suena no se escucha el
+     micrófono (si no, el afinador se oiría a sí mismo): se apaga y vuelve a encenderse al terminar la nota. En el
+     iPhone, con el micrófono abierto el sonido sale por el auricular; al cerrarlo, sale por el altavoz. */
   function tone(restart) {
-    if (toneOsc) { try { toneOsc.stop(); } catch (e) { /* ya parada */ } toneOsc = null; $("tuTone").setAttribute("aria-pressed", "false"); if (!restart) return; }
-    var I = INST[st.inst], m = I.strings.length ? I.strings[st.str] || I.strings[0] : 69;
+    if (toneOsc) { var old = toneOsc; toneOsc = null; try { old.stop(); } catch (e) { /* ya parada */ } $("tuTone").setAttribute("aria-pressed", "false"); toneLabel(); toneDone(); if (!restart) return; }
+    var m = toneMidi().m;
     if (!audio()) return;
+    if (an) { resumeAfterTone = true; release(); idle(0); }
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }
     var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
     o.type = "triangle"; o.frequency.value = freq(m);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.03); g.gain.setValueAtTime(0.35, t + 2.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.03); g.gain.setValueAtTime(0.45, t + 2.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
     o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 2.55); toneOsc = o;
-    $("tuTone").setAttribute("aria-pressed", "true");
-    o.onended = function () { if (toneOsc === o) { toneOsc = null; $("tuTone").setAttribute("aria-pressed", "false"); } };
+    $("tuTone").setAttribute("aria-pressed", "true"); toneLabel();
+    if (resumeAfterTone) { $("tuHz").textContent = "Sonando la nota de referencia…"; liveUI(); }
+    o.onended = function () { if (toneOsc === o) { toneOsc = null; $("tuTone").setAttribute("aria-pressed", "false"); toneLabel(); toneDone(); } };
   }
+  function toneDone() { if (resumeAfterTone) { resumeAfterTone = false; if (!$("tuner").hidden) start(); } }
   function audio() {
     if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ctx = new AC(); }
     if (ctx.state === "suspended") ctx.resume();
@@ -146,6 +173,8 @@
   }
   function start() {
     $("tuErr").textContent = "";
+    if (an || toneOsc) return;
+    if (onOpen) onOpen();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("tuErr").textContent = "Este navegador no permite usar el micrófono."; return; }
     if (!audio()) { $("tuErr").textContent = "Este navegador no permite analizar sonido."; return; }
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) { /* no admitido */ }
@@ -154,35 +183,77 @@
       stream = s; an = ctx.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize);
       ctx.createMediaStreamSource(s).connect(an);
       clearInterval(timer); timer = setInterval(tick, 40);
-      $("tuHz").textContent = "Toca una cuerda";
+      $("tuHz").textContent = "Toca una cuerda"; liveUI(); awake(true);
     }).catch(function (e) {
       $("tuErr").textContent = e && e.name === "NotAllowedError" ? "Sin permiso para el micrófono. Actívalo en los ajustes del navegador o del móvil y vuelve a abrir el afinador." : "No se pudo usar el micrófono.";
     });
   }
-  function stop() {
+  /* Suelta el micrófono (sin tocar la nota de referencia). */
+  function release() {
     clearInterval(timer); timer = 0; hist = []; smooth = null; reads = [];
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; an = null;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* nada */ }
-    if (toneOsc) tone();
+    awake(false); liveUI();
   }
+  function stop() {
+    resumeAfterTone = false; release();
+    if (toneOsc) tone();
+    idle(0); $("tuHz").textContent = embedded ? "Pulsa «Empezar a afinar»" : "Toca una cuerda";
+  }
+  function listening() { return !!an || resumeAfterTone; }
+  function liveUI() {
+    var on = listening();
+    $("tuStart").setAttribute("aria-pressed", on ? "true" : "false");
+    $("tuStart").lastChild.textContent = on ? "Parar" : "Empezar a afinar";
+    $("tuStart").classList.toggle("on", on);
+    $("tuLive").hidden = !on;
+    $("tuner").classList.toggle("listening", on);
+  }
+  /* Pantalla encendida mientras se escucha. */
+  function awake(on) {
+    if (!on) { if (wl) { wl.release().catch(function () {}); wl = null; } return; }
+    if (wl || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    navigator.wakeLock.request("screen").then(function (l) {
+      if (!an) { l.release(); return; }
+      wl = l; l.addEventListener("release", function () { if (wl === l) wl = null; });
+    }).catch(function () { /* no se pudo */ });
+  }
+  /* Como ventana sobre una canción: empieza a escuchar en el acto. */
   function open() {
     if (onOpen) onOpen();
-    $("tuner").hidden = false; document.body.classList.add("tuning"); ui(); smooth = null; reads = []; idle(0); start();
+    var el = $("tuner");
+    if (embedded) { stop(); embedded = false; el.classList.remove("embedded"); if (home) home.parentNode.insertBefore(el, home); }
+    el.hidden = false; document.body.classList.add("tuning"); ui(); smooth = null; reads = []; idle(0); start();
     $("tuClose").focus();
   }
   function close() { stop(); $("tuner").hidden = true; document.body.classList.remove("tuning"); }
+  /* Incrustado en la pantalla de inicio: no escucha hasta pulsar «Empezar a afinar». */
+  function embed(slot) {
+    var el = $("tuner");
+    if (!home) { home = document.createComment("afinador"); el.parentNode.insertBefore(home, el); }
+    if (!embedded) { if (!el.hidden) stop(); }
+    embedded = true; el.classList.add("embedded"); slot.appendChild(el);
+    document.body.classList.remove("tuning"); el.hidden = false; ui(); stop();
+  }
+  /* Al salir de la pantalla de inicio: deja de escuchar. */
+  function leave() { if (embedded) { stop(); } }
   function bind() {
     var sel = $("tuInst");
     sel.innerHTML = Object.keys(INST).map(function (k) { return '<option value="' + k + '">' + INST[k].name + "</option>"; }).join("");
-    sel.onchange = function () { st.inst = sel.value; st.str = 0; save(); reads = []; smooth = null; target = null; ui(); };
+    sel.onchange = function () { st.inst = sel.value; st.str = 0; lastIdx = -1; save(); reads = []; smooth = null; target = null; ui(); };
     $("tuAuto").onclick = function () { st.mode = "auto"; save(); ui(); };
     $("tuMan").onclick = function () { st.mode = "manual"; save(); ui(); };
     $("tuRefDown").onclick = function () { st.ref = Math.max(430, st.ref - 1); save(); ui(); };
     $("tuRefUp").onclick = function () { st.ref = Math.min(450, st.ref + 1); save(); ui(); };
     $("tuTone").onclick = function () { tone(); };
+    $("tuStart").onclick = function () { if (listening()) stop(); else { idle(0); start(); } };
     $("tuClose").onclick = close;
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("tuner").hidden) close(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("tuner").hidden && !embedded) close(); });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden" && listening()) { stop(); $("tuHz").textContent = "Se dejó de escuchar al salir de la app"; }
+    });
   }
-  window.Tuner = { init: bind, open: open, close: close, isOpen: function () { return !$("tuner").hidden; }, onOpen: function (f) { onOpen = f; },
-    _state: function () { return { inst: st.inst, ref: st.ref, mode: st.mode, str: st.str, listening: !!an, last: window.Tuner._last || null }; }, _yin: yin };
+  window.Tuner = { init: bind, open: open, close: close, embed: embed, leave: leave, stop: stop,
+    isOpen: function () { return !$("tuner").hidden && !embedded; }, onOpen: function (f) { onOpen = f; },
+    _state: function () { return { inst: st.inst, ref: st.ref, mode: st.mode, str: st.str, listening: !!an, embedded: embedded, tone: !!toneOsc, awake: !!wl, last: window.Tuner._last || null }; }, _yin: yin };
 })();

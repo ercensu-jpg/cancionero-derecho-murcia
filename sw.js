@@ -3,12 +3,12 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-1.5.1";
+var VERSION = "app-1.6.0";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/app.js",
   "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
-  "icons/logo-256.webp", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
+  "icons/logo-256.webp", "img/capa.webp", "img/ronda.webp", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/roboto-condensed-latin-400-normal.woff2", "fonts/roboto-condensed-latin-500-normal.woff2",
   "fonts/roboto-condensed-latin-500-italic.woff2", "fonts/roboto-condensed-latin-700-normal.woff2",
   "fonts/montserrat-latin-600-normal.woff2", "fonts/montserrat-latin-800-normal.woff2"

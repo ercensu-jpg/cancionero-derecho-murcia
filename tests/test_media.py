@@ -36,6 +36,7 @@ def login(pg, pw):
     pg.goto(URL); pg.wait_for_timeout(600)
     if pg.is_visible("#lock"):
         pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+    pg.wait_for_timeout(1300); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
 def logout(pg):
     pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
 def state(pg): return pg.evaluate("Media._state()")

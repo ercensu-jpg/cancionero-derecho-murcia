@@ -9,39 +9,74 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cancionero">
+<meta name="apple-mobile-web-app-title" content="TunApp">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob: https://api.github.com https://cancionero-dm.tuna-derecho-murcia.workers.dev; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'">
 <meta name="dm-api" content="https://cancionero-dm.tuna-derecho-murcia.workers.dev">
-<title>Cancionero · Derecho Murcia</title>
+<title>TunApp · Tuna de Derecho de Murcia</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
-<body class="locked">
+<body class="locked booting">
+
+<!-- Pantalla de carga (se ve nada más abrir, antes de que arranque el código) -->
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="tbrand">
+    <img class="tblogo" src="icons/logo-256.webp" alt="Escudo de la Tuna de Derecho de Murcia" width="64" height="64">
+    <p class="tbname">Tun<span>App</span></p>
+    <p class="tbsub"><small>el hub de contenidos de la</small>Tuna de Derecho de Murcia</p>
+  </div>
+</div>
 
 <!-- Pantalla de acceso -->
 <section id="lock" class="lock" aria-labelledby="lockTitle">
-  <img class="locklogo" src="icons/logo-256.webp" alt="Logotipo Tuna de Derecho de Murcia" width="168" height="168">
-  <h1 id="lockTitle">Cancionero</h1>
-  <p class="locksub">Tuna de Derecho de Murcia · uso interno</p>
+  <div class="tbrand">
+    <img class="tblogo" src="icons/logo-256.webp" alt="Escudo de la Tuna de Derecho de Murcia" width="64" height="64">
+    <p class="tbname">Tun<span>App</span></p>
+    <p class="tbsub"><small>el hub de contenidos de la</small>Tuna de Derecho de Murcia</p>
+  </div>
   <form id="lockForm" autocomplete="on">
-    <label for="pw">Clave de acceso</label>
-    <div class="pwrow"><input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="pw" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>
+    <h1 id="lockTitle" class="sr">TunApp · acceso</h1>
+    <p class="lockintro">Introduce la contraseña de la tuna. Solo te la pediremos esta vez en este dispositivo.</p>
+    <label for="pw">Contraseña</label>
+    <div class="pwrow"><input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="pw" aria-pressed="false" aria-label="Mostrar la contraseña">Mostrar</button></div>
     <label class="chk"><input id="remember" type="checkbox" checked> Recordar en este dispositivo</label>
     <button id="unlockBtn" type="submit" class="primary">Entrar</button>
     <p id="lockMsg" class="lockmsg" role="alert"></p>
+    <p class="lockfine">¿No tienes la contraseña? Pídesela a un administrador. Una vez dentro, la app funciona sin conexión.</p>
   </form>
-  <p class="lockfine">Pide la clave a la tuna. Una vez dentro, el cancionero funciona sin conexión.</p>
 </section>
 
 <header class="top">
   <img class="logo" src="icons/logo-256.webp" alt="" width="56" height="56">
-  <div class="brand"><strong>TUNA DERECHO MURCIA</strong><small id="brandSub">Cancionero</small></div>
+  <div class="brand"><strong>Tun<span>App</span></strong><small id="brandSub">Cancionero · Tuna de Derecho de Murcia</small></div>
+  <a id="toStart" class="tostart" href="#/inicio"><span aria-hidden="true">‹</span> Inicio</a>
 </header>
 
 <div id="app" hidden>
-  <main id="home">
+  <section id="start" class="start" hidden aria-labelledby="startTitle">
+    <div class="sthead">
+      <img class="tblogo" src="icons/logo-256.webp" alt="Escudo de la Tuna de Derecho de Murcia" width="48" height="48">
+      <div class="stbrand"><h1 id="startTitle" class="tbname">Tun<span>App</span></h1><p class="tbsub"><small>el hub de contenidos de la</small>Tuna de Derecho de Murcia</p></div>
+    </div>
+    <div id="tunerSlot" class="tuslot"></div>
+    <nav class="stgo" aria-label="Secciones de TunApp">
+      <a id="goSongs" class="stbtn main" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6M9 12h6"/></svg><b>Cancionero</b></a>
+      <a id="goAgenda" class="stbtn soon" href="#/agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b>Agenda y avisos</b><small>Próximamente</small></a>
+    </nav>
+  </section>
+
+  <section id="agenda" class="agenda" hidden aria-labelledby="agTitle">
+    <div class="aghero"><a class="agback" href="#/inicio"><span aria-hidden="true">‹</span> Inicio</a><h1 id="agTitle">Agenda y avisos</h1></div>
+    <div class="agbody">
+      <p class="agsoon">Próximamente</p>
+      <p>Aquí tendréis los ensayos, actuaciones y rondas, con su lugar, hora y canciones, y el tablón de avisos de la tuna.</p>
+      <a class="stbtn main" href="#/inicio">Volver al inicio</a>
+    </div>
+  </section>
+
+  <main id="home" hidden>
     <h1 class="h1">Cancionero</h1>
     <p class="sub" id="homeSub"></p>
     <div class="searchrow">
@@ -160,6 +195,7 @@
         <input id="plSeek" type="range" min="0" max="1000" value="0" aria-label="Posición">
         <span id="plTime" class="ptime"></span>
         <button id="plMore" type="button" class="pmore" aria-expanded="false" aria-controls="plExtra" aria-label="Más controles: audio, pasaje y velocidad">⋯</button>
+        <button id="plHide" type="button" class="phide" aria-label="Ocultar el reproductor">⌄</button>
       </div>
       <div id="plExtra" class="pextra">
         <select id="plAudio" aria-label="Audio"></select>
@@ -169,12 +205,14 @@
       </div>
       <audio id="plEl" preload="auto" playsinline></audio>
     </div>
+    <div id="plMini" class="pmini" hidden><button id="plMiniPlay" type="button" aria-label="Reproducir">▶</button><button id="plMiniOpen" type="button" aria-label="Mostrar el reproductor">⌃</button></div>
     </div>
   </section>
 
   <section id="tuner" class="tuner" hidden role="dialog" aria-modal="true" aria-labelledby="tuTitle">
-  <div class="tuhead"><h2 id="tuTitle">Afinador</h2><button id="tuClose" type="button" class="ib" aria-label="Cerrar afinador">✕</button></div>
-  <label class="sr" for="tuInst">Instrumento</label><select id="tuInst"></select>
+  <div class="tuhead"><h2 id="tuTitle">Afinador</h2><span id="tuLive" class="tulive" hidden>Escuchando</span><button id="tuClose" type="button" class="ib" aria-label="Cerrar afinador">✕</button></div>
+  <label class="sr" for="tuInst">Instrumento</label><select id="tuInst" class="sr"></select>
+  <div id="tuChips" class="tuchips" role="group" aria-label="Instrumento"></div>
   <div class="tunote" id="tuNote" aria-live="polite">—</div>
   <div id="tuDial" class="tudial" aria-hidden="true"><span class="tuzone"></span><span class="tumid"></span><span id="tuNeedle" class="tuneedle"></span>
     <span class="tulab l">−50</span><span class="tulab c">0</span><span class="tulab r">+50</span></div>
@@ -184,7 +222,9 @@
   <div id="tuStrings" class="tustrings"></div>
   <p id="tuPairs" class="tuhint">Órdenes dobles: pulsa <b>una cuerda cada vez</b>.</p>
   <div class="turef"><span>La de referencia</span><button id="tuRefDown" type="button" aria-label="Bajar referencia">−</button><b id="tuRef">440 Hz</b><button id="tuRefUp" type="button" aria-label="Subir referencia">+</button>
-    <button id="tuTone" type="button" aria-pressed="false">♪ Oír la nota</button></div>
+</div>
+  <div class="tuacts"><button id="tuStart" type="button" class="tustart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Empezar a afinar</span></button>
+    <button id="tuTone" type="button" class="tutone" aria-pressed="false">♪ Oír la nota</button></div>
   <p id="tuErr" class="status bad" aria-live="polite"></p>
 </section>
 <div id="overlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle"></div>

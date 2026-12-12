@@ -29,13 +29,14 @@ def login(pg, pw, remember=True):
     pg.fill("#pw", pw)
     if not remember: pg.uncheck("#remember")
     pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
+    if pg.is_visible("#start"): pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(**IP); pg = ctx.new_page(); errs = []; ext = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     ctx.on("request", lambda r: ext.append(r.url) if not r.url.startswith(URL) else None)
-    pg.goto(URL); pg.wait_for_timeout(800)
+    pg.goto(URL); pg.wait_for_timeout(2800)
     check("pantalla de acceso al abrir", pg.is_visible("#lock") and pg.is_hidden("#app"))
     pg.fill("#pw", "abc"); pg.click('#lock .eye')
     check("pantalla de acceso: botón Mostrar", pg.get_attribute("#pw", "type") == "text"); pg.click('#lock .eye')
@@ -55,7 +56,7 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape")
     # sin conexión
     pg.wait_for_timeout(1500)
-    ctx.set_offline(True); pg.reload(); pg.wait_for_timeout(1500)
+    ctx.set_offline(True); pg.reload(); pg.wait_for_timeout(2800)
     check("sin conexión: abre con la sesión recordada", pg.is_visible("#app") and pg.inner_text("#rt") == "Adelita")
     pg.goto(URL + "#/c/clavelitos"); pg.wait_for_timeout(500)
     check("sin conexión: otra ficha", pg.locator("#host .c").count() == 20)
@@ -84,7 +85,7 @@ with sync_playwright() as p:
     pg.check("#admValid"); pg.click("#admSave"); pg.wait_for_timeout(200)
     check("guardado en borrador y botón Publicar activo", pg.is_enabled("#admPublish"))
     # el borrador sobrevive a una recarga (p. ej. al aceptar una actualización)
-    pg.reload(); pg.wait_for_timeout(2500)
+    pg.reload(); pg.wait_for_timeout(2500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
     pg.click("#adminTab"); pg.wait_for_timeout(200)
     check("el borrador sobrevive a recargar la app", pg.is_enabled("#admPublish") and "cambios sin publicar" in pg.inner_text("#panel"))
     # GitHub simulado
