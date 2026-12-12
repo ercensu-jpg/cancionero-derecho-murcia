@@ -36,38 +36,77 @@
     if (tau < 0) return 0;
     var a = cm[tau - 1], b = cm[tau], c = tau + 1 <= tmax ? cm[tau + 1] : b, den = a + c - 2 * b;
     var better = den ? tau + (a - c) / (2 * den) : tau;
+    yin.conf = b;   // 0 = nota muy clara; cerca de 0,12 = dudosa
     return sr / better;
   }
+  /* Lectura estable: se descarta el golpe inicial (la cuerda suena más alta las primeras décimas), se toma la mediana
+     de las últimas ~0,35 s, se suaviza el movimiento y el veredicto solo cambia cuando la lectura lleva un rato estable.
+     Cuando la cuerda se apaga, se mantiene la última lectura buena unos segundos. */
+  var ATTACK = 200, WIN = 350, HOLD = 2500;
+  var lastRms = 0, onsetAt = 0, reads = [], smooth = null, lastGood = 0, verdict = "", vSince = 0, okSince = 0, target = null;
+  function now() { return performance.now(); }
   function tick() {
     if (!an) return;
     an.getFloatTimeDomainData(buf);
     var rms = 0; for (var i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length);
-    var I = INST[st.inst], f = rms > 0.006 ? yin(buf, ctx.sampleRate, I.min, I.max) : 0;
-    if (f) { hist.push(f); if (hist.length > 5) hist.shift(); } else if (hist.length) hist.shift();
-    show(hist.length >= 2 ? hist.slice().sort(function (a, b) { return a - b; })[Math.floor(hist.length / 2)] : 0, rms);
+    var t = now(), I = INST[st.inst];
+    if (rms > 0.006 && rms > lastRms * 1.8) { onsetAt = t; reads = []; }        // cuerda recién pulsada
+    lastRms = lastRms * 0.6 + rms * 0.4;
+    var f = 0;
+    if (rms > 0.006 && t - onsetAt > ATTACK) { f = yin(buf, ctx.sampleRate, I.min, I.max); if (f && yin.conf > 0.1) f = 0; }
+    if (f) {
+      var midi = 69 + 12 * Math.log2(f / st.ref);
+      reads.push({ t: t, m: midi });
+    }
+    reads = reads.filter(function (r) { return t - r.t <= WIN; });
+    if (reads.length >= 3) {
+      var ms = reads.map(function (r) { return r.m; }).sort(function (a, b) { return a - b; }), med = ms[Math.floor(ms.length / 2)];
+      // fuera de la mediana: lecturas que se apartan más de 0,4 semitonos (octavas, ruido)
+      var near = ms.filter(function (m) { return Math.abs(m - med) < 0.4; });
+      var avg = near.reduce(function (a, b) { return a + b; }, 0) / near.length;
+      if (smooth === null || Math.abs(avg - smooth) > 0.7) smooth = avg; else smooth += (avg - smooth) * 0.3;
+      var sd = Math.sqrt(near.reduce(function (a, b) { return a + (b - avg) * (b - avg); }, 0) / near.length) * 100;
+      lastGood = t;
+      show(smooth, sd < 6 && near.length >= 4, false);
+    } else if (smooth !== null && t - lastGood < HOLD) show(smooth, true, true);
+    else { smooth = null; target = null; idle(rms); }
   }
-  /* Qué nota se busca y a cuántos cents está. */
-  function judge(f) {
-    var I = INST[st.inst], midi = 69 + 12 * Math.log2(f / st.ref), target;
-    if (!I.strings.length) target = Math.round(midi);
+  /* Qué nota se busca y a cuántos cents está (midi con decimales). */
+  function judge(midi) {
+    var I = INST[st.inst], tg;
+    if (!I.strings.length) tg = Math.round(midi);
     else if (st.mode === "manual") {
-      target = I.strings[st.str] || I.strings[0];
-      var c = (midi - target) * 100;
+      tg = I.strings[st.str] || I.strings[0];
+      var c = (midi - tg) * 100;
       if (Math.abs(c) > 600) { var k = Math.round(c / 1200); if (k && Math.abs(c - k * 1200) < 100) midi -= k * 12; }   // armónico: misma nota en otra octava
-    } else target = I.strings.reduce(function (a, b) { return Math.abs(b - midi) < Math.abs(a - midi) ? b : a; }, I.strings[0]);
-    return { target: target, cents: (midi - target) * 100, idx: I.strings.indexOf(target) };
+    } else {
+      tg = I.strings.reduce(function (a, b) { return Math.abs(b - midi) < Math.abs(a - midi) ? b : a; }, I.strings[0]);
+      if (target !== null && I.strings.indexOf(target) >= 0 && Math.abs(midi - target) < 0.75) tg = target;   // no cambia de cuerda por un vaivén
+    }
+    target = tg;
+    return { target: tg, cents: (midi - tg) * 100, idx: I.strings.indexOf(tg) };
   }
-  function show(f, rms) {
-    var note = $("tuNote"), needle = $("tuNeedle"), msg = $("tuMsg");
-    if (!f) { $("tuHz").textContent = rms > 0.006 ? "…" : "Toca una cuerda"; needle.style.left = "50%"; $("tuDial").className = "tudial"; msg.textContent = ""; marks(-1); return; }
-    var j = judge(f), n = nameOf(j.target), c = Math.max(-50, Math.min(50, j.cents)), ok = Math.abs(j.cents) <= 5;
-    note.innerHTML = n.es + "<small>" + n.en + n.oct + "</small>";
-    $("tuHz").textContent = f.toFixed(1) + " Hz · " + (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents";
-    needle.style.left = (50 + c) + "%";
-    $("tuDial").className = "tudial " + (ok ? "ok" : Math.abs(j.cents) <= 15 ? "near" : "far");
-    msg.textContent = ok ? "✓ Afinada" : Math.abs(j.cents) > 50 ? (j.cents > 0 ? "Muy alta: afloja" : "Muy baja: aprieta") : j.cents > 0 ? "Un poco alta ↓ afloja" : "Un poco baja ↑ aprieta";
+  function idle(rms) {
+    $("tuHz").textContent = rms > 0.006 ? "Escuchando…" : "Toca una cuerda"; $("tuNeedle").style.left = "50%";
+    $("tuDial").className = "tudial"; $("tuMsg").textContent = ""; $("tuMsg").className = "tumsg"; verdict = ""; marks(-1);
+    window.Tuner._last = null;
+  }
+  function show(midi, stable, held) {
+    var j = judge(midi), n = nameOf(j.target), c = Math.max(-50, Math.min(50, j.cents)), a = Math.abs(j.cents), t = now();
+    // veredicto con histéresis: para entrar en verde, ±5 cents durante 0,3 s; para salir, más de ±8
+    var v = verdict === "ok" ? (a <= 8 ? "ok" : a <= 15 ? "near" : "far") : (a <= 5 ? (okSince ? (t - okSince >= 300 ? "ok" : verdict || "near") : "near") : a <= 15 ? "near" : "far");
+    okSince = a <= 5 ? (okSince || t) : 0;
+    if (!stable && !held && verdict) v = verdict;                       // inestable: se mantiene el veredicto anterior
+    if (v !== verdict) { verdict = v; vSince = t; }
+    $("tuNote").innerHTML = n.es + "<small>" + n.en + n.oct + "</small>";
+    $("tuHz").textContent = (st.ref * Math.pow(2, (midi - 69) / 12)).toFixed(1) + " Hz · " + (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents" + (held ? " · última lectura" : "");
+    $("tuNeedle").style.left = (50 + c) + "%";
+    $("tuDial").className = "tudial " + (verdict || "near") + (held ? " held" : "");
+    var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "✓ Afinada" :
+      a > 50 ? (j.cents > 0 ? "Muy alta: afloja" : "Muy baja: aprieta") : j.cents > 0 ? "Alta: afloja un poco" : "Baja: aprieta un poco";
+    $("tuMsg").textContent = msg; $("tuMsg").className = "tumsg " + (verdict || "");
     marks(j.idx);
-    window.Tuner._last = { f: f, note: n.es + n.oct, cents: j.cents, idx: j.idx };
+    window.Tuner._last = { f: st.ref * Math.pow(2, (midi - 69) / 12), note: n.es + n.oct, cents: j.cents, idx: j.idx, state: verdict, stable: stable, held: held };
   }
   function marks(idx) { Array.prototype.forEach.call(document.querySelectorAll("#tuStrings button"), function (b, i) { b.classList.toggle("hit", i === idx); }); }
   function strings() {
@@ -114,28 +153,28 @@
       if ($("tuner").hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = s; an = ctx.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize);
       ctx.createMediaStreamSource(s).connect(an);
-      clearInterval(timer); timer = setInterval(tick, 50);
+      clearInterval(timer); timer = setInterval(tick, 40);
       $("tuHz").textContent = "Toca una cuerda";
     }).catch(function (e) {
       $("tuErr").textContent = e && e.name === "NotAllowedError" ? "Sin permiso para el micrófono. Actívalo en los ajustes del navegador o del móvil y vuelve a abrir el afinador." : "No se pudo usar el micrófono.";
     });
   }
   function stop() {
-    clearInterval(timer); timer = 0; hist = [];
+    clearInterval(timer); timer = 0; hist = []; smooth = null; reads = [];
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; an = null;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* nada */ }
     if (toneOsc) tone();
   }
   function open() {
     if (onOpen) onOpen();
-    $("tuner").hidden = false; document.body.classList.add("tuning"); ui(); show(0, 0); start();
+    $("tuner").hidden = false; document.body.classList.add("tuning"); ui(); smooth = null; reads = []; idle(0); start();
     $("tuClose").focus();
   }
   function close() { stop(); $("tuner").hidden = true; document.body.classList.remove("tuning"); }
   function bind() {
     var sel = $("tuInst");
     sel.innerHTML = Object.keys(INST).map(function (k) { return '<option value="' + k + '">' + INST[k].name + "</option>"; }).join("");
-    sel.onchange = function () { st.inst = sel.value; st.str = 0; save(); hist = []; ui(); };
+    sel.onchange = function () { st.inst = sel.value; st.str = 0; save(); reads = []; smooth = null; target = null; ui(); };
     $("tuAuto").onclick = function () { st.mode = "auto"; save(); ui(); };
     $("tuMan").onclick = function () { st.mode = "manual"; save(); ui(); };
     $("tuRefDown").onclick = function () { st.ref = Math.max(430, st.ref - 1); save(); ui(); };

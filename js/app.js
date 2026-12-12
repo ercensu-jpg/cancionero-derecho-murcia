@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.5.0";
+  var APPVER = "1.5.1";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -344,7 +344,9 @@
     if (l) { var s = $("az-" + l.dataset.letter); if (s) s.scrollIntoView({ block: "start" }); }
   });
   $("tabs").addEventListener("click", function (e) { var b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; renderHome(); } });
-  $("q").addEventListener("input", renderHome);
+  $("q").addEventListener("input", function () { $("qClear").hidden = !$("q").value; renderHome(); });
+  $("q").addEventListener("keydown", function (e) { if (e.key === "Escape" && $("q").value) { e.preventDefault(); e.stopPropagation(); $("qClear").click(); } });
+  $("qClear").onclick = function () { $("q").value = ""; $("qClear").hidden = true; renderHome(); $("q").focus(); };
   $("resume").addEventListener("click", function () { if (BY[store.last]) go(store.last); });
 
   /* ------------------------------------------------------------ repertorios */
@@ -1120,7 +1122,7 @@
   $("szDown").onclick = function () { prefs.size = Math.max(LIM.size[0], Math.round(curFs()) - 1); prefs.fit = false; save(); applyReader(); };
   $("szUp").onclick = function () { prefs.size = Math.min(LIM.size[1], Math.round(curFs()) + 1); prefs.fit = false; save(); applyReader(); };
   $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
-  $("tunerTab").onclick = function () { Tuner.open(); };
+  $("tunerBtn").onclick = function () { Tuner.open(); };
   $("tTuner").onclick = function () { Tuner.open(); };
   $("tMetro").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); Metro.open(); };
   var perfDiag = false;

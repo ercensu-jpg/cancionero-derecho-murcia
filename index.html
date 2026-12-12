@@ -44,7 +44,10 @@
   <main id="home">
     <h1 class="h1">Cancionero</h1>
     <p class="sub" id="homeSub"></p>
-    <div class="searchwrap"><input id="q" type="search" placeholder="Buscar canción…" aria-label="Buscar canción" autocomplete="off" spellcheck="false"></div>
+    <div class="searchrow">
+      <div class="searchwrap"><input id="q" type="search" placeholder="Buscar canción…" aria-label="Buscar canción" autocomplete="off" spellcheck="false"><button id="qClear" type="button" class="qclear" hidden aria-label="Borrar la búsqueda">✕</button></div>
+      <button id="tunerBtn" type="button" class="tunerbtn"><span aria-hidden="true">♪</span> Afinador</button>
+    </div>
     <button id="resume" class="resume" type="button" hidden></button>
     <button id="updateBanner" class="resume" type="button" hidden>Hay una versión nueva de la aplicación. <b>Toca para actualizar</b></button>
     <nav id="tabs" class="tabs" aria-label="Secciones">
@@ -54,7 +57,6 @@
       <button type="button" data-tab="learn">Aprendizaje</button>
       <button type="button" data-tab="sets">Repertorios</button>
       <button type="button" data-tab="chords">Acordes</button>
-      <button type="button" id="tunerTab">Afinador</button>
       <button type="button" data-tab="suggest">Contactar</button>
       <button type="button" data-tab="settings">Ajustes</button>
       <button type="button" data-tab="admin" id="adminTab" hidden>Administración</button>
