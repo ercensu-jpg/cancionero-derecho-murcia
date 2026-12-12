@@ -54,6 +54,7 @@
       <button type="button" data-tab="learn">Aprendizaje</button>
       <button type="button" data-tab="sets">Repertorios</button>
       <button type="button" data-tab="chords">Acordes</button>
+      <button type="button" id="tunerTab">Afinador</button>
       <button type="button" data-tab="suggest">Contactar</button>
       <button type="button" data-tab="settings">Ajustes</button>
       <button type="button" data-tab="admin" id="adminTab" hidden>Administración</button>
@@ -79,6 +80,7 @@
         <button type="button" id="stUpload" hidden>Subir</button>
         <button type="button" id="stReload">Actualizar</button>
         <button type="button" id="stMetro">Metrónomo</button>
+        <button type="button" id="stTuner">Afinador</button>
       </div>
       <div class="row wrap">
         <button type="button" id="stFitPage">Página entera</button>
@@ -110,6 +112,7 @@
         <button type="button" id="tAwake" aria-pressed="true">Pantalla encendida</button>
         <button type="button" id="tFull" hidden>Pantalla completa</button>
         <button type="button" id="tMetro">Metrónomo</button>
+        <button type="button" id="tTuner">Afinador</button>
       </div>
       <div class="row wrap">
         <label class="inl">Estado <select id="status"><option value="0">Pendiente</option><option value="1">Aprendiendo</option><option value="2">Dominada</option></select></label>
@@ -167,7 +170,22 @@
     </div>
   </section>
 
-  <div id="overlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle"></div>
+  <section id="tuner" class="tuner" hidden role="dialog" aria-modal="true" aria-labelledby="tuTitle">
+  <div class="tuhead"><h2 id="tuTitle">Afinador</h2><button id="tuClose" type="button" class="ib" aria-label="Cerrar afinador">✕</button></div>
+  <label class="sr" for="tuInst">Instrumento</label><select id="tuInst"></select>
+  <div class="tunote" id="tuNote" aria-live="polite">—</div>
+  <div id="tuDial" class="tudial" aria-hidden="true"><span class="tuzone"></span><span class="tumid"></span><span id="tuNeedle" class="tuneedle"></span>
+    <span class="tulab l">−50</span><span class="tulab c">0</span><span class="tulab r">+50</span></div>
+  <p id="tuHz" class="tuhz">Toca una cuerda</p>
+  <p id="tuMsg" class="tumsg" aria-live="polite"></p>
+  <div id="tuModes" class="tumodes"><button id="tuAuto" type="button" aria-pressed="true">Automático</button><button id="tuMan" type="button" aria-pressed="false">Manual</button></div>
+  <div id="tuStrings" class="tustrings"></div>
+  <p id="tuPairs" class="tuhint">Órdenes dobles: pulsa <b>una cuerda cada vez</b>.</p>
+  <div class="turef"><span>La de referencia</span><button id="tuRefDown" type="button" aria-label="Bajar referencia">−</button><b id="tuRef">440 Hz</b><button id="tuRefUp" type="button" aria-label="Subir referencia">+</button>
+    <button id="tuTone" type="button" aria-pressed="false">♪ Oír la nota</button></div>
+  <p id="tuErr" class="status bad" aria-live="polite"></p>
+</section>
+<div id="overlay" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="ovTitle"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </div>
 
@@ -177,6 +195,7 @@
 <script src="js/media.js"></script>
 <script src="js/songimport.js"></script>
 <script src="js/metro.js"></script>
+<script src="js/tuner.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

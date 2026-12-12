@@ -397,3 +397,37 @@ body.stfull #reader .rbar,body.stfull #reader .rmenu,body.stfull #reader .study{
 #reader.studying .stdoc{margin-top:4px}
 #reader.pside .pextra #plAudio{flex:none;width:100%}
 #reader.pside .pextra .speeds{flex-wrap:wrap}
+
+/* ===== Afinador ===== */
+.tuner{position:fixed;inset:0;z-index:60;background:#0b0b0b;color:#fff;overflow:auto;padding:calc(10px + var(--sat)) max(16px,var(--sar)) calc(16px + var(--sab)) max(16px,var(--sal));display:flex;flex-direction:column;align-items:center;gap:10px}
+.tuner[hidden]{display:none}
+body.tuning{overflow:hidden}
+.tuhead{width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center}
+.tuhead h2{margin:0;font:800 22px var(--ui)}
+#tuInst{width:100%;max-width:560px;min-height:46px;border-radius:12px;border:1px solid #444;background:var(--surf2);font-size:16px;padding:6px 12px}
+.tunote{font:800 88px/1 var(--ui);letter-spacing:-2px;margin-top:6px;text-align:center}
+.tunote small{display:block;font:600 18px var(--ui);color:var(--mute);letter-spacing:0;margin-top:6px}
+.tudial{position:relative;width:100%;max-width:560px;height:64px;border-radius:14px;background:#1a1a1a;border:1px solid #333;overflow:hidden}
+.tuzone{position:absolute;left:45%;width:10%;top:0;bottom:0;background:rgba(46,160,67,.28)}
+.tumid{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#666}
+.tuneedle{position:absolute;left:50%;top:6px;bottom:18px;width:6px;margin-left:-3px;border-radius:3px;background:#e0e0e0;transition:left .12s linear}
+.tudial.ok .tuneedle{background:#3ddc6a}.tudial.near .tuneedle{background:#f2c14e}.tudial.far .tuneedle{background:#ff4d55}
+.tudial.ok{border-color:#2ea043}
+.tulab{position:absolute;bottom:2px;font:600 11px var(--ui);color:var(--mute)}.tulab.l{left:6px}.tulab.c{left:50%;transform:translateX(-50%)}.tulab.r{right:6px}
+.tuhz{margin:0;font:700 15px var(--ui);color:var(--mute);font-variant-numeric:tabular-nums}
+.tumsg{margin:0;min-height:26px;font:800 20px var(--ui)}
+.tumodes{display:flex;gap:8px;width:100%;max-width:560px}
+.tumodes button{flex:1;min-height:44px;border-radius:12px;border:1px solid #444;background:var(--surf)}
+.tumodes [aria-pressed="true"]{background:#3a1416;border-color:var(--red)}
+.tustrings{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;width:100%;max-width:560px}
+.tustrings button{min-height:64px;border-radius:12px;border:1px solid #444;background:var(--surf);font:800 20px var(--ui);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tustrings small{font:600 11px var(--ui);color:var(--mute)}
+.tustrings [aria-pressed="true"]{border-color:var(--red);background:#3a1416}
+.tustrings .hit{box-shadow:0 0 0 3px #3ddc6a inset}
+.tuhint{margin:0;font-size:13px;color:var(--mute)}
+.turef{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--mute)}
+.turef button{min-height:42px;min-width:44px;border-radius:10px;border:1px solid #444;background:var(--surf);color:#fff}
+.turef b{color:#fff;font:700 16px var(--ui);min-width:64px;text-align:center}
+#tuTone[aria-pressed="true"]{background:#3a1416;border-color:var(--red)}
+@media (orientation:landscape) and (max-height:520px){.tunote{font-size:56px}.tustrings button{min-height:48px}}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

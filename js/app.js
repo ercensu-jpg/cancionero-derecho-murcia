@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.4.0";
+  var APPVER = "1.5.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -223,7 +223,8 @@
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
       overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
-      Metro.init(); Metro.onLayout = function () { Media.dockLayout(); }; }
+      Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
+      Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a && !a.paused) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route();
     restoreDraft();
     loadExtra(false);
@@ -1119,6 +1120,8 @@
   $("szDown").onclick = function () { prefs.size = Math.max(LIM.size[0], Math.round(curFs()) - 1); prefs.fit = false; save(); applyReader(); };
   $("szUp").onclick = function () { prefs.size = Math.min(LIM.size[1], Math.round(curFs()) + 1); prefs.fit = false; save(); applyReader(); };
   $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
+  $("tunerTab").onclick = function () { Tuner.open(); };
+  $("tTuner").onclick = function () { Tuner.open(); };
   $("tMetro").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); Metro.open(); };
   var perfDiag = false;
   $("tDiag").onclick = function () { if (prefs.mode === "perform") perfDiag = !perfDiag; else { prefs.diagrams = !prefs.diagrams; save(); } applyReader(); };

@@ -538,6 +538,7 @@
     el("stFilesBtn").onclick = function () { menu(false); var h = el("stFiles").hidden; el("stFiles").hidden = !h; el("stFilesBtn").setAttribute("aria-expanded", h ? "true" : "false"); if (h) { renderFiles(); window.scrollTo(0, 0); } };
     el("stReload").onclick = function () { menu(false); msg("Actualizando…"); loadIndex(true).then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); }); };
     el("stMetro").onclick = function () { menu(false); window.Metro.open(); };
+    el("stTuner").onclick = function () { menu(false); window.Tuner.open(); };
     el("stFitPage").onclick = function () { menu(false); fitPage(); };
     el("stFitWidth").onclick = function () { menu(false); fitWidth(); };
     el("stFull").onclick = function () { menu(false); full(true); };

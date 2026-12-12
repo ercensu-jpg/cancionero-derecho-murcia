@@ -80,3 +80,10 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - Reproductor compacto (⋯ despliega audio, A–B y velocidad); en pantallas anchas, dos filas; en horizontal, una; opción de reproductor al lado.
 - Metrónomo (Aa › Metrónomo o ⋯ › Metrónomo): tempo, compás con acento, «Marcar», pulso visual, volumen, cuenta de entrada antes del audio. Tempo de referencia por canción en Administración › Editar canción › Tempo.
 - Pruebas: `tests/test_v14.py`.
+
+## Versión 1.5 (afinador)
+
+- Pestaña «Afinador» en el inicio, y también en Aa y en ⋯ del modo estudio. Escucha por el micrófono y detecta la nota en el propio móvil (YIN), sin conexión.
+- Instrumentos: bandurria (1ª La 440: La Mi Si Fa# Do# Sol#), laúd (las mismas, una octava más grave), guitarra, contrabajo y cromático. Modo automático (reconoce la cuerda) o manual (la elegida; corrige armónicos de octava). Afinado = ±5 cents.
+- La de referencia ajustable (430–450 Hz) y «Oír la nota». Al abrirlo se pausan el audio y el metrónomo; al cerrarlo se apaga el micrófono.
+- Pruebas: `tests/test_tuner.py` (micrófono simulado con cuerdas pulsadas; error medido < 0,5 cents).
