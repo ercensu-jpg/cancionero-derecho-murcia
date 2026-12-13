@@ -7,11 +7,13 @@ import os, re, json, shutil, tempfile, threading, functools, subprocess, http.se
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "private", "grabaciones", "guitarra_2026-12-13.m4a")
+GAIN = float(os.environ.get("DM_GAIN", "1"))   # p. ej. 0.05 simula un micrófono muy flojo (Chrome en algunos Android)
 PW = os.environ["DM_ADMIN_PW"]
 RES = []
 def check(n, ok, d=""): RES.append((n, bool(ok))); print(("  OK  " if ok else "  FALLO ") + n + ("  · " + str(d) if d != "" else ""))
 if not os.path.exists(SRC): print("Sin grabación (private/grabaciones): se omite."); raise SystemExit(0)
-WAV = tempfile.mktemp(suffix=".wav"); subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", SRC, "-ac", "1", "-ar", "48000", WAV], check=True)
+WAV = tempfile.mktemp(suffix=".wav"); subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", SRC, "-ac", "1", "-ar", "48000", "-af", "volume=%s" % GAIN, WAV], check=True)
+print("Ganancia de la grabación:", GAIN)
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 SITE = tempfile.mkdtemp(prefix="treal_")

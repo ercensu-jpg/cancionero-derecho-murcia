@@ -65,7 +65,11 @@
     an.getFloatTimeDomainData(buf);
     var rms = 0; for (var i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length);
     var t = now(), I = INST[st.inst];
-    $("tuLvl").firstChild.style.width = Math.min(100, Math.round(Math.sqrt(rms) * 220)) + "%";
+    // umbral de «hay sonido» relativo al ruido de fondo: algunos Android con Chrome entregan el micrófono muy flojo (20 veces menos)
+    lvHist.push({ t: t, r: rms }); while (lvHist.length && t - lvHist[0].t > 8000) lvHist.shift();
+    var floor = lvHist.reduce(function (a, x) { return Math.min(a, x.r); }, 1);
+    gate = Math.max(0.0002, Math.min(0.006, floor * 3));
+    $("tuLvl").firstChild.style.width = Math.max(0, Math.min(100, Math.round((Math.log10(rms + 1e-9) + 4.5) * 30))) + "%";
     if (rms < 1e-7) {
       if (!silentSince) silentSince = t;
       else if (t - silentSince > 2500) {
@@ -73,11 +77,11 @@
         $("tuErr").textContent = "No llega sonido del micrófono. Cierra otras apps que lo estén usando (grabadora, llamadas) y vuelve a pulsar «Empezar a afinar». Si sigue igual, revisa el permiso del micrófono del navegador.";
       }
     } else { silentSince = 0; if (/No llega sonido/.test($("tuErr").textContent)) $("tuErr").textContent = ""; }
-    if (rms > 0.006 && rms > lastRms * 1.8) { onsetAt = t; reads = []; peak = rms; seen = false; settling = false; }        // cuerda recién pulsada
+    if (rms > gate && rms > lastRms * 1.8) { onsetAt = t; reads = []; peak = rms; seen = false; settling = false; }        // cuerda recién pulsada
     lastRms = lastRms * 0.6 + rms * 0.4; peak = Math.max(peak, rms);
     var f = 0;
     // cola de la nota (por debajo del 12 % del golpe): ahí domina un armónico y la lectura engaña; se mantiene la última buena
-    if (rms > 0.006 && rms > peak * 0.12 && t - onsetAt > ATTACK) { f = yin(buf, ctx.sampleRate, I.min, I.max); if (f && yin.conf > 0.1) f = 0; }
+    if (rms > gate && rms > peak * 0.12 && t - onsetAt > ATTACK) { f = yin(buf, ctx.sampleRate, I.min, I.max); if (f && yin.conf > 0.1) f = 0; }
     if (f) {
       var midi = 69 + 12 * Math.log2(f / st.ref);
       // sin pulsar de nuevo, un salto a la octava, la quinta de la octava o la doble octava es un armónico de la misma cuerda
@@ -124,7 +128,7 @@
     return { target: tg, cents: (midi - tg) * 100, idx: I.strings.indexOf(tg) };
   }
   function idle(rms) {
-    $("tuHz").textContent = rms > 0.006 ? "Escuchando…" : "Toca una cuerda"; needle(0);
+    $("tuHz").textContent = rms > gate ? "Escuchando…" : "Toca una cuerda"; needle(0);
     $("tuNote").textContent = "—"; $("tuStr").textContent = "";
     $("tuDial").className = "tudial"; $("tuMsg").textContent = ""; $("tuMsg").className = "tumsg"; verdict = ""; marks(-1);
     window.Tuner._last = null;
@@ -223,7 +227,7 @@
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) { /* no admitido */ }
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (s) {
       if ($("tuner").hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      stream = s; silentSince = 0; rebuilt = false;
+      stream = s; silentSince = 0; rebuilt = false; lvHist = []; gate = 0.006;
       // Chrome en Android: el procesador de audio puede quedarse en pausa al abrir el micrófono; se reanuda antes de escuchar
       var go = function () {
         if (stream !== s) return;
@@ -239,7 +243,7 @@
   function connect() { an = ctx.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize); ctx.createMediaStreamSource(stream).connect(an); }
   /* Si del micrófono solo llegan ceros (pasa en algunos Android con Chrome), se rehace el procesador de audio una vez;
      si sigue igual, se avisa en vez de quedarse esperando. */
-  var silentSince = 0, rebuilt = false;
+  var silentSince = 0, rebuilt = false, lvHist = [], gate = 0.006;
   function rebuild() {
     rebuilt = true; silentSince = 0;
     var old = ctx; ctx = null; try { old.close(); } catch (e) { /* nada */ }

@@ -67,6 +67,7 @@
     { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "1.8.2", items: ["Afinador en Android con Chrome: ahora funciona aunque el micrófono llegue muy flojo (se adapta al ruido de fondo).", "Con Edge en Android, si un audio no suena, la app lo dice claro: instálala con Chrome."] },
     { v: "1.8.1", items: ["Audios del modo estudio en Android con Edge: si el navegador no abre un audio, la app lo intenta en un modo compatible; si aun así no puede, lo explica y deja descargarlo.", "Afinador en Android con Chrome: si no le llega sonido del micrófono, lo reintenta solo y, si sigue sin sonido, lo avisa. Nueva barrita de nivel para ver que el micrófono te oye."] },
     { v: "1.8", items: ["Imprimir fichas, partituras y repertorios en tu impresora (AirPrint en el iPhone).", "Ayuda en cada pantalla con el botón «?», estas novedades y preguntas frecuentes."] },
     { v: "1.7", items: ["Afinador renovado: nota grande en inglés con el nombre en español, número de cuerda y aguja en arco.", "Ajustes › Afinador: elige ver las notas en inglés y español, solo en español o solo en inglés.", "El cancionero luce la capa de fondo."] },

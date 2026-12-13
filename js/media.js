@@ -530,7 +530,9 @@
     el("plTime").textContent = "No se pudo abrir";
     var u = urls[m.id], name = (m.name || m.title || "audio").replace(/[\\/:*?"<>|]/g, "");
     var box = el("stMsg"); box.className = "status bad";
-    box.innerHTML = "Este navegador no ha podido abrir el audio (" + X.esc(why) + "). En Android, usa la app desde <b>Chrome</b>; en el iPhone, desde <b>Safari</b>." +
+    var edge = /\bEdgA?\//.test(navigator.userAgent);
+    box.innerHTML = (edge ? "<b>Edge no reproduce estos archivos. Instala la aplicación utilizando Chrome.</b>" :
+      "Este navegador no ha podido abrir el audio (" + X.esc(why) + "). En Android, usa la app desde <b>Chrome</b>; en el iPhone, desde <b>Safari</b>.") +
       (u ? ' <a class="btnlink" download="' + X.esc(name) + '" href="' + u + '">Descargar el audio</a>' : "");
   }
   function selectAudio(id, t) {

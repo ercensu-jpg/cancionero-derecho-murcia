@@ -136,3 +136,8 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - Para forzar el modo compatible al probar: `localStorage.setItem("derechoMurcia.audioMode", "sw")`.
 - Pruebas: `tests/test_v181.py` (simula el fallo en Chromium).
 - **Afinador en Chrome para Android** (no se movía la aguja; con Edge, iPhone y Mac sí): el procesador de audio se reanuda después de abrir el micrófono; si durante 2,5 s solo llegan ceros, se rehace una vez y, si sigue igual, se avisa («No llega sonido del micrófono…»). Barrita de nivel bajo la nota para ver que el micrófono recibe sonido.
+
+## Versión 1.8.2
+
+- **Afinador en Chrome para Android:** en una tablet Samsung, Chrome entrega el micrófono muy flojo (la barrita apenas se movía y se quedaba en «Toca una cuerda»). El umbral de «hay sonido» ya no es fijo (0,006): se calcula según el ruido de fondo de los últimos 8 s (entre 0,0002 y 0,006). Probado con la grabación de guitarra a 1/20 y a 1/200 del volumen: sigue reconociendo las cuerdas (`DM_GAIN=0.05 python3 tests/test_tuner_real.py`). La barrita de nivel pasa a escala logarítmica.
+- **Edge en Android:** si un audio no se puede abrir, el aviso dice «Edge no reproduce estos archivos. Instala la aplicación utilizando Chrome.» (se detecta Edge por el navegador).
