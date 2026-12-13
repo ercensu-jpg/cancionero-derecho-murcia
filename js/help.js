@@ -52,7 +52,8 @@
       "Colaboradores y administradores: «Editar» un ensayo concreto (hora, lugar, canciones, comentarios), «Cancelar este ensayo», «+ Ensayo extra» o «Cambiar el horario habitual»."
     ] },
     eventos: { t: "Eventos", items: [
-      "Actuaciones, certámenes, rondas, embarques, contratos y otros, ordenados por fecha y hora. Filtra por tipo con los botones de arriba.",
+      "Actuaciones, certámenes, rondas, embarques, contratos y otros, ordenados por fecha y hora. Filtra con los botones de arriba (actuaciones y certámenes van juntos).",
+      "Actuaciones y certámenes llevan su repertorio: las canciones se eligen igual que en los ensayos y cada una abre su ficha.",
       "Toca un evento para ver su ficha: fecha, hora, lugar (con «Abrir en Mapas»), descripción, canciones y comentarios.",
       "Los eventos pasados están al final, en «Ver pasados».",
       "Colaboradores y administradores: «+ Nuevo evento», y «Editar» o «Borrar» desde su ficha."

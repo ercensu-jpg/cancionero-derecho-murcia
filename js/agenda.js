@@ -15,6 +15,8 @@
     ensayo: { n: "Ensayo", c: "#3aa0ff" }, actuacion: { n: "Actuación", c: "#ED3038" }, certamen: { n: "Certamen", c: "#f2c14e" },
     ronda: { n: "Ronda", c: "#b07cff" }, embarque: { n: "Embarque", c: "#3ddc97" }, contrato: { n: "Contrato", c: "#ff8a3d" }, otro: { n: "Otro", c: "#9a9a9a" }
   };
+  // grupos del filtro de Eventos: actuaciones y certámenes van juntos
+  var GROUPS = [["", "Todos"], ["actuacion certamen", "Actuaciones y certámenes"], ["ronda", "Rondas"], ["embarque", "Embarques"], ["contrato", "Contratos"], ["otro", "Otros"]];
   var DEF_RULE = { dow: 4, time: "21:15", place: "Centro Cultural de El Palmar", map: "", on: true };
   var DOW = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   var MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -127,14 +129,14 @@
     view.list = which; view.key = "";
     $("agTitle").textContent = which === "ensayos" ? "Ensayos" : "Eventos";
     var all = occurrences().filter(function (o) { return which === "ensayos" ? o.type === "ensayo" : o.type !== "ensayo"; });
-    if (which === "eventos" && view.filter) all = all.filter(function (o) { return o.type === view.filter; });
+    if (which === "eventos" && view.filter) all = all.filter(function (o) { return view.filter.split(" ").indexOf(o.type) >= 0; });
     var up = all.filter(function (o) { return !isPast(o); }), past = all.filter(isPast).reverse(), R = rule(), h = "";
     if (which === "ensayos") {
       h += '<p class="agrule">Horario habitual: <b>' + (R.on === false ? "sin ensayos fijos" : "cada " + DOW[R.dow] + " a las " + esc(R.time) + "</b> · " + esc(R.place)) + "</p>";
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agRule">Cambiar el horario habitual</button> <button type="button" id="agNew" class="primary">+ Ensayo extra</button></p>';
     } else {
-      h += '<div class="agfilt" role="group" aria-label="Filtrar por tipo"><button type="button" data-f=""' + (view.filter ? "" : ' aria-pressed="true"') + ">Todos</button>" +
-        Object.keys(TYPES).filter(function (k) { return k !== "ensayo"; }).map(function (k) { return '<button type="button" data-f="' + k + '"' + (view.filter === k ? ' aria-pressed="true"' : "") + ">" + TYPES[k].n + "</button>"; }).join("") + "</div>";
+      h += '<div class="agfilt" role="group" aria-label="Filtrar por tipo">' +
+        GROUPS.map(function (g) { return '<button type="button" data-f="' + g[0] + '"' + (view.filter === g[0] ? ' aria-pressed="true"' : "") + ">" + g[1] + "</button>"; }).join("") + "</div>";
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agNew" class="primary">+ Nuevo evento</button></p>';
     }
     h += up.length ? '<div class="evlist">' + up.map(row).join("") + "</div>" : '<p class="empty">' + (which === "ensayos" ? "No hay ensayos previstos." : "No hay eventos previstos.") + "</p>";
@@ -155,7 +157,7 @@
       '<p class="evwhen"><b>' + esc(longDate(o.date)) + "</b>" + (o.time ? "<br>" + esc(o.time) + (o.end ? " – " + esc(o.end) : "") + " h" : "") + "</p>" +
       (o.place ? '<p class="evwhere">' + esc(o.place) + (mu ? ' <a class="btnlink" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Abrir en Mapas</a>' : "") + "</p>" : "") +
       (o.desc ? '<h3>Descripción</h3><p class="evtext">' + esc(o.desc) + "</p>" : "") +
-      (o.songs && o.songs.length ? "<h3>Canciones" + (o.type === "ensayo" ? " del ensayo" : "") + '</h3><div class="evsongs">' + o.songs.map(function (id, i) {
+      (o.songs && o.songs.length ? "<h3>" + (o.type === "ensayo" ? "Canciones del ensayo" : o.type === "actuacion" || o.type === "certamen" ? "Repertorio" : "Canciones") + '</h3><div class="evsongs">' + o.songs.map(function (id, i) {
         var t = X.songTitle(id); return t ? '<a class="evsong" href="#/c/' + esc(id) + '"><span>' + (i + 1) + "</span><b>" + esc(t) + "</b><small>Ficha y audios ›</small></a>" : "";
       }).join("") + "</div>" : "") +
       (o.notes ? '<h3>Comentarios</h3><p class="evtext">' + esc(o.notes) + "</p>" : "") +

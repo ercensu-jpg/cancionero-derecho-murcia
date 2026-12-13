@@ -146,7 +146,7 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 
 - **Inicio:** bajo el afinador, los **3 próximos** ensayos o eventos (de todos, por fecha y hora, sin límite de días); botones **Ensayos · Eventos · Cancionero**. Mientras no escucha, el afinador queda compacto para que se vean.
 - **Ensayos:** horario habitual (por defecto jueves 21:15, Centro Cultural de El Palmar) que genera los ensayos de las **próximas 5 semanas**; no se guarda nada por adelantado. Cada ensayo concreto se puede editar (hora, lugar, mapa, descripción, canciones, comentarios), cancelar o devolver al horario habitual; se pueden añadir ensayos extra.
-- **Eventos:** actuación, certamen, ronda, embarque, contrato u otro; tabla por fecha y hora con filtro por tipo. Ficha con fecha, hora (y fin), lugar con «Abrir en Mapas», descripción, canciones y comentarios. Sin importes.
+- **Eventos:** actuación, certamen, ronda, embarque, contrato u otro; tabla por fecha y hora con filtro por grupo (actuaciones y certámenes juntos). Actuaciones y certámenes llevan «Repertorio», elegido con el mismo selector que los ensayos. Ficha con fecha, hora (y fin), lugar con «Abrir en Mapas», descripción, canciones y comentarios. Sin importes.
 - **Pasados:** fuera de la vista, en «Ver pasados» al final de cada lista.
 - **Quién edita:** colaboradores (clave de colaborador) y administradores con el permiso de GitHub. Los demás solo consultan.
 - **Selector de canciones:** todas por orden alfabético, con buscador; se marcan y quedan numeradas en el orden en que se marcan. En la ficha, cada canción abre su ficha del cancionero (letra, acordes, audios).
