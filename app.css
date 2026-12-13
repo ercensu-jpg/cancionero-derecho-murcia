@@ -612,3 +612,8 @@ details.faq p,details.faq ul{margin:0 0 12px;line-height:1.45}
 .newsopen b{font:800 15px var(--ui)}.newsopen span{font-size:13px;color:#d0d0d0}
 .newsx{width:44px;background:none;border:0;color:#ccc;font-size:16px}
 @media print{#printHost .hprint h2{font:800 16pt var(--ui);margin:10pt 0 4pt}#printHost .hprint h3{font:700 12pt var(--lyr);margin:8pt 0 2pt}#printHost .hprint{font:11pt/1.35 var(--lyr);color:#000}#printHost .hprint .pq{break-inside:avoid;margin:0 0 6pt}#printHost .hprint h2,#printHost .hprint h3{break-after:avoid}#printHost .hprint li{break-inside:avoid}}
+
+/* nivel del micrófono: se mueve si el afinador recibe sonido */
+.tulvl{display:block;width:100%;max-width:300px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;margin:-4px auto 0}
+.tulvl i{display:block;height:100%;width:0;background:#8ff0b4;transition:width .08s linear}
+.tuner:not(.listening) .tulvl{visibility:hidden}

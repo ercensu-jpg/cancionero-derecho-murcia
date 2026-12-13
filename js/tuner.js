@@ -65,6 +65,14 @@
     an.getFloatTimeDomainData(buf);
     var rms = 0; for (var i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length);
     var t = now(), I = INST[st.inst];
+    $("tuLvl").firstChild.style.width = Math.min(100, Math.round(Math.sqrt(rms) * 220)) + "%";
+    if (rms < 1e-7) {
+      if (!silentSince) silentSince = t;
+      else if (t - silentSince > 2500) {
+        if (!rebuilt) { rebuild(); return; }
+        $("tuErr").textContent = "No llega sonido del micrófono. Cierra otras apps que lo estén usando (grabadora, llamadas) y vuelve a pulsar «Empezar a afinar». Si sigue igual, revisa el permiso del micrófono del navegador.";
+      }
+    } else { silentSince = 0; if (/No llega sonido/.test($("tuErr").textContent)) $("tuErr").textContent = ""; }
     if (rms > 0.006 && rms > lastRms * 1.8) { onsetAt = t; reads = []; peak = rms; seen = false; settling = false; }        // cuerda recién pulsada
     lastRms = lastRms * 0.6 + rms * 0.4; peak = Math.max(peak, rms);
     var f = 0;
@@ -215,18 +223,35 @@
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) { /* no admitido */ }
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (s) {
       if ($("tuner").hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      stream = s; an = ctx.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize);
-      ctx.createMediaStreamSource(s).connect(an);
-      clearInterval(timer); timer = setInterval(tick, 40);
-      $("tuHz").textContent = "Toca una cuerda"; liveUI(); awake(true);
+      stream = s; silentSince = 0; rebuilt = false;
+      // Chrome en Android: el procesador de audio puede quedarse en pausa al abrir el micrófono; se reanuda antes de escuchar
+      var go = function () {
+        if (stream !== s) return;
+        connect();
+        clearInterval(timer); timer = setInterval(tick, 40);
+        $("tuHz").textContent = "Toca una cuerda"; liveUI(); awake(true);
+      };
+      if (ctx.state !== "running") ctx.resume().then(go, go); else go();
     }).catch(function (e) {
       $("tuErr").textContent = e && e.name === "NotAllowedError" ? "Sin permiso para el micrófono. Actívalo en los ajustes del navegador o del móvil y vuelve a abrir el afinador." : "No se pudo usar el micrófono.";
     });
+  }
+  function connect() { an = ctx.createAnalyser(); an.fftSize = 4096; buf = new Float32Array(an.fftSize); ctx.createMediaStreamSource(stream).connect(an); }
+  /* Si del micrófono solo llegan ceros (pasa en algunos Android con Chrome), se rehace el procesador de audio una vez;
+     si sigue igual, se avisa en vez de quedarse esperando. */
+  var silentSince = 0, rebuilt = false;
+  function rebuild() {
+    rebuilt = true; silentSince = 0;
+    var old = ctx; ctx = null; try { old.close(); } catch (e) { /* nada */ }
+    if (!audio()) return;
+    var go = function () { if (stream) connect(); };
+    if (ctx.state !== "running") ctx.resume().then(go, go); else go();
   }
   /* Suelta el micrófono (sin tocar la nota de referencia). */
   function release() {
     clearInterval(timer); timer = 0; hist = []; smooth = null; good = null; reads = [];
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; an = null;
+    if ($("tuLvl")) $("tuLvl").firstChild.style.width = "0";
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* nada */ }
     awake(false); liveUI();
   }

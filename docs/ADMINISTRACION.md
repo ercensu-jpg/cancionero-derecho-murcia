@@ -135,3 +135,4 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - Si tampoco funciona: «No se pudo abrir», explicación (usar Chrome en Android, Safari en el iPhone) y «Descargar el audio». Ya no sale el engañoso «Toca ▶ de nuevo».
 - Para forzar el modo compatible al probar: `localStorage.setItem("derechoMurcia.audioMode", "sw")`.
 - Pruebas: `tests/test_v181.py` (simula el fallo en Chromium).
+- **Afinador en Chrome para Android** (no se movía la aguja; con Edge, iPhone y Mac sí): el procesador de audio se reanuda después de abrir el micrófono; si durante 2,5 s solo llegan ceros, se rehace una vez y, si sigue igual, se avisa («No llega sonido del micrófono…»). Barrita de nivel bajo la nota para ver que el micrófono recibe sonido.
