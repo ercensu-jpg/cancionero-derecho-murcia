@@ -52,6 +52,15 @@
       });
     });
   }
+  /* Credencial de administrador para el servidor de audios y agenda: derivada de la contraseña de administrador.
+     En el cofre solo va su SHA-256 («adm»), que el servidor compara; así la contraseña de administrador basta para editar. */
+  function adminCred(password) {
+    return S.importKey("raw", te.encode(password.normalize("NFC")), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+      return S.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 200000, salt: te.encode("dm-r2-admin-v1") }, k, 256);
+    }).then(function (b) { return b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); });
+  }
+  function hex(s) { return S.digest("SHA-256", te.encode(s)).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }); }
+  function adminHash(password) { return adminCred(password).then(hex); }
   function readData(vault, key) { return open(key, vault.data).then(function (b) { return JSON.parse(td.decode(b)); }); }
   function keyFromRaw(rawB64) { return importK(unb64(rawB64)); }
 
@@ -60,9 +69,9 @@
     var raw = rnd(32), kdf = { name: "PBKDF2", hash: "SHA-256", iterations: ITER, salt: b64(rnd(16)) };
     return importK(raw).then(function (K) {
       return Promise.all([kek(userPw, kdf), kek(adminPw, kdf)]).then(function (keks) {
-        return Promise.all([seal(keks[0], raw, "user"), seal(keks[1], raw, "admin"), seal(K, te.encode(JSON.stringify(content)))]);
+        return Promise.all([seal(keks[0], raw, "user"), seal(keks[1], raw, "admin"), seal(K, te.encode(JSON.stringify(content))), adminHash(adminPw)]);
       }).then(function (r) {
-        return { vault: { format: "dm-vault", v: 1, rev: rev || 1, updated: new Date().toISOString(), kdf: kdf, wraps: { user: r[0], admin: r[1] }, data: r[2] }, raw: b64(raw) };
+        return { vault: { format: "dm-vault", v: 1, rev: rev || 1, updated: new Date().toISOString(), kdf: kdf, wraps: { user: r[0], admin: r[1] }, adm: r[3], data: r[2] }, raw: b64(raw) };
       });
     });
   }
@@ -75,8 +84,12 @@
   /* Cambia la contraseña de un rol (no expulsa a quien ya tiene la clave guardada). */
   function rewrap(vault, rawB64, role, newPw) {
     return kek(newPw, vault.kdf).then(function (k) { return seal(k, unb64(rawB64), role); }).then(function (w) {
-      var wraps = Object.assign({}, vault.wraps); wraps[role] = w;
-      return Object.assign({}, vault, { wraps: wraps, rev: (vault.rev || 0) + 1, updated: new Date().toISOString() });
+      return (role === "admin" ? adminHash(newPw) : Promise.resolve(vault.adm)).then(function (adm) {
+        var wraps = Object.assign({}, vault.wraps); wraps[role] = w;
+        var out = Object.assign({}, vault, { wraps: wraps, rev: (vault.rev || 0) + 1, updated: new Date().toISOString() });
+        if (adm) out.adm = adm;
+        return out;
+      });
     });
   }
   /* Cifrado auxiliar con una contraseña (token de GitHub guardado solo en el dispositivo del administrador). */
@@ -89,6 +102,6 @@
   function randomKey() { return b64(rnd(32)); }
 
   var api = { sealRaw: sealRaw, openRaw: openRaw, randomKey: randomKey, unlock: unlock, readData: readData, keyFromRaw: keyFromRaw, create: create, update: update, rewrap: rewrap,
-    sealWithPassword: sealWithPassword, openWithPassword: openWithPassword, b64: b64, ITER: ITER };
+    sealWithPassword: sealWithPassword, adminCred: adminCred, adminHash: adminHash, openWithPassword: openWithPassword, b64: b64, ITER: ITER };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Vault = api;
 })(this);

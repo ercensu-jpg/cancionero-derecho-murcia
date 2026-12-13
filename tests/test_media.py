@@ -66,10 +66,11 @@ with sync_playwright() as p:
     # --- administrador: conecta y activa
     login(pg, APW)
     pg.click("#adminTab"); pg.wait_for_timeout(300)
-    check("admin: sin token pide guardarlo", "token de GitHub" in pg.inner_text("#amState"))
+    pg.wait_for_timeout(1500)
+    check("admin (1.9.1): con su contraseña ya gestiona audios sin token de GitHub", "token de GitHub" not in pg.inner_text("#amState") and pg.evaluate("Media.adminReady()"))
     pg.evaluate("localStorage.setItem('derechoMurcia.ghtoken', JSON.stringify({iv:'AAAA',ct:'BBBB'}))")
     pg.click('#tabs [data-tab="az"]'); pg.click("#adminTab"); pg.wait_for_timeout(300)
-    check("admin: token antiguo, explica cómo rehacerlo", "formato antiguo" in pg.inner_text("#amState"))
+    check("admin: token antiguo no impide gestionar audios con la contraseña", pg.evaluate("Media.adminReady()"))
     pg.click("#admTokDel"); pg.wait_for_timeout(200)
     pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(1500)
     activated[0] = True

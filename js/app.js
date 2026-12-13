@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.9.0";
+  var APPVER = "1.9.1";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -299,10 +299,11 @@
     document.body.classList.remove("locked"); $("app").hidden = false;
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
-      overlay: overlay, toast: toast, esc: esc, printNow: printNow, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
+      overlay: overlay, toast: toast, esc: esc, printNow: printNow, askPassword: askPassword,
+      checkAdmin: function (pw) { return Vault.unlock(VAULT, pw).then(function (u) { return u.role === "admin"; }, function () { return false; }); }, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
-      Agenda.init({ media: Media, toast: toast, overlay: overlay, songTitle: function (id) { return BY[id] ? BY[id].title : ""; },
+      Agenda.init({ media: Media, toast: toast, overlay: overlay, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, songTitle: function (id) { return BY[id] ? BY[id].title : ""; },
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a && !a.paused) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
@@ -322,7 +323,8 @@
     $("unlockBtn").disabled = true; $("lockMsg").textContent = "Comprobando…";
     (VAULT ? Promise.resolve() : fetchVault().then(function (v) { VAULT = v; })).then(function () {
       return unlockWith(pw, $("remember").checked);
-    }).then(function (c) { $("lockMsg").textContent = ""; $("pw").value = ""; toStart(); enter(c); toast(SESSION.role === "admin" ? "Perfil de administrador" : "Bienvenido"); },
+    }).then(function (c) { $("lockMsg").textContent = ""; $("pw").value = ""; toStart(); enter(c); toast(SESSION.role === "admin" ? "Perfil de administrador" : "Bienvenido");
+      if (SESSION.role === "admin") Media.adminOn(pw).then(function (ok) { if (ok && /^#\/(ensayos|eventos|ev\/)/.test(location.hash)) Agenda.refresh(); }, function () { /* se puede activar después en Ajustes */ }); },
       function (err) { $("lockMsg").textContent = /clave/.test(err && err.message) ? "Clave incorrecta." : "No se pudo cargar el cancionero. Comprueba la conexión la primera vez."; })
       .then(function () { $("unlockBtn").disabled = false; });
   });
@@ -338,22 +340,26 @@
   }
   /* Al abrir la app se entra siempre por el inicio (afinador), salvo un enlace directo a una canción. */
   function toStart() { if (!/^#\/c\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/inicio"); }
+  /* Aviso de versión nueva: lo primero que se ve, en el inicio y en la pantalla de acceso (y también en el cancionero). */
+  function showUpdate() { qa(".updbanner").forEach(function (b) { b.hidden = false; }); }
   function boot() {
     toStart();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         reg.addEventListener("updatefound", function () {
           var w = reg.installing; if (!w) return;
-          w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) $("updateBanner").hidden = false; });
+          w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) showUpdate(); });
         });
+        if (reg.waiting && navigator.serviceWorker.controller) showUpdate();   // ya se descargó antes de abrir la app
+        reg.update().catch(function () { /* sin conexión */ });
       }).catch(function () { /* sin SW: funciona igualmente en línea */ });
       var reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloaded && window.__wantReload) { reloaded = true; location.reload(); } });
     }
-    $("updateBanner").onclick = function () {
-      window.__wantReload = true;
+    qa(".updbanner").forEach(function (b) { b.onclick = function () {
+      window.__wantReload = true; b.textContent = "Actualizando…";
       navigator.serviceWorker.getRegistration().then(function (r) { if (r && r.waiting) r.waiting.postMessage("skipWaiting"); else location.reload(); });
-    };
+    }; });
     fetchVault().then(function (v) {
       VAULT = v;
       var s = null; try { s = JSON.parse(lsGet(SESS) || "null"); } catch (e) { s = null; }
@@ -605,7 +611,7 @@
       catch (e) { msg("Texto preparado y seleccionado: cópialo manualmente."); }
     };
     $("bkPaste").onclick = function () { restore($("bkText").value, msg); };
-    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lsDel(DEVK); lsDel(DRAFT); lsDel("derechoMurcia.collab"); lock("Sesión cerrada."); };
+    $("logout").onclick = function () { if (!window.confirm("¿Cerrar sesión? Necesitarás la clave para volver a entrar.")) return; lsDel(SESS); lsDel(TOK); lsDel(DEVK); lsDel(DRAFT); lsDel("derechoMurcia.collab"); lsDel("derechoMurcia.adminc"); lock("Sesión cerrada."); };
   }
   function download(name, text, type) {
     var u = URL.createObjectURL(new Blob([text], { type: type || "application/json" })), a = document.createElement("a");
@@ -1125,7 +1131,9 @@
         return gh("PUT", "/contents/" + CFG.path, token, { message: "Cancionero rev. " + nv.rev + " (publicado desde la app)", content: b64utf8(JSON.stringify(nv)), sha: sha, branch: CFG.branch });
       })
       .then(function () {
+        var newAdm = PENDING_ADMIN_PW;
         VAULT = nv; DIRTY = false; PENDING_VAULT = null; PENDING_ADMIN_PW = null; lsDel(DRAFT);
+        if (newAdm) Media.adminSet(newAdm);   // la edición de administrador sigue activa con la contraseña nueva
         return Vault.keyFromRaw(nextRaw).then(function (k) {
           SESSION.key = k; SESSION.raw = nextRaw;
           if (lsGet(SESS)) lsSet(SESS, JSON.stringify({ role: "admin", raw: nextRaw }));

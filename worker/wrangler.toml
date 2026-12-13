@@ -7,6 +7,7 @@ workers_dev = true
 [vars]
 OWNER = "ercensu-jpg"
 ALLOWED_ORIGINS = "https://ercensu-jpg.github.io"
+VAULT_URL = "https://ercensu-jpg.github.io/cancionero-derecho-murcia/data/vault.json"
 
 [[r2_buckets]]
 binding = "BUCKET"

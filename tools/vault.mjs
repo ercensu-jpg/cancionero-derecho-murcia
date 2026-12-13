@@ -3,6 +3,7 @@
 //   DM_USER_PW=… DM_ADMIN_PW=… node tools/vault.mjs create  [privado]   -> data/vault.json nuevo (clave nueva)
 //   DM_ADMIN_PW=…              node tools/vault.mjs update  [privado]   -> mismo cofre, contenido nuevo
 //   DM_PW=…                    node tools/vault.mjs check               -> abre el cofre e informa del rol y contenido
+//   DM_ADMIN_PW=…              node tools/vault.mjs adm                 -> añade la huella de la contraseña de administrador (sin tocar el contenido)
 //   DM_ADMIN_PW=…              node tools/vault.mjs export  [salida]    -> vuelca el contenido en claro (copia privada)
 // [privado] = carpeta con catalog.json, chords.json, config.json y songs/*.json (por defecto ./private, nunca en git).
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
@@ -32,7 +33,11 @@ if (cmd === "create") {
 } else if (cmd === "update") {
   const v = JSON.parse(fs.readFileSync(VAULT, "utf8")), u = await V.unlock(v, env("DM_ADMIN_PW"));
   if (u.role !== "admin") throw new Error("hace falta la contraseña de administrador");
-  const nv = await V.update(v, u.key, content(dir)); fs.writeFileSync(VAULT, JSON.stringify(nv)); console.log("OK cofre actualizado rev", nv.rev);
+  const nv = await V.update(v, u.key, content(dir)); nv.adm = await V.adminHash(env("DM_ADMIN_PW")); fs.writeFileSync(VAULT, JSON.stringify(nv)); console.log("OK cofre actualizado rev", nv.rev);
+} else if (cmd === "adm") {   // añade (o renueva) la huella de la contraseña de administrador sin tocar el contenido
+  const v = JSON.parse(fs.readFileSync(VAULT, "utf8")), u = await V.unlock(v, env("DM_ADMIN_PW"));
+  if (u.role !== "admin") throw new Error("hace falta la contraseña de administrador");
+  v.adm = await V.adminHash(env("DM_ADMIN_PW")); fs.writeFileSync(VAULT, JSON.stringify(v)); console.log("OK huella de administrador en el cofre rev", v.rev);
 } else if (cmd === "check") {
   const v = JSON.parse(fs.readFileSync(VAULT, "utf8")), u = await V.unlock(v, env("DM_PW")), c = await V.readData(v, u.key);
   console.log("OK rol:", u.role, "· rev", v.rev, "· canciones con ficha:", Object.keys(c.songs).length, "· catálogo:", c.catalog.length);
@@ -41,4 +46,4 @@ if (cmd === "create") {
   if (u.role !== "admin") throw new Error("hace falta la contraseña de administrador");
   const c = await V.readData(v, u.key), out = path.resolve(dirArg || "export.plain.json");
   fs.writeFileSync(out, JSON.stringify(c, null, 1)); console.log("OK", out);
-} else { console.log("uso: create | update | check | export"); process.exit(1); }
+} else { console.log("uso: create | update | adm | check | export"); process.exit(1); }

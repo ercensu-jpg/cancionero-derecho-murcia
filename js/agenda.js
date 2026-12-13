@@ -101,6 +101,9 @@
     return attempt().then(function () { X.toast(okMsg || "Guardado"); refresh(); }, function (e) { X.toast("No se pudo guardar: " + X.media.explain(e)); throw e; });
   }
   function canEdit() { return X.media.enabled() && X.media.canUpload(); }
+  /* Administrador en un dispositivo donde aún no ha confirmado su contraseña (sesión recordada): botón para activar la edición. */
+  function admHint() { return X.media.enabled() && X.isAdmin() && !canEdit() ? '<p class="agacts"><button type="button" id="agAdm">Activar la edición (administrador)</button></p>' : ""; }
+  function bindAdm() { var b = $("agAdm"); if (b) b.onclick = function () { X.media.adminPrompt().then(function (ok) { if (ok) refresh(); }, function (e) { X.toast(X.media.explain(e)); }); }; }
 
   /* ---------------------------------------------------------------- pintar */
   function chip(type) { var T = TYPES[type] || TYPES.otro; return '<span class="evtype" style="--tc:' + T.c + '">' + esc(T.n) + "</span>"; }
@@ -134,15 +137,17 @@
     if (which === "ensayos") {
       h += '<p class="agrule">Horario habitual: <b>' + (R.on === false ? "sin ensayos fijos" : "cada " + DOW[R.dow] + " a las " + esc(R.time) + "</b> · " + esc(R.place)) + "</p>";
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agRule">Cambiar el horario habitual</button> <button type="button" id="agNew" class="primary">+ Ensayo extra</button></p>';
+      else h += admHint();
     } else {
       h += '<div class="agfilt" role="group" aria-label="Filtrar por tipo">' +
         GROUPS.map(function (g) { return '<button type="button" data-f="' + g[0] + '"' + (view.filter === g[0] ? ' aria-pressed="true"' : "") + ">" + g[1] + "</button>"; }).join("") + "</div>";
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agNew" class="primary">+ Nuevo evento</button></p>';
+      else h += admHint();
     }
     h += up.length ? '<div class="evlist">' + up.map(row).join("") + "</div>" : '<p class="empty">' + (which === "ensayos" ? "No hay ensayos previstos." : "No hay eventos previstos.") + "</p>";
     if (past.length) h += '<details class="agpast"><summary>Ver pasados (' + past.length + ")</summary>" + '<div class="evlist">' + past.map(row).join("") + "</div></details>";
     if (!X.media.enabled()) h += '<p class="count">La agenda necesita el servidor de audios activado.</p>';
-    $("agBody").innerHTML = h;
+    $("agBody").innerHTML = h; bindAdm();
     Array.prototype.forEach.call(document.querySelectorAll("#agBody [data-f]"), function (b) { b.onclick = function () { view.filter = b.dataset.f; list("eventos"); }; });
     if ($("agRule")) $("agRule").onclick = editRule;
     if ($("agNew")) $("agNew").onclick = function () { editEvent(null, which === "ensayos" ? "ensayo" : "actuacion"); };

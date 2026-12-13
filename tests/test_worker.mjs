@@ -6,6 +6,11 @@ const rid = () => randomBytes(8).toString("hex");
 const ADMIN = "g:ghtok_admin_" + "x".repeat(20), OTHER = "g:ghtok_other_" + "x".repeat(20), BADG = "g:ghtok_bad_" + "x".repeat(20);
 const READ = "r:" + randomBytes(24).toString("base64url"), READ2 = "r:" + randomBytes(24).toString("base64url");
 const COLLAB = "c:" + randomBytes(24).toString("base64url"), COLLAB2 = "c:" + randomBytes(24).toString("base64url");
+// Credencial de administrador por contraseña: su huella va en el cofre que sirve run_w.sh (VAULT_URL, /tmp/wvault/vault.json).
+const ADMINA = "a:" + "adminpw_derivada_" + "y".repeat(26), BADA = "a:" + "adminpw_falsa_" + "z".repeat(26);
+import fs from "node:fs";
+fs.mkdirSync("/tmp/wvault", { recursive: true });
+fs.writeFileSync("/tmp/wvault/vault.json", JSON.stringify({ format: "dm-vault", adm: sha(ADMINA.slice(2)) }));
 let ok = 0, bad = 0;
 function check(name, cond, extra) { if (cond) ok++; else { bad++; console.log("FALLO:", name, extra === undefined ? "" : JSON.stringify(extra)); } }
 async function call(method, path, cred, body, headers) {
@@ -123,6 +128,14 @@ check("agenda: datos malos 400", (await call("PUT", "/agenda", ADMIN, { base: 2,
 check("agenda: demasiado grande 400", (await call("PUT", "/agenda", ADMIN, { base: 2, box: { iv: "x", ct: "a".repeat(800001) } })).s === 400);
 ag = await call("GET", "/agenda", READ);
 check("agenda: la lee un usuario", ag.s === 200 && ag.j.v === 2 && ag.j.box.ct === bx.ct && ag.j.by === "a", ag.j);
+// Administrador con la contraseña (sin token de GitHub)
+const ma = await call("GET", "/me", ADMINA);
+check("admin por contraseña", ma.s === 200 && ma.j.role === "admin", ma);
+check("admin por contraseña falsa 401", (await call("GET", "/me", BADA)).s === 401);
+aw = await call("PUT", "/agenda", ADMINA, { base: 2, box: box() });
+check("agenda: admin por contraseña escribe (v3)", aw.s === 200 && aw.j.v === 3, aw.j);
+check("admin por contraseña gestiona claves", (await call("GET", "/auth", ADMINA)).s === 200);
+check("admin por contraseña ve la papelera", (await call("GET", "/index", ADMINA)).j.role === "admin");
 check("agenda: DELETE no permitido", (await call("DELETE", "/agenda", ADMIN)).s === 405);
 console.log(`Worker: ${ok} correctas, ${bad} fallos`);
 process.exit(bad ? 1 : 0);

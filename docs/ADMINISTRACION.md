@@ -152,3 +152,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Selector de canciones:** todas por orden alfabético, con buscador; se marcan y quedan numeradas en el orden en que se marcan. En la ficha, cada canción abre su ficha del cancionero (letra, acordes, audios).
 - **Datos:** un único documento cifrado con la clave del cancionero en el Worker (`/agenda`, `sys/agenda.json`, versión `v`; la anterior en `sys/agenda-prev.json`). Cada cambio parte de la última versión del servidor; si otro guardó entre medias (409) se reintenta sobre la suya. Copia cifrada en el dispositivo (`derechoMurcia.agenda`) para verla sin conexión.
 - Código: `js/agenda.js`. Pruebas: `tests/test_v19.py`; Worker: `tests/test_worker.mjs` (65).
+
+## Versión 1.9.1 (el administrador edita con su contraseña)
+
+- **Permisos:** el administrador tiene todos los permisos del colaborador y además los suyos. Ya no necesita la clave de colaborador ni el token de GitHub para crear ensayos y eventos, subir o borrar audios y partituras, ni gestionar la clave de colaborador.
+- **Cómo funciona:** al entrar con la contraseña de administrador, la app guarda en ese dispositivo una credencial derivada de ella. En el cofre publicado (`data/vault.json`) solo va su huella (`adm`), y el servidor de audios (Worker versión 3) la compara con esa huella.
+- **Sesión ya abierta (recordada):** en «Ensayos», «Eventos» o Ajustes › Administrador aparece **«Activar la edición»**. Pide la contraseña de administrador una sola vez en ese dispositivo.
+- **Si cambias la contraseña de administrador** y publicas, la anterior deja de valer en el servidor en unos minutos. El dispositivo desde el que la cambias sigue activo; en los demás se vuelve a pedir.
+- **Lo que sigue necesitando el token de GitHub:** publicar cambios del cancionero (fichas, contraseñas, incorporar canciones), porque eso se guarda en GitHub.
+- **Cerrar sesión** borra también esta credencial.
+- **Aviso de versión nueva:** ahora sale lo primero, arriba del inicio y en la pantalla de la contraseña. También sale si la actualización se descargó con la app cerrada.

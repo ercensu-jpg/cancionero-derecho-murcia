@@ -10,6 +10,7 @@
 (function () {
   "use strict";
   var API = (document.querySelector('meta[name="dm-api"]') || {}).content || "";
+  var ADMINC = "derechoMurcia.adminc";   // credencial de administrador derivada de su contraseña (permite editar sin token de GitHub)
   var COLLAB = "derechoMurcia.collab", NAME = "derechoMurcia.name", STUDY = "derechoMurcia.study";
   var MB = 1024 * 1024, MAX = { a: 20 * MB, d: 10 * MB };
   var CAT = {
@@ -51,10 +52,14 @@
   function sha256hex(s) { return crypto.subtle.digest("SHA-256", te.encode(s)).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }); }
   function isAdmin() { return X.session().role === "admin"; }
   function isCollab() { return !!lsGet(COLLAB); }
-  function canUpload() { return (isAdmin() && X.hasToken()) || isCollab(); }
+  function hasAdmC() { return isAdmin() && !!lsGet(ADMINC); }
+  /* El administrador puede todo lo del colaborador y más: le basta el token de GitHub o haber entrado con su contraseña. */
+  function adminW() { return isAdmin() && (X.hasToken() || hasAdmC()); }
+  function canUpload() { return adminW() || isCollab(); }
   /* Credencial con más permisos disponible en este dispositivo. */
   function cred(need) {
     if (isAdmin() && X.hasToken()) return X.getToken().then(function (t) { return "g:" + t; });
+    if (hasAdmC()) return Promise.resolve("a:" + lsGet(ADMINC));
     if (need === "admin") return Promise.reject(err("admin"));
     if (isCollab()) return Promise.resolve("c:" + lsGet(COLLAB));
     if (need === "collab") return Promise.reject(err("collab"));
@@ -65,9 +70,10 @@
     var k = e && e.kind, s = e && e.status;
     if (k === "noapi") return "Los audios y documentos aún no están activados en esta versión.";
     if (k === "red") return "Sin conexión. Los audios y partituras necesitan internet.";
-    if (k === "admin") return "Para esto hace falta el token de GitHub guardado en este dispositivo (Administración › Conexión con GitHub).";
+    if (k === "admin") return isAdmin() ? "Activa la edición con tu contraseña de administrador (Ajustes › Administrador)." : "Esto solo lo puede hacer un administrador.";
+    if (k === "admnot") return "El servidor aún no reconoce la contraseña de administrador (si la acabas de cambiar, espera unos minutos tras publicar).";
     if (k === "collab") return "Para subir archivos activa el modo colaborador en Ajustes.";
-    if (s === 401) return isCollab() && !isAdmin() ? "La clave de colaborador ya no es válida: pide la nueva al administrador." : (isAdmin() ? "GitHub no reconoce el token guardado." : "El acceso a los audios aún no está activado: avisa al administrador.");
+    if (s === 401) return isCollab() && !isAdmin() ? "La clave de colaborador ya no es válida: pide la nueva al administrador." : (isAdmin() ? (X.hasToken() ? "GitHub no reconoce el token guardado." : "La contraseña de administrador ha cambiado: vuelve a activar la edición en Ajustes › Administrador.") : "El acceso a los audios aún no está activado: avisa al administrador.");
     if (s === 403) return "No tienes permiso para esto.";
     if (s === 413) return "El archivo es demasiado grande.";
     if (s === 429) return "Se han subido muchos archivos en la última hora. Prueba más tarde.";
@@ -118,7 +124,7 @@
   }
   /* El administrador registra (sin mostrar nada) el token de lectura de la clave actual del cancionero. */
   function registerRead() {
-    if (!isAdmin() || !X.hasToken() || registered === X.session().raw) return Promise.resolve();
+    if (!adminW() || registered === X.session().raw) return Promise.resolve();
     return readToken().then(sha256hex).then(function (h) { return api("PUT", "/auth", "admin", { read: h }); })
       .then(function () { registered = X.session().raw; }, function () { /* se reintenta en la próxima carga */ });
   }
@@ -710,8 +716,8 @@
     box.innerHTML = l.map(function (m) {
       var acts = [];
       acts.push('<button type="button" data-f="open">' + (m.kind === "a" ? "Escuchar" : "Ver") + "</button>");
-      if ((isAdmin() && X.hasToken()) || (isCollab() && m.by === "c")) acts.push('<button type="button" data-f="edit">Editar</button>');
-      if (isAdmin() && X.hasToken()) {
+      if (adminW() || (isCollab() && m.by === "c")) acts.push('<button type="button" data-f="edit">Editar</button>');
+      if (adminW()) {
         acts.push('<button type="button" data-f="ref">' + (m.ref ? "Quitar «de referencia»" : "Marcar «de referencia»") + "</button>");
         acts.push(m.deleted ? '<button type="button" data-f="restore">Recuperar</button>' : '<button type="button" data-f="trash" class="danger">A la papelera</button>');
         if (m.delreq) acts.push('<button type="button" data-f="keep">Descartar petición</button>');
@@ -841,7 +847,7 @@
           return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, buf), seal(meta, "m:" + id)])
             .then(function (r) { var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12); return { body: out, box: r[1] }; });
         }).then(function (enc) {
-          return cred(isAdmin() && X.hasToken() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { $("upMsg").textContent = "Subiendo… " + Math.round(p * 100) + " %"; }); });
+          return cred(adminW() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { $("upMsg").textContent = "Subiendo… " + Math.round(p * 100) + " %"; }); });
         }).then(function () { return loadIndex(true); }).then(function () {
           close(); X.toast("Subido: " + meta.title); badge(); render();
           if (kind === "a") selectAudio(id, 0); else { el("stDoc").value = id; showDoc(id); }
@@ -894,7 +900,7 @@
     return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, te.encode(JSON.stringify(song))), seal(meta, "m:" + id)])
       .then(function (r) {
         var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12);
-        return cred(isAdmin() && X.hasToken() ? "admin" : "collab").then(function (c) {
+        return cred(adminW() ? "admin" : "collab").then(function (c) {
           return new Promise(function (res, rej) {
             var x = new XMLHttpRequest();
             x.open("PUT", API + "/item/" + id);
@@ -910,22 +916,51 @@
   }
   function trashItem(item) { return api("PATCH", "/item/" + item, "admin", { deleted: true }).then(function () { return loadIndex(true); }); }
 
+  /* ---------------------------------------------------------------- Administrador: edición con su contraseña */
+  /* Comprueba con el servidor la credencial derivada de la contraseña de administrador y la guarda en este dispositivo. */
+  function adminOn(pw) {
+    if (!API || !isAdmin() || !pw) return Promise.resolve(false);
+    return Vault.adminCred(pw).then(function (c) {
+      return fetch(API + "/me", { headers: { Authorization: "Bearer a:" + c }, cache: "no-store" }).catch(function () { throw err("red"); }).then(function (r) {
+        if (r.status === 401) throw err("admnot");
+        if (!r.ok) throw err("http", r.status);
+        lsSet(ADMINC, c); IDX = null; registered = null; return true;
+      });
+    });
+  }
+  /* Pide la contraseña de administrador (sesiones recordadas, que no la guardan) y activa la edición. */
+  function adminPrompt() {
+    return X.askPassword("Activar la edición", "Escribe la contraseña de administrador. Solo se pide una vez en este dispositivo.").then(function (pw) {
+      if (!pw) return false;
+      return X.checkAdmin(pw).then(function (ok) {
+        if (!ok) { X.toast("Esa no es la contraseña de administrador."); return false; }
+        return adminOn(pw).then(function () { X.toast("Edición de administrador activada"); return true; });
+      });
+    });
+  }
+
   /* ---------------------------------------------------------------- Ajustes: modo colaborador */
   function settingsHTML() {
     if (!API) return "";
     return '<h2>Modo estudio</h2><p><label class="inl"><input type="checkbox" id="stTap"' + (lsGet("derechoMurcia.tapturn") === "1" ? " checked" : "") +
       '> Pasar página tocando la partitura: tocar abajo baja y tocar arriba sube.</label></p>' +
       '<p class="count">También con los botones ▲ ▼, las flechas ↑ ↓ o Av Pág / Re Pág del teclado, o un pedal pasapáginas Bluetooth configurado en esas teclas.</p>' +
+      (isAdmin() ? "<h2>Administrador</h2>" + (adminW() ? '<p>✅ <b>Edición de administrador activa en este dispositivo.</b> Puedes crear y cambiar ensayos y eventos, subir y borrar audios y partituras, y todo lo que puede hacer un colaborador.</p>' +
+        '<p><button type="button" id="coSong">Nueva canción</button></p>' :
+        '<p>Para crear eventos, subir audios o editar en este dispositivo, confirma tu contraseña de administrador (solo esta vez).</p><p><button type="button" id="admOn" class="primary">Activar la edición</button></p>') + '<p id="admMsg" class="status" aria-live="polite"></p>' :
       "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
       '<p><button type="button" id="coSong" class="primary">Nueva canción</button></p>' +
       '<p><button type="button" id="coOff">Desactivar en este dispositivo</button></p>' :
       '<p>Si el administrador te ha dado la <b>clave de colaborador</b>, escríbela aquí para poder subir audios y partituras.</p>' +
       '<label for="coKey">Clave de colaborador</label><div class="pwrow"><input id="coKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="coKey" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
-      '<p><button type="button" id="coOn">Activar</button></p>') + '<p id="coMsg" class="status" aria-live="polite"></p>';
+      '<p><button type="button" id="coOn">Activar</button></p>') + '<p id="coMsg" class="status" aria-live="polite"></p>');
   }
   function bindSettings(rerender) {
     if (!API) return;
     if ($("stTap")) $("stTap").onchange = function () { lsSet("derechoMurcia.tapturn", $("stTap").checked ? "1" : "0"); };
+    if ($("admOn")) $("admOn").onclick = function () {
+      adminPrompt().then(function (ok) { if (ok) rerender(); }, function (e) { $("admMsg").className = "status bad"; $("admMsg").textContent = explain(e); });
+    };
     if ($("coOff")) $("coOff").onclick = function () { lsDel(COLLAB); IDX = null; rerender(); };
     if ($("coSong")) $("coSong").onclick = function () { X.songForm(null); };
     if ($("coOn")) $("coOn").onclick = function () {
@@ -954,8 +989,8 @@
   function bindAdmin(box) {
     if (!API || !$("admMedia")) return;
     var out = function (t, bad) { $("amMsg").className = "status admstatus" + (bad ? " bad" : ""); $("amMsg").textContent = t; };
-    if (!X.hasToken()) { $("amState").innerHTML = X.oldToken && X.oldToken() ? "⚠️ El token de GitHub de este dispositivo está guardado con un formato antiguo. Más abajo, en «Conexión con GitHub», pulsa <b>«Borrar token»</b>, pégalo de nuevo y pulsa <b>«Guardar token»</b>." :
-      "⚠️ Para gestionar audios y documentos guarda primero el token de GitHub (más abajo, «Conexión con GitHub»)."; return; }
+    if (!adminW()) { $("amState").innerHTML = X.oldToken && X.oldToken() ? "⚠️ El token de GitHub de este dispositivo está guardado con un formato antiguo. Más abajo, en «Conexión con GitHub», pulsa <b>«Borrar token»</b>, pégalo de nuevo y pulsa <b>«Guardar token»</b>." :
+      "⚠️ Para gestionar audios, documentos y la clave de colaborador activa la edición con tu contraseña de administrador (Ajustes › Administrador)."; return; }
     var refresh = function () {
       return loadIndex(true).then(function () { return api("GET", "/auth", "admin"); }).then(function (x) { return x.json(); }).then(function (a0) { return [a0]; }).then(function (r) {
         var a = r[0], l = IDX || [], live = l.filter(function (m) { return !m.deleted; });
@@ -1000,6 +1035,8 @@
   window.Media = { printDoc: printDoc,
     enabled: function () { return !!API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
+    adminOn: adminOn, adminPrompt: adminPrompt, adminReady: adminW,
+    adminSet: function (pw) { return Vault.adminCred(pw).then(function (c) { lsSet(ADMINC, c); IDX = null; }); },
     api: api, seal: seal, unseal: open, registerRead: registerRead,
     who: function () { return lsGet(NAME) || ""; },
     init: function (ctx) { X = ctx; bindPlayer(); },

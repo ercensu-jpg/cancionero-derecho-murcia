@@ -38,6 +38,7 @@
   </div>
   <form id="lockForm" autocomplete="on">
     <h1 id="lockTitle" class="sr">TunApp · acceso</h1>
+    <button id="updateLock" class="updbanner updtop" type="button" hidden><b>Hay una versión nueva de TunApp.</b> Toca aquí para actualizar</button>
     <p class="lockintro">Introduce la contraseña de la tuna. Solo te la pediremos esta vez en este dispositivo.</p>
     <label for="pw">Contraseña</label>
     <div class="pwrow"><input id="pw" name="password" type="password" autocomplete="current-password" required autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="pw" aria-pressed="false" aria-label="Mostrar la contraseña">Mostrar</button></div>
@@ -62,6 +63,7 @@
       <div class="stbrand"><h1 id="startTitle" class="tbname">Tun<span>App</span></h1><p class="tbsub"><small>el hub de contenidos de la</small>Tuna de Derecho de Murcia</p></div>
       <button type="button" class="helpbtn" data-help aria-label="Ayuda de esta pantalla">?</button>
     </div>
+    <button id="updateStart" class="updbanner updtop" type="button" hidden><b>Hay una versión nueva de TunApp.</b> Toca aquí para actualizar</button>
     <div id="newsCard" class="newscard" hidden><button type="button" id="newsOpen" class="newsopen"><b>Novedades de TunApp</b><span id="newsWhat"></span></button><button type="button" id="newsX" class="newsx" aria-label="Cerrar las novedades">✕</button></div>
     <div id="tunerSlot" class="tuslot"></div>
     <div id="nextEv" class="nextev" aria-live="polite"></div>
@@ -85,7 +87,7 @@
       <button id="tunerBtn" type="button" class="tunerbtn"><span aria-hidden="true">♪</span> Afinador</button>
     </div>
     <button id="resume" class="resume" type="button" hidden></button>
-    <button id="updateBanner" class="resume" type="button" hidden>Hay una versión nueva de la aplicación. <b>Toca para actualizar</b></button>
+    <button id="updateBanner" class="resume updbanner" type="button" hidden>Hay una versión nueva de la aplicación. <b>Toca para actualizar</b></button>
     <nav id="tabs" class="tabs" aria-label="Secciones">
       <button type="button" data-tab="az">Todas A–Z</button>
       <button type="button" data-tab="groups">Grupos</button>

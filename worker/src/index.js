@@ -8,6 +8,8 @@
  *   r:<token de lectura>   — derivado en el móvil de la clave del cancionero; aquí solo se guarda su SHA-256.
  *   c:<credencial colab.>  — derivada de la clave de colaborador; aquí solo su SHA-256. Incluye lectura.
  *   g:<token de GitHub>    — administrador: se comprueba con GitHub que el token es del dueño del repositorio.
+ *   a:<credencial admin.>  — administrador: derivada de la contraseña de administrador; se compara su SHA-256 con la huella
+ *                            «adm» del cofre publicado (data/vault.json). Si cambia la contraseña y se publica, la anterior deja de valer.
  *
  * Objetos en R2:  f/<id> (archivo cifrado)  ·  m/<id>.json (datos)  ·  sys/index.json (índice)  ·  sys/auth.json (hashes)
  *                 sys/agenda.json (agenda cifrada: ensayos y eventos; versión v)  ·  sys/agenda-prev.json (la anterior)
@@ -18,7 +20,7 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "2";
+const VERSION = "3";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 
 const te = new TextEncoder();
@@ -26,7 +28,19 @@ async function sha(s) {
   const h = await crypto.subtle.digest("SHA-256", te.encode(s));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-const ghCache = new Map();   // hash del token -> caducidad (ms); evita preguntar a GitHub en cada petición
+const ghCache = new Map();
+const vaultCache = { at: 0, adm: null };   // huella de administrador del cofre publicado (se relee cada 5 min o si no coincide, como mucho cada 30 s)
+async function admHash(env, fresh) {
+  const now = Date.now();
+  if (now - vaultCache.at < (fresh ? 30000 : 300000)) return vaultCache.adm;
+  if (!env.VAULT_URL) return null;
+  const r = await fetch(env.VAULT_URL + "?w=" + Math.floor(now / 30000), { headers: { "User-Agent": "cancionero-dm" } }).catch(() => null);
+  if (r && r.ok) {
+    const v = await r.json().catch(() => null);
+    if (v) { vaultCache.adm = typeof v.adm === "string" && /^[0-9a-f]{64}$/.test(v.adm) ? v.adm : null; vaultCache.at = now; }
+  }
+  return vaultCache.adm;
+}   // hash del token -> caducidad (ms); evita preguntar a GitHub en cada petición
 
 function cors(env, req) {
   const o = req.headers.get("Origin") || "";
@@ -49,7 +63,7 @@ const putJSON = (env, key, v) => env.BUCKET.put(key, JSON.stringify(v), { httpMe
 
 async function role(env, req) {
   const a = req.headers.get("Authorization") || "";
-  const m = /^Bearer ([rcg]):(.{16,400})$/.exec(a);
+  const m = /^Bearer ([rcga]):(.{16,400})$/.exec(a);
   if (!m) return null;
   const [, kind, val] = m;
   if (kind === "g") {
@@ -63,6 +77,12 @@ async function role(env, req) {
     if (String(u.login || "").toLowerCase() !== String(env.OWNER || "").toLowerCase()) return null;
     ghCache.set(h, now + 10 * 60 * 1000);
     return "admin";
+  }
+  if (kind === "a") {
+    const h = await sha(val);
+    let adm = await admHash(env, false);
+    if (adm !== h) adm = await admHash(env, true);
+    return adm && adm === h ? "admin" : null;
   }
   const auth = (await getJSON(env, "sys/auth.json")) || {};
   const h = await sha(val);

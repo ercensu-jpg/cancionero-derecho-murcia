@@ -674,3 +674,7 @@ details.faq p,details.faq ul{margin:0 0 12px;line-height:1.45}
 .tuner.embedded:not(.listening) .tunote{font-size:44px}
 .tuner.embedded:not(.listening) .tugauge{max-width:170px}
 .tuner.embedded:not(.listening) .tumsg{min-height:0}
+/* 1.9.1 · aviso de versión nueva, lo primero que se ve (inicio y acceso) */
+.updtop{display:block;width:100%;margin:0 0 12px;padding:12px 14px;border:0;border-radius:14px;background:#c8102e;color:#fff;font:inherit;font-size:15px;line-height:1.35;text-align:left;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.updtop b{display:block;font-size:16px}
+.updtop[hidden]{display:none}
