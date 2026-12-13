@@ -3,7 +3,7 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-1.8.0";
+var VERSION = "app-1.8.1";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/app.js",
@@ -30,6 +30,23 @@ self.addEventListener("message", function (e) { if (e.data === "skipWaiting") se
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  // audio del modo estudio servido como dirección normal (modo compatible): lo deja la app en «tunapp-media»; admite saltos (Range)
+  if (url.pathname.indexOf("/_audio/") >= 0) {
+    e.respondWith(caches.open("tunapp-media").then(function (c) { return c.match(url.origin + url.pathname); }).then(function (hit) {
+      if (!hit) return new Response("", { status: 404 });
+      var range = e.request.headers.get("Range");
+      return hit.blob().then(function (b) {
+        var type = hit.headers.get("Content-Type") || b.type;
+        var m = range && /bytes=(\d*)-(\d*)/.exec(range);
+        if (!m) return new Response(b, { status: 200, headers: { "Content-Type": type, "Content-Length": String(b.size), "Accept-Ranges": "bytes" } });
+        var start = m[1] ? +m[1] : Math.max(0, b.size - +m[2]), end = m[1] && m[2] ? Math.min(+m[2], b.size - 1) : b.size - 1;
+        if (start >= b.size || start > end) return new Response("", { status: 416, headers: { "Content-Range": "bytes */" + b.size } });
+        return new Response(b.slice(start, end + 1), { status: 206, headers: { "Content-Type": type, "Content-Length": String(end - start + 1),
+          "Content-Range": "bytes " + start + "-" + end + "/" + b.size, "Accept-Ranges": "bytes" } });
+      });
+    }));
+    return;
+  }
   if (url.pathname.endsWith("/data/vault.json")) {
     e.respondWith(fetch(e.request, { cache: "no-cache" }).then(function (r) {
       if (r.ok) { var cp = r.clone(); caches.open(DATA).then(function (c) { c.put("data/vault.json", cp); }); }

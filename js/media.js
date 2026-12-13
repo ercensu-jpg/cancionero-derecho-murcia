@@ -131,7 +131,20 @@
   function label(m) { return (m.ref ? "★ " : "") + m.title + (m.inst ? " · " + m.inst : ""); }
 
   /* ---------------------------------------------------------------- descarga y descifrado */
-  var urls = {}, order = [];
+  var urls = {}, order = [], blobs = {};
+  /* Tipo real del archivo según sus primeros bytes (algunos navegadores no abren un audio si el tipo declarado es raro, p. ej. «audio/x-m4a»). */
+  function sniff(u8, fallback) {
+    var t = function (o, s) { for (var i = 0; i < s.length; i++) if (u8[o + i] !== s.charCodeAt(i)) return false; return true; };
+    if (u8.length < 12) return fallback;
+    if (t(4, "ftyp")) return /^video\//.test(fallback || "") ? fallback : "audio/mp4";
+    if (t(0, "ID3") || (u8[0] === 0xFF && (u8[1] & 0xE0) === 0xE0 && (u8[1] & 0x06) !== 0)) return "audio/mpeg";
+    if (t(0, "OggS")) return "audio/ogg";
+    if (t(0, "RIFF") && t(8, "WAVE")) return "audio/wav";
+    if (t(0, "fLaC")) return "audio/flac";
+    if (u8[0] === 0xFF && (u8[1] & 0xF6) === 0xF0) return "audio/aac";
+    if (t(0, "%PDF")) return "application/pdf";
+    return fallback;
+  }
   function fileURL(m, onProgress) {
     if (urls[m.id]) return Promise.resolve(urls[m.id]);
     return api("GET", "/f/" + m.id).then(function (r) {
@@ -149,11 +162,12 @@
       return crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12), additionalData: te.encode("f:" + m.id) }, X.session().key, u8.subarray(12))
         .catch(function () { throw err("descifrar"); });
     }).then(function (plain) {
-      var u = URL.createObjectURL(new Blob([plain], { type: m.mime || "application/octet-stream" }));
-      urls[m.id] = u; order.push(m.id);
+      var bl = new Blob([plain], { type: sniff(new Uint8Array(plain, 0, Math.min(16, plain.byteLength)), m.mime || "application/octet-stream") });
+      var u = URL.createObjectURL(bl);
+      urls[m.id] = u; blobs[m.id] = bl; order.push(m.id);
       var keep = order.filter(function (k) { return k === curAudio || k === curDoc || k === m.id; });
       var rest = order.filter(function (k) { return keep.indexOf(k) < 0; });
-      while (rest.length + keep.length > 8) { var o = rest.shift(); URL.revokeObjectURL(urls[o]); delete urls[o]; delete pdfDocs[o]; }
+      while (rest.length + keep.length > 8) { var o = rest.shift(); URL.revokeObjectURL(urls[o]); delete urls[o]; delete blobs[o]; delete pdfDocs[o]; }
       order = rest.concat(keep);
       return u;
     });
@@ -197,7 +211,8 @@
   }
   function leave() {
     pause(); A = B = null; loop = false; curAudio = ""; curDoc = "guitar";
-    if (audio) { audio.removeAttribute("src"); audio.load(); }
+    if (audio) { aTry++; clearTimeout(aTimer); audio.removeAttribute("src"); audio.load(); }
+    dropMedia();
     el("host").hidden = false; el("stDocHost").innerHTML = ""; el("stDocHost").hidden = true;
   }
   function msg(t, bad) { var m = el("stMsg"); m.textContent = t || ""; m.className = "status" + (bad ? " bad" : ""); }
@@ -496,18 +511,62 @@
   }
 
   /* ---------------------------------------------------------------- reproductor */
+  /* Abrir un audio. Primero tal cual (enlace interno «blob:»); si el navegador no lo abre en unos segundos (le pasa a Edge en
+     Android), se sirve el mismo audio desde una dirección normal de la app a través del service worker, con soporte de
+     saltos (Range). Si tampoco, se explica y se ofrece descargarlo. La copia temporal se borra al cambiar de audio o salir. */
+  var aMode = "", aTimer = 0, aTry = 0;
+  var MEDIA_CACHE = "tunapp-media";
+  function mediaURL(id) { return new URL("_audio/" + id, document.baseURI).href; }
+  function dropMedia() { if (window.caches) caches.delete(MEDIA_CACHE).catch(function () {}); }
+  function viaSW(m) {
+    if (!window.caches || !navigator.serviceWorker || !navigator.serviceWorker.controller || !blobs[m.id]) return Promise.reject(new Error("sin service worker"));
+    var bl = blobs[m.id];
+    return caches.delete(MEDIA_CACHE).then(function () { return caches.open(MEDIA_CACHE); }).then(function (c) {
+      return c.put(mediaURL(m.id), new Response(bl, { headers: { "Content-Type": bl.type, "Content-Length": String(bl.size) } }));
+    }).then(function () { return mediaURL(m.id) + "?t=" + Date.now(); });
+  }
+  function audioFailed(m, why) {
+    clearTimeout(aTimer);
+    el("plTime").textContent = "No se pudo abrir";
+    var u = urls[m.id], name = (m.name || m.title || "audio").replace(/[\\/:*?"<>|]/g, "");
+    var box = el("stMsg"); box.className = "status bad";
+    box.innerHTML = "Este navegador no ha podido abrir el audio (" + X.esc(why) + "). En Android, usa la app desde <b>Chrome</b>; en el iPhone, desde <b>Safari</b>." +
+      (u ? ' <a class="btnlink" download="' + X.esc(name) + '" href="' + u + '">Descargar el audio</a>' : "");
+  }
   function selectAudio(id, t) {
-    pause(); curAudio = id; A = B = null; loop = false; updAB();
+    pause(); curAudio = id; A = B = null; loop = false; updAB(); clearTimeout(aTimer);
     el("plAudio").value = id;
     var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return;
     stSet(song, { audio: id });
     el("plTime").textContent = "Cargando…";
     fileURL(m, function (p) { if (curAudio === id) el("plTime").textContent = "Descargando " + Math.round(p * 100) + " %"; }).then(function (u) {
       if (curAudio !== id) return;
-      audio.src = u; audio.load();
-      var go = function () { audio.removeEventListener("loadedmetadata", go); if (t && t < audio.duration - 1) audio.currentTime = t; setRate(currentRate(), true); updTime(); };
-      audio.addEventListener("loadedmetadata", go);
+      var tryN = ++aTry, forced = lsGet("derechoMurcia.audioMode") === "sw";
+      var done = false;
+      var ok = function () {
+        if (done || tryN !== aTry) return; done = true; clearTimeout(aTimer);
+        audio.removeEventListener("loadedmetadata", ok); audio.removeEventListener("error", bad);
+        if (t && t < audio.duration - 1) audio.currentTime = t; setRate(currentRate(), true); updTime();
+        if (aMode === "sw" && !forced) msg("Audio abierto en modo compatible.");
+      };
+      var bad = function () {
+        if (done || tryN !== aTry) return;
+        if (aMode === "blob") { fallback(); return; }
+        done = true; audio.removeEventListener("loadedmetadata", ok); audio.removeEventListener("error", bad);
+        audioFailed(m, "código " + ((audio.error && audio.error.code) || (aMode === "sw" ? "SW" : "?")));
+      };
+      var fallback = function () {
+        if (tryN !== aTry) return;
+        clearTimeout(aTimer); aMode = "sw";
+        viaSW(m).then(function (su) {
+          if (tryN !== aTry) return;
+          audio.src = su; audio.load(); aTimer = setTimeout(bad, 8000);
+        }).catch(function () { if (tryN === aTry) { done = true; audioFailed(m, "sin modo compatible"); } });
+      };
+      audio.addEventListener("loadedmetadata", ok); audio.addEventListener("error", bad);
       mediaSession(m);
+      if (forced) { aMode = "blob"; fallback(); return; }
+      aMode = "blob"; audio.src = u; audio.load(); aTimer = setTimeout(bad, 6000);
     }).catch(function (e) { if (curAudio === id) { el("plTime").textContent = ""; msg(explain(e), true); } });
   }
   function currentRate() { return audio ? audio.playbackRate || 1 : 1; }
@@ -520,7 +579,13 @@
   }
   function play() {
     if (!audio || !audio.src) return;
-    var go = function () { var p = audio.play(); if (p && p.catch) p.catch(function () { msg("Toca ▶ de nuevo para reproducir.", true); }); };
+    var go = function () {
+      var p = audio.play();
+      if (p && p.catch) p.catch(function (e) {
+        if (e && e.name === "NotAllowedError") msg("Toca ▶ de nuevo para reproducir.", true);
+        else if (!audio.readyState) msg("El audio aún no está listo o este navegador no puede abrirlo. Espera un momento y vuelve a tocar ▶.", true);
+      });
+    };
     if (window.Metro) window.Metro.countIn(go); else go();
   }
   function pause() { if (audio && !audio.paused) audio.pause(); }

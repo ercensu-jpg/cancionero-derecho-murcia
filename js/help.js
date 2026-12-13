@@ -50,7 +50,7 @@
   };
   var FAQ = [
     { q: "¿Cómo instalo TunApp en el iPhone?", a: "Ábrela en Safari, pulsa Compartir (el cuadrado con la flecha) › «Añadir a pantalla de inicio». Desde entonces se abre como una app, sin barras del navegador. Si ya la tenías instalada con el nombre antiguo, bórrala de la pantalla de inicio y vuelve a añadirla: tus favoritas y ajustes se conservan." },
-    { q: "¿Y en Android?", a: "Ábrela en Chrome, menú ⋮ › «Instalar aplicación» (o «Añadir a pantalla de inicio»)." },
+    { q: "¿Y en Android?", a: "Ábrela en Chrome, menú ⋮ › «Instalar aplicación» (o «Añadir a pantalla de inicio»). Mejor Chrome que Edge u otros navegadores: con ellos algunos audios pueden no sonar." },
     { q: "¿Funciona sin conexión?", a: "Sí: tras abrirla una vez con conexión, el afinador y todas las fichas funcionan sin internet. Los audios y las partituras se descargan al abrirlos, así que necesitan conexión (los que ya hayas abierto siguen disponibles mientras no cierres la app)." },
     { q: "¿Por qué me vuelve a pedir la contraseña?", a: "Solo la pide la primera vez en cada dispositivo, o si la contraseña ha cambiado, si cerraste sesión en Ajustes o si se borraron los datos del navegador." },
     { q: "El afinador no me escucha", a: "Pulsa «Empezar a afinar» y acepta el permiso del micrófono. Si lo denegaste: en el iPhone, Ajustes › Safari › Micrófono (o mantén pulsada la web en Safari › Ajustes del sitio web); en Android, en los permisos de la web en Chrome." },
@@ -64,9 +64,10 @@
     { q: "¿Cómo sugiero una corrección en una canción?", a: "En la ficha, Aa › «Sugerir cambio»: escribes qué habría que corregir y se envía por WhatsApp al administrador, con el nombre de la canción." },
     { q: "Voy a cambiar de móvil, ¿pierdo mis favoritas?", a: "No si haces una copia: Ajustes › Copia de seguridad › «Exportar archivo» (o copiar el texto) y en el móvil nuevo «Importar archivo». Incluye ajustes, favoritas, progreso y repertorios." },
     { q: "¿Cómo actualizo la app?", a: "Cuando hay versión nueva aparece «Hay una versión nueva de la aplicación»: tócalo. Si no aparece, cierra la app del todo y vuelve a abrirla." },
-    { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión la primera vez que se abren." }
+    { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "1.8.1", items: ["Audios del modo estudio en Android con Edge: si el navegador no abre un audio, la app lo intenta en un modo compatible; si aun así no puede, lo explica y deja descargarlo."] },
     { v: "1.8", items: ["Imprimir fichas, partituras y repertorios en tu impresora (AirPrint en el iPhone).", "Ayuda en cada pantalla con el botón «?», estas novedades y preguntas frecuentes."] },
     { v: "1.7", items: ["Afinador renovado: nota grande en inglés con el nombre en español, número de cuerda y aguja en arco.", "Ajustes › Afinador: elige ver las notas en inglés y español, solo en español o solo en inglés.", "El cancionero luce la capa de fondo."] },
     { v: "1.6.1", items: ["Afinador más fiable (probado con una guitarra real): no marca notas al hablar, no salta de cuerda al apagarse la nota y avisa «Asentándose…» tras un golpe fuerte.", "Nuevo instrumento: cuatro venezolano."] },

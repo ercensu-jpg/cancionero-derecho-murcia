@@ -127,3 +127,11 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
   - Pestaña **Ayuda** del cancionero: preguntas frecuentes con buscador (sin tener en cuenta acentos), guía por pantallas (la de Administración solo para administradores), «Imprimir la guía» y novedades.
   - **Novedades:** tras actualizar, una tarjeta en el inicio con lo nuevo desde la última versión vista en ese dispositivo (`derechoMurcia.news`). Para cada versión nueva hay que añadir su entrada en `NEWS` de `js/help.js`.
 - Pruebas: `tests/test_v18.py`.
+
+## Versión 1.8.1 (audios en Android con Edge)
+
+- En una tablet Android con **Edge** los audios no sonaban (se quedaba en «Descargando 100 %»); con Chrome sí. El audio era un .m4a AAC normal.
+- Ahora el tipo del archivo se detecta por su contenido (p. ej. `audio/mp4` en lugar de `audio/x-m4a`) y, si el navegador no abre el audio en 6 s, la app pasa sola a un **modo compatible**: el service worker sirve el audio desde una dirección normal de la app (`_audio/…`, con saltos `Range`). La copia temporal (caché `tunapp-media`) se borra al salir del modo estudio o cerrar sesión.
+- Si tampoco funciona: «No se pudo abrir», explicación (usar Chrome en Android, Safari en el iPhone) y «Descargar el audio». Ya no sale el engañoso «Toca ▶ de nuevo».
+- Para forzar el modo compatible al probar: `localStorage.setItem("derechoMurcia.audioMode", "sw")`.
+- Pruebas: `tests/test_v181.py` (simula el fallo en Chromium).
