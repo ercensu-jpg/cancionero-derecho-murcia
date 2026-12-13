@@ -86,7 +86,9 @@ with sync_playwright() as p:
             pg.click("#tuRefDown")
             pg.click("#tuTone"); pg.wait_for_timeout(200)
             check("«Oír la nota» suena", pg.get_attribute("#tuTone", "aria-pressed") == "true")
-            check("bandurria: 6 órdenes La Mi Si Fa# Do# Sol#", [t.split("\n")[1] for t in pg.locator("#tuStrings button").all_inner_texts()] == ["La", "Mi", "Si", "Fa#", "Do#", "Sol#"],
+            check("bandurria: 6 órdenes La Mi Si Fa# Do# Sol#", [t.strip() for t in pg.locator("#tuStrings .tuses").all_inner_texts()] == ["La", "Mi", "Si", "Fa#", "Do#", "Sol#"],
+                  pg.locator("#tuStrings .tuses").all_inner_texts())
+            check("cuerdas: inglés dentro del recuadro (A E B F# C# G#) con el número", [t.split("\n") for t in pg.locator("#tuStrings button").all_inner_texts()] == [["A", "1ª"], ["E", "2ª"], ["B", "3ª"], ["F#", "4ª"], ["C#", "5ª"], ["G#", "6ª"]],
                   pg.locator("#tuStrings button").all_inner_texts())
             pg.wait_for_timeout(3000); pg.click("#tuStart"); pg.wait_for_timeout(200)
             check("al pulsar Parar deja de escuchar", not pg.evaluate("Tuner._state().listening"))

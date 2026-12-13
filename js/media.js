@@ -256,6 +256,39 @@
       host.innerHTML = '<div class="stother"><p><b>' + X.esc(m.title) + "</b></p><p>" + X.esc(m.desc || "") + '</p><p>Este formato no se puede ver dentro de la app.</p><p><a class="btnlink" download="' + X.esc(m.name || m.title) + '" href="' + u + '">Descargar «' + X.esc(m.name || m.title) + "»</a></p></div>";
     }).catch(function (e) { if (curDoc === id) host.innerHTML = '<p class="status bad">' + X.esc(explain(e)) + "</p>"; });
   }
+  /* Imprimir lo que se está viendo: la ficha, o la partitura (PDF o imagen) página a página, en A4. */
+  function printDoc() {
+    if (curDoc === "guitar") { X.printSong(); return; }
+    var m = (IDX || []).filter(function (x) { return x.id === curDoc; })[0]; if (!m) return;
+    if (!/pdf/.test(m.mime) && !/^image\//.test(m.mime)) { X.toast("Este archivo no se puede imprimir desde la app"); return; }
+    X.toast("Preparando la partitura para imprimir…");
+    fileURL(m).then(function (u) {
+      if (/^image\//.test(m.mime)) return ['<div class="ppage"><img alt="" src="' + u + '"></div>'];
+      var base = new URL("vendor/pdfjs/", document.baseURI).href;
+      return pdfjs().then(function (lib) {
+        if (!pdfDocs[m.id]) pdfDocs[m.id] = fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+          return lib.getDocument({ data: new Uint8Array(b), cMapUrl: base + "cmaps/", cMapPacked: true, standardFontDataUrl: base + "standard_fonts/", isEvalSupported: false }).promise;
+        });
+        return pdfDocs[m.id];
+      }).then(function (doc) {
+        var out = [], n = 1;
+        var next = function () {
+          if (n > doc.numPages) return out;
+          return doc.getPage(n).then(function (pg) {
+            var vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(2.5, 1800 / vp0.width) });
+            var cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+            var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+            return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () {
+              out.push('<div class="ppage"><img alt="Página ' + n + '" src="' + cv.toDataURL("image/jpeg", 0.92) + '"></div>'); n++; return next();
+            });
+          });
+        };
+        return next();
+      });
+    }).then(function (pages) {
+      X.printNow(pages.join(""), "Partitura «" + X.esc(m.title) + "»: " + pages.length + (pages.length === 1 ? " página." : " páginas."));
+    }).catch(function () { X.toast("No se pudo preparar la partitura para imprimir"); });
+  }
   var pdfLib = null, pdfDocs = {};
   function pdfjs() {
     if (pdfLib) return pdfLib;
@@ -564,6 +597,7 @@
     el("stReload").onclick = function () { menu(false); msg("Actualizando…"); loadIndex(true).then(function () { msg(""); badge(); render(); }, function (e) { msg(explain(e), true); }); };
     el("stMetro").onclick = function () { menu(false); window.Metro.open(); };
     el("stTuner").onclick = function () { menu(false); window.Tuner.open(); };
+    el("stPrint").onclick = function () { menu(false); printDoc(); };
     el("stFitPage").onclick = function () { menu(false); fitPage(); };
     el("stFitWidth").onclick = function () { menu(false); fitWidth(); };
     el("stFull").onclick = function () { menu(false); full(true); };
@@ -896,7 +930,7 @@
     refresh();
   }
 
-  window.Media = {
+  window.Media = { printDoc: printDoc,
     enabled: function () { return !!API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
     who: function () { return lsGet(NAME) || ""; },

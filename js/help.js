@@ -1,0 +1,98 @@
+/* Ayuda dentro de la app: ayuda de cada pantalla (botón «?»), novedades de cada versión y preguntas frecuentes con buscador.
+ * Un solo contenido para todo: la sección «Ayuda», el «?» y la guía imprimible salen de aquí. */
+(function () {
+  "use strict";
+  var SCREENS = {
+    inicio: { t: "Inicio y afinador", items: [
+      "Elige tu instrumento en la fila de arriba: bandurria, laúd, guitarra, contrabajo, cuatro o cromático (cualquier nota).",
+      "Pulsa «Empezar a afinar» y toca una cuerda. El micrófono solo se usa mientras pone «Escuchando».",
+      "La nota sale en grande (en inglés, con el nombre en español debajo) y, a su lado, el número de cuerda. Verde: afinada. Ámbar o rojo: «Alta: afloja» o «Baja: aprieta».",
+      "«Asentándose…»: tras un golpe fuerte la cuerda suena un poco alta y va bajando. Espera un segundo, o pulsa más suave.",
+      "Automático reconoce la cuerda que tocas. Manual: toca un recuadro de cuerda para afinar solo esa.",
+      "«♪ Oír…» hace sonar la nota de referencia por el altavoz. Mientras suena, el afinador no escucha.",
+      "Bandurria y laúd tienen órdenes dobles: pulsa una cuerda cada vez.",
+      "Abajo: «Cancionero» abre las canciones; «Agenda y avisos» llegará pronto."
+    ] },
+    cancionero: { t: "Cancionero", items: [
+      "Busca por título o recorre «Todas A–Z», «Grupos» (el orden para aprender), «Favoritas» o «Repertorios».",
+      "«Continuar» te lleva a la última canción que abriste.",
+      "En «Repertorios» haces listas para un ensayo o una actuación, y puedes imprimirlas.",
+      "«Acordes» es la biblioteca de digitaciones; «Contactar» abre WhatsApp con el administrador.",
+      "En «Ajustes» eliges el tamaño de letra, el modo de lectura, los nombres de las notas del afinador y la copia de seguridad.",
+      "«‹ Inicio» (arriba a la derecha) vuelve al afinador."
+    ] },
+    ficha: { t: "Ficha de una canción", items: [
+      "Cada acorde va encima de la sílaba exacta donde cambia. Los diagramas de guitarra están arriba.",
+      "Aa abre las opciones: modo Aprendizaje, Actuación (sin diagramas) o Cantante (solo letra), tamaño de letra, nocturno y pantalla encendida.",
+      "Desde Aa también: metrónomo, afinador, imprimir, añadir a un repertorio, marcar si la estás aprendiendo y sugerir un cambio.",
+      "Al final de la ficha, «‹ Anterior» y «Siguiente ›» pasan a la canción anterior o siguiente del grupo o del repertorio.",
+      "☆ la guarda en Favoritas. «♪ Estudio» abre los audios y las partituras de la canción."
+    ] },
+    estudio: { t: "Modo estudio", items: [
+      "Arriba, «Ver» elige qué mirar: la ficha de guitarra o la partitura de tu instrumento.",
+      "− y + (o pellizcar) cambian el tamaño. ⋯ › «Página entera» o «Ajustar al ancho» lo encajan solo.",
+      "▲ ▼ pasan de página dejando a la vista el último pentagrama. En Ajustes puedes activar pasar página tocando la partitura.",
+      "Reproductor: ▶, ±10 s y la barra. ⋯ abre el audio, la velocidad (0,5× a 1,25× sin cambiar el tono) y la repetición A–B de un pasaje.",
+      "Sigue sonando con la pantalla bloqueada. En horizontal, ⌄ esconde el reproductor en un botón ▶.",
+      "⋯ › «Imprimir» imprime la partitura que estás viendo. Los colaboradores suben audios y partituras con ⋯ › «Subir»."
+    ] },
+    admin: { t: "Administración", items: [
+      "Para publicar cambios del cancionero hace falta el permiso de GitHub guardado en este dispositivo.",
+      "«Canciones y grupos»: nueva canción desde PDF, Word, texto o foto; editar título, grupo, posición y tempo; retirar canciones.",
+      "«Enviadas por colaboradores»: ver, incorporar o rechazar sus canciones.",
+      "«Audios y documentos»: clave de colaborador, solicitudes de borrado y papelera (30 días).",
+      "Lo que publiques llega a todos en un minuto; cada móvil verá «Hay una versión nueva»."
+    ] },
+    agenda: { t: "Agenda y avisos", items: [
+      "Muy pronto: ensayos, actuaciones, certámenes, rondas, embarques y contratos, con quién va y quién no.",
+      "Mientras tanto, los avisos siguen por el grupo de WhatsApp."
+    ] }
+  };
+  var FAQ = [
+    { q: "¿Cómo instalo TunApp en el iPhone?", a: "Ábrela en Safari, pulsa Compartir (el cuadrado con la flecha) › «Añadir a pantalla de inicio». Desde entonces se abre como una app, sin barras del navegador. Si ya la tenías instalada con el nombre antiguo, bórrala de la pantalla de inicio y vuelve a añadirla: tus favoritas y ajustes se conservan." },
+    { q: "¿Y en Android?", a: "Ábrela en Chrome, menú ⋮ › «Instalar aplicación» (o «Añadir a pantalla de inicio»)." },
+    { q: "¿Funciona sin conexión?", a: "Sí: tras abrirla una vez con conexión, el afinador y todas las fichas funcionan sin internet. Los audios y las partituras se descargan al abrirlos, así que necesitan conexión (los que ya hayas abierto siguen disponibles mientras no cierres la app)." },
+    { q: "¿Por qué me vuelve a pedir la contraseña?", a: "Solo la pide la primera vez en cada dispositivo, o si la contraseña ha cambiado, si cerraste sesión en Ajustes o si se borraron los datos del navegador." },
+    { q: "El afinador no me escucha", a: "Pulsa «Empezar a afinar» y acepta el permiso del micrófono. Si lo denegaste: en el iPhone, Ajustes › Safari › Micrófono (o mantén pulsada la web en Safari › Ajustes del sitio web); en Android, en los permisos de la web en Chrome." },
+    { q: "¿Qué significa «Asentándose…»?", a: "Justo después de pulsar fuerte, las cuerdas (sobre todo las graves) suenan un poco altas y van bajando durante uno o dos segundos. El afinador espera a que la nota se estabilice para no decirte que aflojes de más. Pulsando más suave se asienta antes." },
+    { q: "¿Automático o Manual en el afinador?", a: "Automático reconoce qué cuerda estás tocando. Manual escucha solo la cuerda que elijas tocando su recuadro: útil si la cuerda está muy desafinada y el automático la confunde con otra." },
+    { q: "¿Puedo ver las notas solo como Mi, o solo como E?", a: "Sí: en el cancionero, Ajustes › Afinador › «Nombres de las notas»: inglés y español, solo español o solo inglés." },
+    { q: "¿Cómo practico un pasaje difícil?", a: "En el modo estudio, abre ⋯ en el reproductor: marca A al principio del pasaje y B al final, activa «Repetir» y baja la velocidad si hace falta. El tono no cambia al ir más lento." },
+    { q: "¿Cómo paso de página en la partitura?", a: "Con ▲ ▼ a la derecha: el último pentagrama queda arriba para no perder el hilo. También puedes activar en Ajustes que tocar la partitura pase la página." },
+    { q: "¿Cómo imprimo una canción, una partitura o un repertorio?", a: "Ficha: Aa › «Imprimir». Partitura: en el modo estudio, ⋯ › «Imprimir». Repertorio: en «Repertorios», «Imprimir la lista» (cada canción en su página). Se abre el diálogo del dispositivo para elegir la impresora wifi (AirPrint en el iPhone) o guardarlo como PDF." },
+    { q: "¿Cómo subo un audio o una partitura?", a: "Necesitas la clave de colaborador (pídesela al administrador; se guarda en Ajustes). Luego, en el modo estudio de la canción, ⋯ › «Subir». Lo que subas se ve al momento; solo el administrador puede borrar." },
+    { q: "¿Cómo sugiero una corrección en una canción?", a: "En la ficha, Aa › «Sugerir cambio»: escribes qué habría que corregir y se envía por WhatsApp al administrador, con el nombre de la canción." },
+    { q: "Voy a cambiar de móvil, ¿pierdo mis favoritas?", a: "No si haces una copia: Ajustes › Copia de seguridad › «Exportar archivo» (o copiar el texto) y en el móvil nuevo «Importar archivo». Incluye ajustes, favoritas, progreso y repertorios." },
+    { q: "¿Cómo actualizo la app?", a: "Cuando hay versión nueva aparece «Hay una versión nueva de la aplicación»: tócalo. Si no aparece, cierra la app del todo y vuelve a abrirla." },
+    { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión la primera vez que se abren." }
+  ];
+  var NEWS = [
+    { v: "1.8", items: ["Imprimir fichas, partituras y repertorios en tu impresora (AirPrint en el iPhone).", "Ayuda en cada pantalla con el botón «?», estas novedades y preguntas frecuentes."] },
+    { v: "1.7", items: ["Afinador renovado: nota grande en inglés con el nombre en español, número de cuerda y aguja en arco.", "Ajustes › Afinador: elige ver las notas en inglés y español, solo en español o solo en inglés.", "El cancionero luce la capa de fondo."] },
+    { v: "1.6.1", items: ["Afinador más fiable (probado con una guitarra real): no marca notas al hablar, no salta de cuerda al apagarse la nota y avisa «Asentándose…» tras un golpe fuerte.", "Nuevo instrumento: cuatro venezolano."] },
+    { v: "1.6", items: ["La app pasa a llamarse TunApp: se entra por el afinador y desde ahí al cancionero.", "En el móvil en horizontal, más espacio para la partitura."] }
+  ];
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  function screenHTML(k, h) {
+    var S = SCREENS[k]; if (!S) return "";
+    return "<" + (h || "h3") + ">" + esc(S.t) + "</" + (h || "h3") + '><ul class="hlist">' + S.items.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
+  }
+  function faqHTML(q) {
+    var n = norm(q || ""), list = FAQ.filter(function (f) { return !n || norm(f.q + " " + f.a).indexOf(n) >= 0; });
+    if (!list.length) return '<p class="empty">No hay preguntas con «' + esc(q) + '». Prueba con otra palabra o pregunta por WhatsApp en «Contactar».</p>';
+    return list.map(function (f) { return '<details class="faq"><summary>' + esc(f.q) + "</summary><p>" + esc(f.a) + "</p></details>"; }).join("");
+  }
+  function norm(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function newsHTML(from) {
+    return NEWS.filter(function (n) { return !from || cmp(n.v, from) > 0; }).map(function (n) {
+      return "<h3>Versión " + esc(n.v) + '</h3><ul class="hlist">' + n.items.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
+    }).join("");
+  }
+  function cmp(a, b) { var x = a.split(".").map(Number), y = b.split(".").map(Number); for (var i = 0; i < 3; i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; }
+  /* Guía completa (para la sección Ayuda y para imprimir). */
+  function guideHTML() {
+    return '<section class="hguide"><h2>Guía rápida de TunApp</h2>' + ["inicio", "cancionero", "ficha", "estudio"].map(function (k) { return screenHTML(k); }).join("") +
+      "<h2>Preguntas frecuentes</h2>" + FAQ.map(function (f) { return '<p class="pq"><b>' + esc(f.q) + "</b><br>" + esc(f.a) + "</p>"; }).join("") + "</section>";
+  }
+  window.Help = { screen: screenHTML, faq: faqHTML, news: newsHTML, guide: guideHTML, latest: NEWS[0].v, cmp: cmp, has: function (k) { return !!SCREENS[k]; } };
+})();

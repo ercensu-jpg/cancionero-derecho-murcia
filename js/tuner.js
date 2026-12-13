@@ -21,12 +21,18 @@
   };
   var $ = function (id) { return document.getElementById(id); };
   var st = (function () { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } })();
-  st.inst = INST[st.inst] ? st.inst : "bandurria"; st.ref = st.ref || 440; st.mode = st.mode || "auto"; st.str = st.str || 0;
+  st.inst = INST[st.inst] ? st.inst : "bandurria"; st.ref = st.ref || 440; st.names = ["both", "es", "en"].indexOf(st.names) >= 0 ? st.names : "both"; st.mode = st.mode || "auto"; st.str = st.str || 0;
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* nada */ } }
   var ctx = null, stream = null, an = null, buf = null, timer = 0, hist = [], toneOsc = null, onOpen = null, embedded = false, home = null, wl = null, resumeAfterTone = false, lastIdx = -1;
 
   var freq = function (m) { return st.ref * Math.pow(2, (m - 69) / 12); };
   var nameOf = function (m) { var n = ((m % 12) + 12) % 12, o = Math.floor(m / 12) - 1; return { es: ES[n], en: EN[n], oct: o }; };
+  /* Nombres de las notas según el ajuste: ambos (inglés grande, español pequeño), solo español o solo inglés. */
+  function label(m) {
+    var n = nameOf(m);
+    return st.names === "es" ? { big: n.es, small: "" } : st.names === "en" ? { big: n.en, small: "" } : { big: n.en, small: n.es };
+  }
+  function needle(c) { $("tuNeedle").setAttribute("transform", "rotate(" + (Math.max(-50, Math.min(50, c)) * 1.2).toFixed(1) + " 120 100)"); }
 
   /* YIN: frecuencia fundamental de la ventana (o 0 si no hay nota clara). */
   function yin(x, sr, fmin, fmax) {
@@ -110,7 +116,8 @@
     return { target: tg, cents: (midi - tg) * 100, idx: I.strings.indexOf(tg) };
   }
   function idle(rms) {
-    $("tuHz").textContent = rms > 0.006 ? "Escuchando…" : "Toca una cuerda"; $("tuNeedle").style.left = "50%";
+    $("tuHz").textContent = rms > 0.006 ? "Escuchando…" : "Toca una cuerda"; needle(0);
+    $("tuNote").textContent = "—"; $("tuStr").textContent = "";
     $("tuDial").className = "tudial"; $("tuMsg").textContent = ""; $("tuMsg").className = "tumsg"; verdict = ""; marks(-1);
     window.Tuner._last = null;
   }
@@ -122,11 +129,14 @@
     if (!stable && !held && verdict && a <= 15) v = verdict;            // inestable pero cerca: se mantiene el veredicto anterior
     if (settling && !held && j.cents > 0 && v !== "ok") v = "settle";    // bajando tras el golpe: aún no se juzga
     if (v !== verdict) { verdict = v; vSince = t; }
-    $("tuNote").innerHTML = n.es + "<small>" + n.en + n.oct + "</small>";
-    $("tuHz").textContent = (st.ref * Math.pow(2, (midi - 69) / 12)).toFixed(1) + " Hz · " + (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents" + (held ? " · última lectura" : "");
-    $("tuNeedle").style.left = (50 + c) + "%";
+    var lb = label(j.target);
+    $("tuNote").innerHTML = lb.big + (lb.small ? "<small>" + lb.small + "</small>" : "");
+    $("tuStr").textContent = j.idx >= 0 ? (j.idx + 1) + "ª cuerda" : n.en + n.oct;
+    $("tuHz").textContent = (st.ref * Math.pow(2, (midi - 69) / 12)).toFixed(1).replace(".", ",") + " Hz · " + n.es + " " + n.en + n.oct + " · " + (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents" + (held ? " · última lectura" : "");
+    needle(c);
     $("tuDial").className = "tudial " + (verdict || "near") + (held ? " held" : "");
-    var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "✓ Afinada" : verdict === "settle" ? "Asentándose…" :
+    var cs = (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents";
+    var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "Afinada · " + cs : verdict === "settle" ? "Asentándose…" :
       a > 50 ? (j.cents > 0 ? "Muy alta: afloja" : "Muy baja: aprieta") : j.cents > 0 ? "Alta: afloja un poco" : "Baja: aprieta un poco";
     $("tuMsg").textContent = msg; $("tuMsg").className = "tumsg " + (verdict || "");
     marks(j.idx); if (j.idx >= 0 && j.idx !== lastIdx) { lastIdx = j.idx; toneLabel(); }
@@ -136,11 +146,14 @@
   function strings() {
     var I = INST[st.inst];
     $("tuStrings").innerHTML = I.strings.map(function (m, i) {
-      var n = nameOf(m); return '<button type="button" data-i="' + i + '" aria-pressed="' + (st.mode === "manual" && st.str === i ? "true" : "false") + '"><small>' + (i + 1) + "ª</small>" + n.es + "<small>" + n.en + n.oct + "</small></button>";
+      var lb = label(m), n = nameOf(m);
+      return '<div class="tuscol"><span class="tuses">' + (lb.small || "&nbsp;") + '</span><button type="button" data-i="' + i + '" aria-pressed="' + (st.mode === "manual" && st.str === i ? "true" : "false") +
+        '" aria-label="' + (i + 1) + "ª cuerda, " + n.es + " (" + n.en + n.oct + ')"><b>' + lb.big + "</b><small>" + (i + 1) + "ª</small></button></div>";
     }).join("");
     var nS = I.strings.length; $("tuStrings").style.gridTemplateColumns = "repeat(" + (nS === 6 && !embedded ? 3 : Math.max(1, nS)) + ", minmax(0, 1fr))";
     $("tuStrings").hidden = !I.strings.length; $("tuModes").hidden = !I.strings.length;
     $("tuPairs").hidden = !I.pairs;
+    $("tuStrings").classList.toggle("noses", st.names !== "both");
     Array.prototype.forEach.call(document.querySelectorAll("#tuStrings button"), function (b) {
       b.onclick = function () { st.str = +b.dataset.i; if (st.mode !== "manual") st.mode = "manual"; save(); ui(); if (toneOsc) tone(true); };
     });
@@ -162,7 +175,7 @@
   }
   function toneLabel() {
     var t = toneMidi(), n = nameOf(t.m);
-    $("tuTone").textContent = toneOsc ? "■ Parar la nota" : "♪ Oír " + n.es + (t.i >= 0 ? " (" + (t.i + 1) + "ª)" : "");
+    $("tuTone").textContent = toneOsc ? "■ Parar la nota" : "♪ Oír " + (st.names === "en" ? n.en : n.es) + (t.i >= 0 ? " (" + (t.i + 1) + "ª)" : "");
   }
   function ui() {
     $("tuInst").value = st.inst; chips(); toneLabel(); liveUI(); $("tuRef").textContent = st.ref + " Hz";
@@ -275,7 +288,8 @@
       if (document.visibilityState === "hidden" && listening()) { stop(); $("tuHz").textContent = "Se dejó de escuchar al salir de la app"; }
     });
   }
-  window.Tuner = { init: bind, open: open, close: close, embed: embed, leave: leave, stop: stop,
+  function setNames(v) { if (["both", "es", "en"].indexOf(v) < 0) return; st.names = v; save(); ui(); }
+  window.Tuner = { init: bind, open: open, close: close, embed: embed, leave: leave, stop: stop, setNames: setNames, names: function () { return st.names; },
     isOpen: function () { return !$("tuner").hidden && !embedded; }, onOpen: function (f) { onOpen = f; },
     _state: function () { return { inst: st.inst, ref: st.ref, mode: st.mode, str: st.str, listening: !!an, embedded: embedded, tone: !!toneOsc, awake: !!wl, last: window.Tuner._last || null }; }, _yin: yin };
 })();

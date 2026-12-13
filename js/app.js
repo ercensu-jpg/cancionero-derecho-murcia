@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.6.1";
+  var APPVER = "1.8.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -179,6 +179,84 @@
     if (onReady) onReady(o, close);
     var f = o.querySelector("input,button"); if (f) f.focus();
   }
+  /* ---------------------------------------------------------------- imprimir (AirPrint en el iPhone, el servicio de impresión en Android)
+     Se prepara lo que se va a imprimir en #printHost y se abre el diálogo del sistema desde un botón (en el iPhone hace falta un toque). */
+  function printNow(html, what, opts) {
+    opts = opts || {};
+    $("printHost").innerHTML = html;
+    overlay('<h2 id="ovTitle">Imprimir</h2><p>' + what + "</p>" +
+      (opts.sheets ? '<label class="chk"><input id="prDg" type="checkbox"' + (opts.dg ? " checked" : "") + "> Incluir los diagramas de acordes</label>" : "") +
+      '<p><button type="button" id="prGo" class="primary">Imprimir</button> <button type="button" data-close>Cancelar</button></p>' +
+      '<p class="count">Se abrirá el diálogo de impresión del dispositivo: elige tu impresora wifi (en el iPhone, AirPrint). Desde ahí también puedes guardarlo como PDF.</p>', function (o, close) {
+      $("prGo").onclick = function () {
+        $("printHost").classList.toggle("nodg", !!opts.sheets && !$("prDg").checked);
+        close(); document.body.classList.add("printing");
+        setTimeout(function () { window.print(); }, 50);
+      };
+    });
+  }
+  window.addEventListener("afterprint", function () { document.body.classList.remove("printing"); });
+  function sheetHTML(id) {
+    var m = BY[id], s = songOf(id);
+    if (!m) return "";
+    if (!s) return '<article class="sheet"><h2 class="stitle">' + esc(m.title) + '</h2><p class="smeta">Ficha pendiente: aún no hay letra con acordes para esta canción.</p></article>';
+    return Render.renderSong(s, m, DB, []);
+  }
+  function printSongs(ids, what) {
+    var html = ids.map(function (id) { return '<section class="psheet">' + sheetHTML(id) + "</section>"; }).join("");
+    printNow(html, what, { sheets: true, dg: prefs.mode === "learn" });
+  }
+  /* ---------------------------------------------------------------- ayuda: «?» de cada pantalla, sección Ayuda y novedades */
+  function helpCtx() {
+    if (!$("tuner").hidden && Tuner.isOpen()) return "inicio";
+    if (!$("start").hidden) return "inicio";
+    if (!$("agenda").hidden) return "agenda";
+    if (!$("reader").hidden) return $("reader").classList.contains("studying") ? "estudio" : "ficha";
+    return tab === "admin" ? "admin" : "cancionero";
+  }
+  function showHelp(ctx) {
+    ctx = ctx || helpCtx();
+    overlay('<div class="helpov">' + Help.screen(ctx, "h2").replace("<h2>", '<h2 id="ovTitle">Ayuda · ') + "</div>" +
+      '<p><button type="button" id="hAll" class="primary">Toda la ayuda y preguntas frecuentes</button> <button type="button" data-close>Cerrar</button></p>', function (o, close) {
+      $("hAll").onclick = function () { close(); if (Tuner.isOpen()) Tuner.close(); tab = "help"; if (location.hash !== "#/") location.hash = "#/"; else renderHome(); window.scrollTo(0, 0); };
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-help]"); if (!b) return;
+    e.preventDefault(); $("rmenu").hidden = true; $("stMenu").hidden = true; showHelp();
+  });
+  function renderHelp() {
+    return "<h2>Ayuda</h2><p>Pulsa <b>?</b> en cualquier pantalla para ver su ayuda. Aquí tienes las preguntas frecuentes, la guía completa y las novedades.</p>" +
+      '<label for="hq">Buscar en las preguntas frecuentes</label><input id="hq" type="search" placeholder="Ej.: imprimir, micrófono, instalar" autocomplete="off">' +
+      '<div id="hFaq" class="hfaq">' + Help.faq("") + "</div>" +
+      '<h2>Guía por pantallas</h2><div class="hguidew">' + ["inicio", "cancionero", "ficha", "estudio"].concat(SESSION.role === "admin" ? ["admin"] : []).map(function (k) {
+        return '<details class="faq"><summary>' + Help.screen(k).match(/<h3>(.*?)<\/h3>/)[1] + "</summary>" + Help.screen(k).replace(/<h3>.*?<\/h3>/, "") + "</details>"; }).join("") + "</div>" +
+      '<p><button type="button" id="hPrint">Imprimir la guía</button></p>' +
+      "<h2>Novedades</h2>" + Help.news() +
+      '<p class="count">TunApp ' + APPVER + ". ¿Una duda que no está aquí? Pregunta en «Contactar».</p>";
+  }
+  function bindHelp() {
+    $("hq").oninput = function () { $("hFaq").innerHTML = Help.faq($("hq").value.trim()); };
+    $("hPrint").onclick = function () { printNow('<section class="psheet hprint">' + Help.guide() + "</section>", "Guía rápida de TunApp con las preguntas frecuentes."); };
+  }
+  /* Novedades: tras actualizar, una tarjeta en el inicio con lo que ha cambiado desde la última versión vista en este dispositivo. */
+  var NEWS_K = "derechoMurcia.news";
+  function maybeNews() {
+    var seen = lsGet(NEWS_K);
+    if (seen && Help.cmp(seen, Help.latest) >= 0) { $("newsCard").hidden = true; return; }
+    var from = seen || "1.5.9", html = Help.news(from);
+    if (!html) return;
+    $("newsWhat").textContent = "Versión " + Help.latest + " · toca para ver qué hay de nuevo";
+    $("newsCard").hidden = false;
+    var done = function () { lsSet(NEWS_K, Help.latest); $("newsCard").hidden = true; };
+    $("newsX").onclick = done;
+    $("newsOpen").onclick = function () {
+      done();
+      overlay('<h2 id="ovTitle">Novedades de TunApp</h2><div class="helpov">' + html + '</div><p><button type="button" data-close class="primary">Entendido</button> <button type="button" id="nHelp">Ver la ayuda</button></p>', function (o, close) {
+        $("nHelp").onclick = function () { close(); showHelp(); };
+      });
+    };
+  }
   function pwInput(id, extra) {
     return '<div class="pwrow"><input id="' + id + '" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"' + (extra || "") + '>' +
       '<button type="button" class="eye" data-for="' + id + '" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>';
@@ -221,11 +299,11 @@
     document.body.classList.remove("locked"); $("app").hidden = false;
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
-      overlay: overlay, toast: toast, esc: esc, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
+      overlay: overlay, toast: toast, esc: esc, printNow: printNow, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a && !a.paused) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
-    applyGlobal(); route();
+    applyGlobal(); route(); maybeNews();
     restoreDraft();
     loadExtra(false);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
@@ -342,10 +420,12 @@
     else if (tab === "chords") h = renderLibrary();
     else if (tab === "suggest") h = '<div id="sugBox"></div>';
     else if (tab === "settings") h = renderSettings();
+    else if (tab === "help") h = renderHelp();
     else if (tab === "admin" && SESSION.role === "admin") h = '<div id="admBox" class="adm"></div>';
     p.innerHTML = h;
     if (tab === "suggest") suggestForm($("sugBox"), "");
     if (tab === "settings") { bindSettings(); Media.bindSettings(renderHome); }
+    if (tab === "help") bindHelp();
     if (tab === "sets") bindSets();
     if (tab === "chords") qa(".lib .card", p).forEach(bindCard);
     if (tab === "admin" && SESSION.role === "admin") adminPanel($("admBox"));
@@ -377,7 +457,7 @@
           '<button type="button" class="mini danger" data-act="rm" data-s="' + si + '" data-k="' + k + '" aria-label="Quitar ' + esc(x.title) + '">✕</button></div>';
       });
       if (!s.items.length) h += '<p class="empty">Lista vacía.</p>';
-      h += '<p><button type="button" class="danger" data-act="del" data-s="' + si + '">Eliminar lista</button></p></details>';
+      h += '<p>' + (s.items.length ? '<button type="button" data-act="print" data-s="' + si + '">Imprimir la lista</button> ' : "") + '<button type="button" class="danger" data-act="del" data-s="' + si + '">Eliminar lista</button></p></details>';
     });
     return h;
   }
@@ -395,6 +475,7 @@
         if (a === "up" && k > 0) s.items.splice(k - 1, 0, s.items.splice(k, 1)[0]);
         else if (a === "down" && k < s.items.length - 1) s.items.splice(k + 1, 0, s.items.splice(k, 1)[0]);
         else if (a === "rm") s.items.splice(k, 1);
+        else if (a === "print") { printSongs(s.items, "Repertorio «" + esc(s.name) + "»: " + s.items.length + " canciones, cada una en su página."); return; }
         else if (a === "del") { if (!window.confirm("¿Eliminar la lista «" + s.name + "»? Las canciones no se borran.")) return; store.sets.splice(+b.dataset.s, 1); }
         save(); renderHome();
       };
@@ -482,6 +563,9 @@
       chk("night", "Modo nocturno") + chk("awake", "Mantener la pantalla encendida (si el dispositivo lo permite)") +
       chk("cols2", "Dos columnas en horizontal") + (SESSION.role === "admin" ? chk("review", "Marcar anclajes pendientes de revisión") : "") +
       '<p><button type="button" id="resetPrefs">Restablecer ajustes</button></p><p class="count">Restablecer no borra favoritas, progreso ni repertorios.</p><p id="setMsg" class="status"></p>' +
+      "<h2>Afinador</h2>" + '<label for="tuNamesSel">Nombres de las notas</label><select id="tuNamesSel">' +
+      [["both", "Inglés y español (E · Mi)"], ["es", "Solo español (Mi)"], ["en", "Solo inglés (E)"]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (Tuner.names() === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
       "<h2>Copia de seguridad</h2><p>Guarda tus ajustes, favoritas, progreso, repertorios y última canción para pasarlos a otro dispositivo.</p>" +
       '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
       '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
@@ -503,6 +587,7 @@
         $("setMsg").textContent = canPersist ? "Guardado." : "Aplicado (este navegador no permite guardar).";
       });
     });
+    $("tuNamesSel").onchange = function () { Tuner.setNames(this.value); $("setMsg").textContent = "Guardado."; };
     $("resetPrefs").onclick = function () { prefs = Object.assign({}, DEF); store.prefs = prefs; save(); applyGlobal(); renderHome(); $("setMsg").textContent = "Ajustes restablecidos. Favoritas, progreso y repertorios intactos."; };
     var msg = function (t, bad) { $("bkMsg").textContent = t; $("bkMsg").style.color = bad ? "#ff9aa0" : ""; };
     $("bkExp").onclick = function () { download("Derecho_Murcia_copia_" + new Date().toISOString().slice(0, 10) + ".json", backupText()); msg("Copia exportada. Si no ves la descarga, usa «Preparar y copiar texto»."); };
@@ -1156,6 +1241,7 @@
   $("szAuto").onclick = function () { prefs.fit = !prefs.fit; save(); applyReader(); };
   $("tunerBtn").onclick = function () { location.hash = "#/inicio"; };
   $("tTuner").onclick = function () { Tuner.open(); };
+  $("tPrint").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); };
   $("tMetro").onclick = function () { $("rmenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); Metro.open(); };
   var perfDiag = false;
   $("tDiag").onclick = function () { if (prefs.mode === "perform") perfDiag = !perfDiag; else { prefs.diagrams = !prefs.diagrams; save(); } applyReader(); };

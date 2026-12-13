@@ -107,3 +107,23 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **«Asentándose…»:** tras un golpe fuerte las cuerdas graves suenan hasta +15 cents y van bajando durante 1–2 s; mientras bajan no se aconseja aflojar. Avisos ámbar o rojo con cuerdas afinadas: de 97 a 7.
 - Corregido: con una lectura inestable lejos de la nota podía seguir en verde («Afinada»).
 - **Cuatro venezolano:** 1ª Si3, 2ª Fa#4, 3ª Re4, 4ª La3 (afinación re-entrante). En el inicio, las cuerdas se reparten en tantas columnas como tenga el instrumento.
+
+## Versión 1.7 (afinador renovado, notación y fondo)
+
+- **Afinador:** recuadro con la nota en grande en inglés («A») y debajo, pequeña, en español («La»); a su lado, el número de cuerda («1ª cuerda»); aguja en arco con la franja verde (±5 cents) y el mensaje con los cents («Afinada · +3 cents»). Todo el recuadro se colorea (verde, ámbar, rojo).
+- **Cuerdas:** dentro de cada recuadro, la nota en inglés y el número; encima y fuera, el nombre en español.
+- **Ajustes › Afinador › Nombres de las notas:** inglés y español (por defecto), solo español o solo inglés. Se guarda en cada dispositivo.
+- **Capa de fondo en el cancionero:** en tablet y ordenador (≥ 900 px), fija detrás de un panel oscuro; en el móvil, una franja arriba que se funde en negro. Nunca dentro de las fichas.
+
+## Versión 1.8 (imprimir y ayuda)
+
+- **Imprimir** (diálogo del sistema: AirPrint en el iPhone, servicio de impresión en Android, «Guardar como PDF» en el ordenador). A4, blanco y negro, sin cortar estrofas:
+  - Ficha: Aa › «Imprimir», con o sin diagramas.
+  - Partitura: modo estudio › ⋯ › «Imprimir» (todas las páginas del PDF, o la imagen).
+  - Repertorio: «Repertorios» › «Imprimir la lista» (cada canción en su página).
+  - Guía: Ayuda › «Imprimir la guía».
+- **Ayuda** (`js/help.js`, un único contenido para todo):
+  - Botón **?** en el inicio, en la cabecera del cancionero y en la ventana del afinador; «Ayuda» en Aa y en ⋯ del modo estudio. Muestra la ayuda de la pantalla en la que se está.
+  - Pestaña **Ayuda** del cancionero: preguntas frecuentes con buscador (sin tener en cuenta acentos), guía por pantallas (la de Administración solo para administradores), «Imprimir la guía» y novedades.
+  - **Novedades:** tras actualizar, una tarjeta en el inicio con lo nuevo desde la última versión vista en ese dispositivo (`derechoMurcia.news`). Para cada versión nueva hay que añadir su entrada en `NEWS` de `js/help.js`.
+- Pruebas: `tests/test_v18.py`.
