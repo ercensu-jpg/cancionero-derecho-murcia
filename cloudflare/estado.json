@@ -1,5 +1,5 @@
 {
- "fecha": "2026-12-13T20:31:19.873Z",
+ "fecha": "2026-12-13T21:05:58.035Z",
  "token_ok": true,
  "listar_ok": true,
  "almacenamiento": "existe",
@@ -10,5 +10,5 @@
  "url": "https://cancionero-dm.tuna-derecho-murcia.workers.dev",
  "ping": "{\"ok\":true,\"version\":\"2\"}",
  "subdominio": "",
- "registro": "\n ⛅️ wrangler 4.172.1 (update available 4.173.1)\n───────────────────────────────────────────────\n\nCloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md\nTotal Upload: 10.96 KiB / gzip: 3.52 KiB\nYour Worker has access to the following bindings:\nBinding                                                    Resource                  \nenv.BUCKET (cancionero-dm)                                 R2 Bucket                 \nenv.OWNER (\"ercensu-jpg\")                                  Environment Variable      \nenv.ALLOWED_ORIGINS (\"https://ercensu-jpg.github.io\")      Environment Variable      \n\nUploaded cancionero-dm (1.76 sec)\nDeployed cancionero-dm triggers (1.32 sec)\n  https://cancionero-dm.tuna-derecho-murcia.workers.dev\nCurrent Version ID: ***\n"
+ "registro": "\n ⛅️ wrangler 4.172.1 (update available 4.173.1)\n───────────────────────────────────────────────\n\nCloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md\nTotal Upload: 11.76 KiB / gzip: 3.73 KiB\nYour Worker has access to the following bindings:\nBinding                                                               Resource                  \nenv.BUCKET (cancionero-dm)                                            R2 Bucket                 \nenv.OWNER (\"ercensu-jpg\")                                             Environment Variable      \nenv.ALLOWED_ORIGINS (\"https://ercensu-jpg.github.io\")                 Environment Variable      \nenv.VAULT_URL (\"https://ercensu-jpg.github.io/cancion...\")            Environment Variable      \n\nUploaded cancionero-dm (1.94 sec)\nDeployed cancionero-dm triggers (0.30 sec)\n  https://cancionero-dm.tuna-derecho-murcia.workers.dev\nCurrent Version ID: ***\n"
 }
