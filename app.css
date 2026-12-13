@@ -288,7 +288,7 @@ body.start-on::before{content:"";position:fixed;inset:0;background:linear-gradie
 .tuner.embedded .tuhint{font-size:12px}
 .tuner.embedded .turef button{min-height:38px}
 .tuner.embedded .tudial{height:56px}
-.tuner.embedded .tustrings{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:6px}
+.tuner.embedded .tustrings{gap:6px}
 .tuner.embedded .tustrings button{min-height:48px;font-size:16px;border-radius:10px;background:rgba(36,36,36,.85)}
 .tuner.embedded .tumodes button{min-height:40px}
 .tuner.embedded:not(.listening) .tunote,.tuner.embedded:not(.listening) .tudial{opacity:.45}
@@ -551,3 +551,4 @@ body.tuning{overflow:hidden}
 .tumsg.ok{color:#3ddc6a}.tumsg.near{color:#f2c14e}.tumsg.far{color:#ff6b72}
 .tudial{height:80px}
 #tuErr:empty{display:none}
+.tudial.settle .tuneedle{background:#fff}.tumsg.settle{color:#c9c9c9}

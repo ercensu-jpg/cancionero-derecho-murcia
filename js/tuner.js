@@ -1,5 +1,6 @@
 /* Afinador: escucha por el micrófono y detecta la nota (algoritmo YIN) en el propio dispositivo, sin conexión.
- * Bandurria (1ª La 440 · La Mi Si Fa# Do# Sol#), laúd (las mismas, una octava más grave), guitarra, contrabajo y cromático.
+ * Bandurria (1ª La 440 · La Mi Si Fa# Do# Sol#), laúd (las mismas, una octava más grave), guitarra, contrabajo,
+ * cuatro venezolano (1ª Si3 · Fa#4 · Re4 · La3) y cromático.
  * Modo automático (reconoce la cuerda) o manual (escucha solo la elegida). La de referencia ajustable (438–445 Hz).
  * Dos formas de mostrarse: incrustado en la pantalla de inicio (escucha solo al pulsar «Empezar a afinar») o como
  * ventana sobre una canción (empieza a escuchar al abrirse). Mientras escucha, la pantalla se mantiene encendida. */
@@ -14,6 +15,8 @@
     laud: { name: "Laúd", strings: [57, 52, 47, 42, 37, 32], min: 45, max: 700, pairs: true },
     guitarra: { name: "Guitarra", strings: [64, 59, 55, 50, 45, 40], min: 70, max: 1000 },
     contrabajo: { name: "Contrabajo", strings: [43, 38, 33, 28], min: 35, max: 300 },
+    // cuatro venezolano: 1ª Si3, 2ª Fa#4, 3ª Re4, 4ª La3 (afinación re-entrante: la 1ª es más grave que la 2ª y la 3ª)
+    cuatro: { name: "Cuatro venezolano", chip: "Cuatro", strings: [59, 66, 62, 57], min: 150, max: 1200 },
     cromatico: { name: "Cromático (cualquier nota)", chip: "Cromático", strings: [], min: 50, max: 1500 }
   };
   var $ = function (id) { return document.getElementById(id); };
@@ -36,6 +39,10 @@
     var tau = -1;
     for (t = tmin; t <= tmax; t++) if (cm[t] < 0.12) { while (t + 1 <= tmax && cm[t + 1] < cm[t]) t++; tau = t; break; }
     if (tau < 0) return 0;
+    // octava por debajo: si a mitad de periodo también hay un mínimo claro, la nota real es esa (una octava más aguda)
+    var h = Math.round(tau / 2), hb = -1;
+    for (t = Math.max(tmin, h - 2); t <= Math.min(tmax - 1, h + 2); t++) if (hb < 0 || cm[t] < cm[hb]) hb = t;
+    if (hb > 1 && cm[hb] < 0.2 && cm[hb] <= cm[hb - 1] && cm[hb] <= cm[hb + 1]) tau = hb;
     var a = cm[tau - 1], b = cm[tau], c = tau + 1 <= tmax ? cm[tau + 1] : b, den = a + c - 2 * b;
     var better = den ? tau + (a - c) / (2 * den) : tau;
     yin.conf = b;   // 0 = nota muy clara; cerca de 0,12 = dudosa
@@ -45,20 +52,23 @@
      de las últimas ~0,35 s, se suaviza el movimiento y el veredicto solo cambia cuando la lectura lleva un rato estable.
      Cuando la cuerda se apaga, se mantiene la última lectura buena unos segundos. */
   var ATTACK = 200, WIN = 350, HOLD = 2500;
-  var lastRms = 0, onsetAt = 0, reads = [], smooth = null, lastGood = 0, verdict = "", vSince = 0, okSince = 0, target = null;
+  var lastRms = 0, onsetAt = 0, reads = [], smooth = null, lastGood = 0, verdict = "", vSince = 0, okSince = 0, target = null, peak = 0, seen = false, good = null, settling = false;
   function now() { return performance.now(); }
   function tick() {
     if (!an) return;
     an.getFloatTimeDomainData(buf);
     var rms = 0; for (var i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length);
     var t = now(), I = INST[st.inst];
-    if (rms > 0.006 && rms > lastRms * 1.8) { onsetAt = t; reads = []; }        // cuerda recién pulsada
-    lastRms = lastRms * 0.6 + rms * 0.4;
+    if (rms > 0.006 && rms > lastRms * 1.8) { onsetAt = t; reads = []; peak = rms; seen = false; settling = false; }        // cuerda recién pulsada
+    lastRms = lastRms * 0.6 + rms * 0.4; peak = Math.max(peak, rms);
     var f = 0;
-    if (rms > 0.006 && t - onsetAt > ATTACK) { f = yin(buf, ctx.sampleRate, I.min, I.max); if (f && yin.conf > 0.1) f = 0; }
+    // cola de la nota (por debajo del 12 % del golpe): ahí domina un armónico y la lectura engaña; se mantiene la última buena
+    if (rms > 0.006 && rms > peak * 0.12 && t - onsetAt > ATTACK) { f = yin(buf, ctx.sampleRate, I.min, I.max); if (f && yin.conf > 0.1) f = 0; }
     if (f) {
       var midi = 69 + 12 * Math.log2(f / st.ref);
-      reads.push({ t: t, m: midi });
+      // sin pulsar de nuevo, un salto a la octava, la quinta de la octava o la doble octava es un armónico de la misma cuerda
+      if (seen && smooth !== null && [12, 19, 24, 28].some(function (k) { return Math.abs(midi - smooth - k) < 0.5; })) midi = null;
+      if (midi !== null) reads.push({ t: t, m: midi });
     }
     reads = reads.filter(function (r) { return t - r.t <= WIN; });
     if (reads.length >= 3) {
@@ -68,10 +78,21 @@
       var avg = near.reduce(function (a, b) { return a + b; }, 0) / near.length;
       if (smooth === null || Math.abs(avg - smooth) > 0.7) smooth = avg; else smooth += (avg - smooth) * 0.3;
       var sd = Math.sqrt(near.reduce(function (a, b) { return a + (b - avg) * (b - avg); }, 0) / near.length) * 100;
-      lastGood = t;
-      show(smooth, sd < 6 && near.length >= 4, false);
-    } else if (smooth !== null && t - lastGood < HOLD) show(smooth, true, true);
-    else { smooth = null; target = null; idle(rms); }
+      var stable = sd < 6 && near.length >= 4;
+      if (sd < 12 && near.length >= 4) seen = true;
+      // pendiente (cents/s): justo después de un golpe fuerte la cuerda suena alta y va bajando; mientras baja, no se
+      // aconseja aflojar (se avisa de que se está asentando)
+      var nr = reads.filter(function (r) { return Math.abs(r.m - med) < 0.4; }), mt = 0, mm = 0, sxy = 0, sxx = 0;
+      nr.forEach(function (r) { mt += r.t; mm += r.m; }); mt /= nr.length; mm /= nr.length;
+      nr.forEach(function (r) { sxy += (r.t - mt) * (r.m - mm); sxx += (r.t - mt) * (r.t - mt); });
+      var slope = sxx ? sxy / sxx * 100000 : 0;
+      settling = t - onsetAt < 3000 && (settling ? slope < -1.5 : slope < -4);   // con histéresis, para que no parpadee
+      // no se enseña nada hasta que la lectura se asienta (la voz o un ruido nunca llegan a asentarse)
+      if (seen) { lastGood = t; good = smooth; show(smooth, stable, false); }
+      else if (good !== null && t - lastGood < HOLD) show(good, true, true);
+      else idle(rms);
+    } else if (good !== null && t - lastGood < HOLD) show(good, true, true);
+    else { smooth = null; good = null; target = null; idle(rms); }
   }
   /* Qué nota se busca y a cuántos cents está (midi con decimales). */
   function judge(midi) {
@@ -98,13 +119,14 @@
     // veredicto con histéresis: para entrar en verde, ±5 cents durante 0,3 s; para salir, más de ±8
     var v = verdict === "ok" ? (a <= 8 ? "ok" : a <= 15 ? "near" : "far") : (a <= 5 ? (okSince ? (t - okSince >= 300 ? "ok" : verdict || "near") : "near") : a <= 15 ? "near" : "far");
     okSince = a <= 5 ? (okSince || t) : 0;
-    if (!stable && !held && verdict) v = verdict;                       // inestable: se mantiene el veredicto anterior
+    if (!stable && !held && verdict && a <= 15) v = verdict;            // inestable pero cerca: se mantiene el veredicto anterior
+    if (settling && !held && j.cents > 0 && v !== "ok") v = "settle";    // bajando tras el golpe: aún no se juzga
     if (v !== verdict) { verdict = v; vSince = t; }
     $("tuNote").innerHTML = n.es + "<small>" + n.en + n.oct + "</small>";
     $("tuHz").textContent = (st.ref * Math.pow(2, (midi - 69) / 12)).toFixed(1) + " Hz · " + (j.cents > 0 ? "+" : "") + Math.round(j.cents) + " cents" + (held ? " · última lectura" : "");
     $("tuNeedle").style.left = (50 + c) + "%";
     $("tuDial").className = "tudial " + (verdict || "near") + (held ? " held" : "");
-    var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "✓ Afinada" :
+    var msg = !stable && !held && !verdict ? "Escuchando…" : verdict === "ok" ? "✓ Afinada" : verdict === "settle" ? "Asentándose…" :
       a > 50 ? (j.cents > 0 ? "Muy alta: afloja" : "Muy baja: aprieta") : j.cents > 0 ? "Alta: afloja un poco" : "Baja: aprieta un poco";
     $("tuMsg").textContent = msg; $("tuMsg").className = "tumsg " + (verdict || "");
     marks(j.idx); if (j.idx >= 0 && j.idx !== lastIdx) { lastIdx = j.idx; toneLabel(); }
@@ -116,7 +138,7 @@
     $("tuStrings").innerHTML = I.strings.map(function (m, i) {
       var n = nameOf(m); return '<button type="button" data-i="' + i + '" aria-pressed="' + (st.mode === "manual" && st.str === i ? "true" : "false") + '"><small>' + (i + 1) + "ª</small>" + n.es + "<small>" + n.en + n.oct + "</small></button>";
     }).join("");
-    $("tuStrings").style.gridTemplateColumns = "repeat(" + (I.strings.length === 6 ? 3 : Math.max(1, I.strings.length)) + ", minmax(0, 1fr))";
+    var nS = I.strings.length; $("tuStrings").style.gridTemplateColumns = "repeat(" + (nS === 6 && !embedded ? 3 : Math.max(1, nS)) + ", minmax(0, 1fr))";
     $("tuStrings").hidden = !I.strings.length; $("tuModes").hidden = !I.strings.length;
     $("tuPairs").hidden = !I.pairs;
     Array.prototype.forEach.call(document.querySelectorAll("#tuStrings button"), function (b) {
@@ -190,7 +212,7 @@
   }
   /* Suelta el micrófono (sin tocar la nota de referencia). */
   function release() {
-    clearInterval(timer); timer = 0; hist = []; smooth = null; reads = [];
+    clearInterval(timer); timer = 0; hist = []; smooth = null; good = null; reads = [];
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; an = null;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* nada */ }
     awake(false); liveUI();
@@ -223,7 +245,7 @@
     if (onOpen) onOpen();
     var el = $("tuner");
     if (embedded) { stop(); embedded = false; el.classList.remove("embedded"); if (home) home.parentNode.insertBefore(el, home); }
-    el.hidden = false; document.body.classList.add("tuning"); ui(); smooth = null; reads = []; idle(0); start();
+    el.hidden = false; document.body.classList.add("tuning"); ui(); smooth = null; good = null; reads = []; idle(0); start();
     $("tuClose").focus();
   }
   function close() { stop(); $("tuner").hidden = true; document.body.classList.remove("tuning"); }
@@ -240,7 +262,7 @@
   function bind() {
     var sel = $("tuInst");
     sel.innerHTML = Object.keys(INST).map(function (k) { return '<option value="' + k + '">' + INST[k].name + "</option>"; }).join("");
-    sel.onchange = function () { st.inst = sel.value; st.str = 0; lastIdx = -1; save(); reads = []; smooth = null; target = null; ui(); };
+    sel.onchange = function () { st.inst = sel.value; st.str = 0; lastIdx = -1; save(); reads = []; smooth = null; good = null; target = null; ui(); };
     $("tuAuto").onclick = function () { st.mode = "auto"; save(); ui(); };
     $("tuMan").onclick = function () { st.mode = "manual"; save(); ui(); };
     $("tuRefDown").onclick = function () { st.ref = Math.max(430, st.ref - 1); save(); ui(); };

@@ -97,3 +97,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Móvil en horizontal (modo estudio):** cabecera de una fila (título y «Ver» juntos), reproductor de una fila; ⋯ abre audio, A–B y velocidad en un panel flotante que se cierra al tocar fuera y no se recuerda abierto; ⌄ esconde el reproductor en un botón ▶ flotante (con ⌃ para recuperarlo); al bajar por la partitura se esconden cabecera y reproductor, y al subir vuelven.
 - Imágenes: `img/capa.webp` (carga, acceso e inicio) e `img/ronda.webp` (agenda).
 - Pruebas: `tests/test_v16.py` (carga, acceso, inicio, afinador con pantalla encendida y sesión de audio simuladas, agenda, horizontal).
+
+## Versión 1.6.1 (afinador con grabación real de guitarra)
+
+- Probado con una grabación real de guitarra (6 cuerdas, voz entre medias y ajustes de clavija), guardada fuera del repositorio en `private/grabaciones/` y convertida en prueba permanente (`tests/test_tuner_real.py`).
+- **No muestra lecturas mientras se habla:** solo enseña la nota cuando la lectura se asienta (la voz nunca se asienta). Lecturas falsas entre pulsaciones: de 120 a 7.
+- **Final de la nota:** cuando la cuerda se apaga (por debajo del 12 % del golpe) se mantiene la última lectura buena; antes, el armónico de la cola podía hacer saltar a otra cuerda (La2 → Mi4).
+- **Sin pulsar de nuevo, un salto a la octava, la quinta de la octava o la doble octava se trata como armónico** de la misma cuerda; y si a mitad de periodo hay un mínimo claro, se toma la octava de arriba (evita leer Si2 en lugar de Si3).
+- **«Asentándose…»:** tras un golpe fuerte las cuerdas graves suenan hasta +15 cents y van bajando durante 1–2 s; mientras bajan no se aconseja aflojar. Avisos ámbar o rojo con cuerdas afinadas: de 97 a 7.
+- Corregido: con una lectura inestable lejos de la nota podía seguir en verde («Afinada»).
+- **Cuatro venezolano:** 1ª Si3, 2ª Fa#4, 3ª Re4, 4ª La3 (afinación re-entrante). En el inicio, las cuerdas se reparten en tantas columnas como tenga el instrumento.
