@@ -46,7 +46,7 @@ with sync_playwright() as p:
     pg.goto(URL); pg.wait_for_timeout(2800); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(2500)
 
     # ------------------------------------------------------------ novedades
-    check("novedades: tarjeta en el inicio tras actualizar", pg.is_visible("#newsCard") and "1.8" in pg.inner_text("#newsCard"))
+    check("novedades: tarjeta en el inicio tras actualizar", pg.is_visible("#newsCard") and pg.evaluate("Help.latest") in pg.inner_text("#newsCard"))
     pg.click("#newsOpen"); pg.wait_for_timeout(300)
     t = pg.inner_text("#overlay")
     check("novedades: muestra 1.8, 1.7, 1.6.1 y 1.6", all(("Versión " + v) in t for v in ["1.8", "1.7", "1.6.1", "1.6"]), t[:120])
@@ -61,13 +61,14 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ afinador renovado
     pg.click("#tuChips button[data-k='bandurria']"); pg.wait_for_timeout(150)
-    ses = [x.strip() for x in pg.locator("#tuStrings .tuses").all_inner_texts()]
-    btn = [x.split("\n") for x in pg.locator("#tuStrings button").all_inner_texts()]
+    ses = pg.evaluate("[...document.querySelectorAll('#tuStrings .tuses')].map(x=>x.textContent.trim())")
+    btn = pg.evaluate("[...document.querySelectorAll('#tuStrings button')].map(b=>[b.querySelector('b').textContent,b.querySelector('small').textContent])")
     check("cuerdas: español encima y fuera (La Mi Si Fa# Do# Sol#)", ses == ["La", "Mi", "Si", "Fa#", "Do#", "Sol#"], ses)
     check("cuerdas: inglés grande dentro con el número (A 1ª … G# 6ª)", btn == [["A", "1ª"], ["E", "2ª"], ["B", "3ª"], ["F#", "4ª"], ["C#", "5ª"], ["G#", "6ª"]], btn)
+    pg.click("#tuStart"); pg.wait_for_timeout(300)
     cs = pg.evaluate("[...document.querySelectorAll('#tuStrings .tuscol')].map(c=>{const a=c.querySelector('.tuses').getBoundingClientRect(),b=c.querySelector('button').getBoundingClientRect();return a.bottom<=b.top+1})")
     check("cuerdas: el nombre español queda fuera del recuadro, encima", all(cs), cs)
-    pg.click("#tuStart"); pg.wait_for_timeout(2500)
+    pg.wait_for_timeout(2300)
     note = pg.inner_text("#tuNote").split("\n")
     check("nota grande en inglés (A) y debajo, pequeña, en español (La)", note == ["A", "La"], note)
     nb = pg.evaluate("(()=>{const n=document.getElementById('tuNote').getBoundingClientRect(),s=document.querySelector('#tuNote small').getBoundingClientRect(),d=document.getElementById('tuDial').getBoundingClientRect();return {below:s.top>=n.top+30,inside:s.bottom<=d.bottom&&s.top>=d.top,big:parseFloat(getComputedStyle(document.getElementById('tuNote')).fontSize),small:parseFloat(getComputedStyle(document.querySelector('#tuNote small')).fontSize)}})()")
@@ -87,12 +88,14 @@ with sync_playwright() as p:
     pg.click("button[data-tab='settings']"); pg.wait_for_timeout(300)
     check("Ajustes › Afinador › Nombres de las notas (3 opciones)", pg.evaluate("document.getElementById('tuNamesSel').options.length") == 3)
     pg.select_option("#tuNamesSel", "es"); pg.click("#toStart"); pg.wait_for_timeout(400)
-    check("solo español: cuerdas «La Mi Si…» sin nombre encima", [x.split("\n")[0] for x in pg.locator("#tuStrings button").all_inner_texts()][:3] == ["La", "Mi", "Si"] and not pg.is_visible("#tuStrings .tuses"))
+    pg.click("#tuStart"); pg.wait_for_timeout(300)
+    check("solo español: cuerdas «La Mi Si…» sin nombre encima", [x[0] for x in pg.evaluate("[...document.querySelectorAll('#tuStrings button')].map(b=>[b.querySelector('b').textContent,b.querySelector('small').textContent])")][:3] == ["La", "Mi", "Si"] and not pg.is_visible("#tuStrings .tuses"))
+    pg.click("#tuStart"); pg.wait_for_timeout(200)
     pg.click("#tuStart"); pg.wait_for_timeout(2000)
     check("solo español: nota grande «La» sin nombre debajo", pg.inner_text("#tuNote").strip() == "La", pg.inner_text("#tuNote"))
     pg.click("#tuStart"); pg.wait_for_timeout(200)
     pg.evaluate("Tuner.setNames('en')"); pg.wait_for_timeout(200)
-    check("solo inglés: cuerdas «A E B…» y «Oír A (1ª)»", [x.split("\n")[0] for x in pg.locator("#tuStrings button").all_inner_texts()][:3] == ["A", "E", "B"] and pg.inner_text("#tuTone").strip() == "♪ Oír A (1ª)", pg.inner_text("#tuTone"))
+    check("solo inglés: cuerdas «A E B…» y «Oír A (1ª)»", [x[0] for x in pg.evaluate("[...document.querySelectorAll('#tuStrings button')].map(b=>[b.querySelector('b').textContent,b.querySelector('small').textContent])")][:3] == ["A", "E", "B"] and pg.inner_text("#tuTone").strip() == "♪ Oír A (1ª)", pg.inner_text("#tuTone"))
     pg.reload(); pg.wait_for_timeout(3000)
     check("el ajuste se recuerda", pg.evaluate("Tuner.names()") == "en")
     pg.evaluate("Tuner.setNames('both')")

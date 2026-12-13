@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.8.2";
+  var APPVER = "1.9.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -210,7 +210,7 @@
   function helpCtx() {
     if (!$("tuner").hidden && Tuner.isOpen()) return "inicio";
     if (!$("start").hidden) return "inicio";
-    if (!$("agenda").hidden) return "agenda";
+    if (!$("agenda").hidden) return /^#\/ensayos/.test(location.hash) ? "ensayos" : "eventos";
     if (!$("reader").hidden) return $("reader").classList.contains("studying") ? "estudio" : "ficha";
     return tab === "admin" ? "admin" : "cancionero";
   }
@@ -229,7 +229,7 @@
     return "<h2>Ayuda</h2><p>Pulsa <b>?</b> en cualquier pantalla para ver su ayuda. Aquí tienes las preguntas frecuentes, la guía completa y las novedades.</p>" +
       '<label for="hq">Buscar en las preguntas frecuentes</label><input id="hq" type="search" placeholder="Ej.: imprimir, micrófono, instalar" autocomplete="off">' +
       '<div id="hFaq" class="hfaq">' + Help.faq("") + "</div>" +
-      '<h2>Guía por pantallas</h2><div class="hguidew">' + ["inicio", "cancionero", "ficha", "estudio"].concat(SESSION.role === "admin" ? ["admin"] : []).map(function (k) {
+      '<h2>Guía por pantallas</h2><div class="hguidew">' + ["inicio", "ensayos", "eventos", "cancionero", "ficha", "estudio"].concat(SESSION.role === "admin" ? ["admin"] : []).map(function (k) {
         return '<details class="faq"><summary>' + Help.screen(k).match(/<h3>(.*?)<\/h3>/)[1] + "</summary>" + Help.screen(k).replace(/<h3>.*?<\/h3>/, "") + "</details>"; }).join("") + "</div>" +
       '<p><button type="button" id="hPrint">Imprimir la guía</button></p>' +
       "<h2>Novedades</h2>" + Help.news() +
@@ -302,6 +302,8 @@
       overlay: overlay, toast: toast, esc: esc, printNow: printNow, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
+      Agenda.init({ media: Media, toast: toast, overlay: overlay, songTitle: function (id) { return BY[id] ? BY[id].title : ""; },
+        songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a && !a.paused) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
     restoreDraft();
@@ -309,7 +311,7 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
-    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave();
+    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset();
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -1204,7 +1206,7 @@
     if (Tuner.isOpen()) Tuner.close();
     current = ""; $("rmenu").hidden = true;
     screen(which);
-    if (which === "start") Tuner.embed($("tunerSlot"));
+    if (which === "start") { Tuner.embed($("tunerSlot")); Agenda.renderNext($("nextEv")); Agenda.load(); }
     window.scrollTo(0, 0); syncAwake();
   }
   function showHome() {
@@ -1220,7 +1222,7 @@
     var m = /^#\/c\/([a-z0-9-]+)(?:\?(.*))?$/.exec(location.hash);
     if (m && BY[m[1]]) openSong(m[1], m[2]);
     else if (location.hash === "#/inicio") showStart("start");
-    else if (location.hash === "#/agenda") showStart("agenda");
+    else if (/^#\/(ensayos|eventos|ev\/[\w-]+)$/.test(location.hash)) { showStart("agenda"); Agenda.route(location.hash); }
     else showHome();
   }
   function step(d) { var sq = seq(), i = sq.ids.indexOf(current) + d; if (i >= 0 && i < sq.ids.length) go(sq.ids[i], ctx); }

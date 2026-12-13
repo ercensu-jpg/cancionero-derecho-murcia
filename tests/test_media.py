@@ -59,7 +59,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "favicon" not in m.text and "status of 401" not in m.text else None)
     httpbad = []   # respuestas de error del almacenamiento (salvo la clave de colaborador mala, que es a propósito)
-    pg.on("response", lambda r: httpbad.append((r.status, r.url)) if r.url.startswith(API) and r.status >= 400 and not r.url.endswith("/me") and not (r.status == 401 and r.url.endswith("/index") and not activated[0]) else None)
+    pg.on("response", lambda r: httpbad.append((r.status, r.url)) if r.url.startswith(API) and r.status >= 400 and not r.url.endswith("/me") and not (r.status == 401 and (r.url.endswith("/index") or r.url.endswith("/agenda")) and not activated[0]) else None)
     activated = [False]   # antes de que el administrador active el acceso, la lectura da 401 (es lo esperado)
     pg.on("dialog", lambda d: d.accept())
 

@@ -1000,6 +1000,7 @@
   window.Media = { printDoc: printDoc,
     enabled: function () { return !!API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
+    api: api, seal: seal, unseal: open, registerRead: registerRead,
     who: function () { return lsGet(NAME) || ""; },
     init: function (ctx) { X = ctx; bindPlayer(); },
     song: setSong,

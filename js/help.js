@@ -11,7 +11,8 @@
       "Automático reconoce la cuerda que tocas. Manual: toca un recuadro de cuerda para afinar solo esa.",
       "«♪ Oír…» hace sonar la nota de referencia por el altavoz. Mientras suena, el afinador no escucha.",
       "Bandurria y laúd tienen órdenes dobles: pulsa una cuerda cada vez.",
-      "Abajo: «Cancionero» abre las canciones; «Agenda y avisos» llegará pronto."
+      "Debajo del afinador, los 3 próximos ensayos o eventos: toca uno para ver su ficha.",
+      "Abajo: «Ensayos», «Eventos» y «Cancionero»."
     ] },
     cancionero: { t: "Cancionero", items: [
       "Busca por título o recorre «Todas A–Z», «Grupos» (el orden para aprender), «Favoritas» o «Repertorios».",
@@ -43,9 +44,18 @@
       "«Audios y documentos»: clave de colaborador, solicitudes de borrado y papelera (30 días).",
       "Lo que publiques llega a todos en un minuto; cada móvil verá «Hay una versión nueva»."
     ] },
-    agenda: { t: "Agenda y avisos", items: [
-      "Muy pronto: ensayos, actuaciones, certámenes, rondas, embarques y contratos, con quién va y quién no.",
-      "Mientras tanto, los avisos siguen por el grupo de WhatsApp."
+    ensayos: { t: "Ensayos", items: [
+      "Los ensayos de las próximas semanas, por fecha. El horario habitual (jueves 21:15 en el Centro Cultural de El Palmar) genera solo los ensayos: cada semana aparece el siguiente.",
+      "Toca un ensayo para ver día, hora, lugar (con «Abrir en Mapas»), las canciones que se van a ver y los comentarios. Cada canción abre su ficha con letra, acordes, audios y partituras.",
+      "Un ensayo cancelado aparece marcado «Cancelado».",
+      "Los ensayos ya pasados están al final, en «Ver pasados».",
+      "Colaboradores y administradores: «Editar» un ensayo concreto (hora, lugar, canciones, comentarios), «Cancelar este ensayo», «+ Ensayo extra» o «Cambiar el horario habitual»."
+    ] },
+    eventos: { t: "Eventos", items: [
+      "Actuaciones, certámenes, rondas, embarques, contratos y otros, ordenados por fecha y hora. Filtra por tipo con los botones de arriba.",
+      "Toca un evento para ver su ficha: fecha, hora, lugar (con «Abrir en Mapas»), descripción, canciones y comentarios.",
+      "Los eventos pasados están al final, en «Ver pasados».",
+      "Colaboradores y administradores: «+ Nuevo evento», y «Editar» o «Borrar» desde su ficha."
     ] }
   };
   var FAQ = [
@@ -63,10 +73,14 @@
     { q: "¿Cómo subo un audio o una partitura?", a: "Necesitas la clave de colaborador (pídesela al administrador; se guarda en Ajustes). Luego, en el modo estudio de la canción, ⋯ › «Subir». Lo que subas se ve al momento; solo el administrador puede borrar." },
     { q: "¿Cómo sugiero una corrección en una canción?", a: "En la ficha, Aa › «Sugerir cambio»: escribes qué habría que corregir y se envía por WhatsApp al administrador, con el nombre de la canción." },
     { q: "Voy a cambiar de móvil, ¿pierdo mis favoritas?", a: "No si haces una copia: Ajustes › Copia de seguridad › «Exportar archivo» (o copiar el texto) y en el móvil nuevo «Importar archivo». Incluye ajustes, favoritas, progreso y repertorios." },
+    { q: "¿Cuándo es el próximo ensayo?", a: "En el inicio, debajo del afinador, salen los 3 próximos ensayos o eventos. «Ensayos» tiene la lista completa de las próximas semanas, con las canciones de cada ensayo." },
+    { q: "¿Quién puede añadir o cambiar ensayos y eventos?", a: "Los colaboradores (con la clave de colaborador en Ajustes) y los administradores. Los cambios los ve toda la tuna al momento." },
+    { q: "¿Cómo cierro sesión?", a: "Cancionero › Ajustes › al final, «Sesión» › «Cerrar sesión en este dispositivo». Tus favoritas y ajustes se conservan." },
     { q: "¿Cómo actualizo la app?", a: "Cuando hay versión nueva aparece «Hay una versión nueva de la aplicación»: tócalo. Si no aparece, cierra la app del todo y vuelve a abrirla." },
     { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "1.9", items: ["Agenda: en el inicio, los 3 próximos ensayos o eventos; botones «Ensayos» y «Eventos».", "Cada ensayo con su día, hora, lugar y las canciones que se van a ver, con acceso directo a su ficha y audios.", "Colaboradores y administradores pueden crear, editar y cancelar ensayos y eventos."] },
     { v: "1.8.2", items: ["Afinador en Android con Chrome: ahora funciona aunque el micrófono llegue muy flojo (se adapta al ruido de fondo).", "Con Edge en Android, si un audio no suena, la app lo dice claro: instálala con Chrome."] },
     { v: "1.8.1", items: ["Audios del modo estudio en Android con Edge: si el navegador no abre un audio, la app lo intenta en un modo compatible; si aun así no puede, lo explica y deja descargarlo.", "Afinador en Android con Chrome: si no le llega sonido del micrófono, lo reintenta solo y, si sigue sin sonido, lo avisa. Nueva barrita de nivel para ver que el micrófono te oye."] },
     { v: "1.8", items: ["Imprimir fichas, partituras y repertorios en tu impresora (AirPrint en el iPhone).", "Ayuda en cada pantalla con el botón «?», estas novedades y preguntas frecuentes."] },
@@ -93,7 +107,7 @@
   function cmp(a, b) { var x = a.split(".").map(Number), y = b.split(".").map(Number); for (var i = 0; i < 3; i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; }
   /* Guía completa (para la sección Ayuda y para imprimir). */
   function guideHTML() {
-    return '<section class="hguide"><h2>Guía rápida de TunApp</h2>' + ["inicio", "cancionero", "ficha", "estudio"].map(function (k) { return screenHTML(k); }).join("") +
+    return '<section class="hguide"><h2>Guía rápida de TunApp</h2>' + ["inicio", "ensayos", "eventos", "cancionero", "ficha", "estudio"].map(function (k) { return screenHTML(k); }).join("") +
       "<h2>Preguntas frecuentes</h2>" + FAQ.map(function (f) { return '<p class="pq"><b>' + esc(f.q) + "</b><br>" + esc(f.a) + "</p>"; }).join("") + "</section>";
   }
   window.Help = { screen: screenHTML, faq: faqHTML, news: newsHTML, guide: guideHTML, latest: NEWS[0].v, cmp: cmp, has: function (k) { return !!SCREENS[k]; } };

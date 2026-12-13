@@ -107,5 +107,22 @@ check("colab no sustituye la del admin", (await call("PUT", "/item/" + sid, COLL
 check("usuario no sustituye", (await call("PUT", "/item/" + sid, READ, sdata, metaR("s"))).s === 403);
 check("no se sustituye un audio", (await call("PUT", "/item/" + id1, ADMIN, sdata, metaR("a"))).s >= 400);
 check("sustituir algo que no existe 404", (await call("PUT", "/item/" + rid() + rid(), ADMIN, sdata, metaR("s"))).s === 404);
+// Agenda
+let ag = await call("GET", "/agenda", READ);
+check("agenda vacía: versión 0", ag.s === 200 && ag.j.v === 0, ag.j);
+check("agenda: usuario no escribe", (await call("PUT", "/agenda", READ, { base: 0, box: box() })).s === 403);
+check("agenda: sin credencial 401", (await call("PUT", "/agenda", null, { base: 0, box: box() })).s === 401);
+let aw = await call("PUT", "/agenda", COLLAB, { base: 0, box: box() });
+check("agenda: colaborador escribe (v1)", aw.s === 200 && aw.j.v === 1, aw.j);
+const bx = box();
+aw = await call("PUT", "/agenda", ADMIN, { base: 1, box: bx });
+check("agenda: admin escribe (v2)", aw.s === 200 && aw.j.v === 2, aw.j);
+aw = await call("PUT", "/agenda", COLLAB, { base: 1, box: box() });
+check("agenda: versión antigua 409 con la actual", aw.s === 409 && aw.j.current.v === 2 && aw.j.current.box.ct === bx.ct, aw.j);
+check("agenda: datos malos 400", (await call("PUT", "/agenda", ADMIN, { base: 2, box: { iv: 1 } })).s === 400);
+check("agenda: demasiado grande 400", (await call("PUT", "/agenda", ADMIN, { base: 2, box: { iv: "x", ct: "a".repeat(800001) } })).s === 400);
+ag = await call("GET", "/agenda", READ);
+check("agenda: la lee un usuario", ag.s === 200 && ag.j.v === 2 && ag.j.box.ct === bx.ct && ag.j.by === "a", ag.j);
+check("agenda: DELETE no permitido", (await call("DELETE", "/agenda", ADMIN)).s === 405);
 console.log(`Worker: ${ok} correctas, ${bad} fallos`);
 process.exit(bad ? 1 : 0);

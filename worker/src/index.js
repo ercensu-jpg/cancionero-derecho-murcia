@@ -10,6 +10,7 @@
  *   g:<token de GitHub>    — administrador: se comprueba con GitHub que el token es del dueño del repositorio.
  *
  * Objetos en R2:  f/<id> (archivo cifrado)  ·  m/<id>.json (datos)  ·  sys/index.json (índice)  ·  sys/auth.json (hashes)
+ *                 sys/agenda.json (agenda cifrada: ensayos y eventos; versión v)  ·  sys/agenda-prev.json (la anterior)
  */
 const MB = 1024 * 1024;
 const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096, s: 1 * MB };   // + margen del cifrado; s = canción (JSON)
@@ -17,7 +18,8 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "1";
+const VERSION = "2";
+const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 
 const te = new TextEncoder();
 async function sha(s) {
@@ -127,6 +129,24 @@ export default {
           await putJSON(env, "sys/auth.json", auth);
           return json({ read: auth.read.length, collab: !!auth.collab }, 200, H);
         }
+      }
+
+      // Agenda (ensayos y eventos): un solo documento cifrado. La leen todos; la cambian colaboradores y administradores.
+      // Para no pisar cambios de otro, cada escritura indica la versión de la que parte (base); si no coincide, 409.
+      if (p === "/agenda") {
+        const cur = (await getJSON(env, "sys/agenda.json")) || { v: 0 };
+        if (req.method === "GET") return json(cur, 200, H);
+        if (req.method === "PUT") {
+          if (can[r] < can.collab) return fail(403, "permiso", H);
+          const b = await req.json().catch(() => null);
+          if (!b || typeof b.base !== "number" || !validBox(b.box, AGENDA_MAX)) return fail(400, "datos", H);
+          if (b.base !== (cur.v || 0)) return json({ error: "conflicto", current: cur }, 409, H);
+          if (cur.v) await putJSON(env, "sys/agenda-prev.json", cur);
+          const nx = { v: (cur.v || 0) + 1, updated: Date.now(), by: r === "admin" ? "a" : "c", box: b.box };
+          await putJSON(env, "sys/agenda.json", nx);
+          return json({ v: nx.v, updated: nx.updated }, 200, H);
+        }
+        return fail(405, "método", H);
       }
 
       let m = /^\/f\/([a-z0-9]+)$/.exec(p);

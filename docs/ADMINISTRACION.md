@@ -141,3 +141,14 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 
 - **Afinador en Chrome para Android:** en una tablet Samsung, Chrome entrega el micrófono muy flojo (la barrita apenas se movía y se quedaba en «Toca una cuerda»). El umbral de «hay sonido» ya no es fijo (0,006): se calcula según el ruido de fondo de los últimos 8 s (entre 0,0002 y 0,006). Probado con la grabación de guitarra a 1/20 y a 1/200 del volumen: sigue reconociendo las cuerdas (`DM_GAIN=0.05 python3 tests/test_tuner_real.py`). La barrita de nivel pasa a escala logarítmica.
 - **Edge en Android:** si un audio no se puede abrir, el aviso dice «Edge no reproduce estos archivos. Instala la aplicación utilizando Chrome.» (se detecta Edge por el navegador).
+
+## Versión 1.9 (agenda informativa)
+
+- **Inicio:** bajo el afinador, los **3 próximos** ensayos o eventos (de todos, por fecha y hora, sin límite de días); botones **Ensayos · Eventos · Cancionero**. Mientras no escucha, el afinador queda compacto para que se vean.
+- **Ensayos:** horario habitual (por defecto jueves 21:15, Centro Cultural de El Palmar) que genera los ensayos de las **próximas 5 semanas**; no se guarda nada por adelantado. Cada ensayo concreto se puede editar (hora, lugar, mapa, descripción, canciones, comentarios), cancelar o devolver al horario habitual; se pueden añadir ensayos extra.
+- **Eventos:** actuación, certamen, ronda, embarque, contrato u otro; tabla por fecha y hora con filtro por tipo. Ficha con fecha, hora (y fin), lugar con «Abrir en Mapas», descripción, canciones y comentarios. Sin importes.
+- **Pasados:** fuera de la vista, en «Ver pasados» al final de cada lista.
+- **Quién edita:** colaboradores (clave de colaborador) y administradores con el permiso de GitHub. Los demás solo consultan.
+- **Selector de canciones:** todas por orden alfabético, con buscador; se marcan y quedan numeradas en el orden en que se marcan. En la ficha, cada canción abre su ficha del cancionero (letra, acordes, audios).
+- **Datos:** un único documento cifrado con la clave del cancionero en el Worker (`/agenda`, `sys/agenda.json`, versión `v`; la anterior en `sys/agenda-prev.json`). Cada cambio parte de la última versión del servidor; si otro guardó entre medias (409) se reintenta sobre la suya. Copia cifrada en el dispositivo (`derechoMurcia.agenda`) para verla sin conexión.
+- Código: `js/agenda.js`. Pruebas: `tests/test_v19.py`; Worker: `tests/test_worker.mjs` (65).
