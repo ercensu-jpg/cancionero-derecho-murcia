@@ -42,7 +42,7 @@
       "«Canciones y grupos»: nueva canción desde PDF, Word, texto o foto; editar título, grupo, posición y tempo; retirar canciones.",
       "«Enviadas por colaboradores»: ver, incorporar o rechazar sus canciones.",
       "«Audios y documentos»: clave de colaborador, solicitudes de borrado y papelera (30 días).",
-      "Lo que publiques llega a todos en un minuto; cada móvil verá «Hay una versión nueva»."
+      "Lo que publiques llega a todos en un minuto; cada móvil se actualiza solo al abrir la app."
     ] },
     ensayos: { t: "Ensayos", items: [
       "Los ensayos de las próximas semanas, por fecha. El horario habitual (jueves 21:15 en el Centro Cultural de El Palmar) genera solo los ensayos: cada semana aparece el siguiente.",
@@ -77,10 +77,11 @@
     { q: "¿Cuándo es el próximo ensayo?", a: "En el inicio, debajo del afinador, salen los 3 próximos ensayos o eventos. «Ensayos» tiene la lista completa de las próximas semanas, con las canciones de cada ensayo." },
     { q: "¿Quién puede añadir o cambiar ensayos y eventos?", a: "Los colaboradores (con la clave de colaborador en Ajustes) y los administradores. El administrador no necesita la clave de colaborador: basta con su contraseña de administrador (si entró con la sesión ya guardada, se le pide una vez con «Activar la edición»). Los cambios los ve toda la tuna al momento." },
     { q: "¿Cómo cierro sesión?", a: "Cancionero › Ajustes › al final, «Sesión» › «Cerrar sesión en este dispositivo». Tus favoritas y ajustes se conservan." },
-    { q: "¿Cómo actualizo la app?", a: "Cuando hay versión nueva aparece «Hay una versión nueva de la aplicación»: tócalo. Si no aparece, cierra la app del todo y vuelve a abrirla." },
+    { q: "¿Cómo actualizo la app?", a: "Se actualiza sola: al abrirla con conexión, si hay versión nueva se pone en marcha en unos segundos. Si estabas escuchando un audio, afinando o editando, espera a que termines y mientras tanto verás arriba «Hay una versión nueva»: puedes tocarlo para hacerlo ya. Si alguna vez ves una versión antigua, cierra la app (o la pestaña) del todo y vuelve a abrirla." },
     { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "1.9.2", items: ["La app se actualiza sola: en cuanto llega una versión nueva se pone en marcha, sin tener que tocar ningún aviso. Si en ese momento estás escuchando un audio, afinando o editando algo, espera a que termines (y te deja el aviso por si quieres hacerlo antes)."] },
     { v: "1.9.1", items: ["El aviso de «versión nueva» sale ahora lo primero, en el inicio (y en la pantalla de la contraseña), sin tener que entrar al cancionero.", "El administrador puede hacer todo lo que hace un colaborador (crear eventos, subir audios…) solo con su contraseña de administrador, sin token de GitHub. Si ya tenías la sesión abierta, en «Ensayos», «Eventos» o Ajustes pulsa «Activar la edición» y escribe la contraseña una vez."] },
     { v: "1.9", items: ["Agenda: en el inicio, los 3 próximos ensayos o eventos; botones «Ensayos» y «Eventos».", "Cada ensayo con su día, hora, lugar y las canciones que se van a ver, con acceso directo a su ficha y audios.", "Colaboradores y administradores pueden crear, editar y cancelar ensayos y eventos."] },
     { v: "1.8.2", items: ["Afinador en Android con Chrome: ahora funciona aunque el micrófono llegue muy flojo (se adapta al ruido de fondo).", "Con Edge en Android, si un audio no suena, la app lo dice claro: instálala con Chrome."] },

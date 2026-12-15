@@ -162,3 +162,11 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Lo que sigue necesitando el token de GitHub:** publicar cambios del cancionero (fichas, contraseñas, incorporar canciones), porque eso se guarda en GitHub.
 - **Cerrar sesión** borra también esta credencial.
 - **Aviso de versión nueva:** ahora sale lo primero, arriba del inicio y en la pantalla de la contraseña. También sale si la actualización se descargó con la app cerrada.
+
+## Versión 1.9.2 (actualización automática)
+
+- **La versión nueva se pone en marcha sola** en cuanto termina de descargarse (`skipWaiting` en `sw.js`). Ya no espera a que nadie toque el aviso.
+- **Pantallas abiertas con la 1.9.2 o posterior:** el service worker les avisa. Si no se está haciendo nada, la app se recarga sola. Si suena un audio, se está afinando, el metrónomo está en marcha, hay una ventana abierta o se está escribiendo, no se interrumpe: sale el aviso «Hay una versión nueva» y la recarga se hace al tocarlo o al volver a la app.
+- **Versiones antiguas** (cualquier anterior, incluidas las de antes de TunApp): no contestan al aviso, así que el service worker nuevo las recarga a los 3 segundos (`client.navigate`). Así se rescata a quien se quedó atascado en una versión vieja. Se conservan la sesión, las favoritas y los ajustes.
+- La primera instalación no provoca recargas.
+- Prueba: `tests/test_v192.py` (parte de un móvil con la 1.5.1 abierta).

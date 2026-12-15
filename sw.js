@@ -3,7 +3,7 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-1.9.1";
+var VERSION = "app-1.9.2";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/app.js",
@@ -15,18 +15,39 @@ var SHELL = [
 ];
 var DATA = "data-v1";
 
+/* 1.9.2 · Actualización automática: la versión nueva se pone en marcha en cuanto termina de descargarse, sin esperar
+   a que nadie toque el aviso. Así también se rescata a quien se quedó en una versión antigua (las anteriores a la 1.9.1
+   no avisaban si la actualización ya estaba descargada).
+   Al activarse avisa a las pantallas abiertas: las de 1.9.2 o posteriores contestan y deciden ellas (recargan si no se
+   está haciendo nada; si no, muestran el aviso). Las antiguas no contestan: se recargan para pasar a la versión nueva. */
 self.addEventListener("install", function (e) {
   e.waitUntil(Promise.all([
     caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }),
     caches.open(DATA).then(function (c) { return c.add(new Request("data/vault.json", { cache: "no-cache" })); })   // cancionero cifrado, para la 1.ª vez sin conexión
-  ]));
+  ]).then(function () { return self.skipWaiting(); }));
 });
+var acks = {};
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
     return Promise.all(ks.filter(function (k) { return /^(app|data)-/.test(k) && k !== VERSION && k !== DATA; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
+  // Fuera de waitUntil: la recarga de las pantallas pasa por este service worker, que tiene que estar ya activo.
+  wait(300).then(function () { return self.clients.matchAll({ type: "window" }); }).then(function (cs) {
+    if (!cs.length) return;
+    cs.forEach(function (c) { c.postMessage({ type: "sw-updated", version: VERSION }); });
+    return wait(3000).then(function () {
+      return Promise.all(cs.map(function (c) {
+        if (acks[c.id] || !c.navigate) return null;
+        return c.navigate(c.url).catch(function () { /* no se pudo: se verá al volver a abrir */ });
+      }));
+    });
+  });
 });
-self.addEventListener("message", function (e) { if (e.data === "skipWaiting") self.skipWaiting(); });
+self.addEventListener("message", function (e) {
+  if (e.data === "skipWaiting") self.skipWaiting();
+  else if (e.data === "sw-ack" && e.source) acks[e.source.id] = true;
+});
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;

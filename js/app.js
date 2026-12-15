@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.9.1";
+  var APPVER = "1.9.2";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -341,6 +341,17 @@
   /* Al abrir la app se entra siempre por el inicio (afinador), salvo un enlace directo a una canción. */
   function toStart() { if (!/^#\/c\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/inicio"); }
   /* Aviso de versión nueva: lo primero que se ve, en el inicio y en la pantalla de acceso (y también en el cancionero). */
+  /* ¿Se está haciendo algo que una recarga interrumpiría? (sonando un audio, afinando, metrónomo, una ventana o formulario abierto, cambios sin guardar) */
+  function busy() {
+    if ($("overlay") && !$("overlay").hidden) return true;
+    if (Array.prototype.some.call(document.querySelectorAll("audio,video"), function (a) { return !a.paused; })) return true;
+    try { if (window.Tuner && Tuner._state().listening) return true; } catch (e) {}
+    try { if (window.Metro && Metro._state().on) return true; } catch (e) {}
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "q" && a.value) return true;
+    if (document.body.classList.contains("printing")) return true;
+    return false;
+  }
   function showUpdate() { qa(".updbanner").forEach(function (b) { b.hidden = false; }); }
   function boot() {
     toStart();
@@ -353,8 +364,20 @@
         if (reg.waiting && navigator.serviceWorker.controller) showUpdate();   // ya se descargó antes de abrir la app
         reg.update().catch(function () { /* sin conexión */ });
       }).catch(function () { /* sin SW: funciona igualmente en línea */ });
-      var reloaded = false;
+      var reloaded = false, hadCtl = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloaded && window.__wantReload) { reloaded = true; location.reload(); } });
+      /* 1.9.2 · La versión nueva ya está activa: se recarga sola si no se está haciendo nada; si no, queda el aviso para tocarlo. */
+      navigator.serviceWorker.addEventListener("message", function (e) {
+        if (!e.data || e.data.type !== "sw-updated") return;
+        if (e.source && e.source.postMessage) e.source.postMessage("sw-ack");
+        if (!hadCtl || reloaded) return;   // primera instalación: nada que actualizar
+        var go = function () { if (!reloaded) { reloaded = true; location.reload(); } };
+        if (!busy()) go();
+        else {
+          showUpdate();
+          document.addEventListener("visibilitychange", function v() { if (document.visibilityState === "visible" && !busy()) { document.removeEventListener("visibilitychange", v); go(); } });
+        }
+      });
     }
     qa(".updbanner").forEach(function (b) { b.onclick = function () {
       window.__wantReload = true; b.textContent = "Actualizando…";

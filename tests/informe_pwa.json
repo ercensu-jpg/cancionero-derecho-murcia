@@ -5,6 +5,11 @@
   "detalle": ""
  },
  {
+  "prueba": "pantalla de acceso: botón Mostrar",
+  "ok": true,
+  "detalle": ""
+ },
+ {
   "prueba": "sin contenido legible antes de entrar",
   "ok": true,
   "detalle": ""
@@ -85,12 +90,42 @@
   "detalle": ""
  },
  {
-  "prueba": "publicar sin token avisa",
+  "prueba": "el borrador sobrevive a recargar la app",
   "ok": true,
   "detalle": ""
  },
  {
-  "prueba": "la clave de usuario no sirve para guardar el token",
+  "prueba": "publicar sin token: mensaje fijo y claro",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "«Probar conexión» sin token responde y explica qué hacer",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "aviso visible de que no hay token en este dispositivo",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "token antiguo: pide la clave una sola vez para convertirlo",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "token antiguo convertido (ya no depende de la clave)",
+  "ok": true,
+  "detalle": "Conexión correcta: el token abre ercensu-jpg/cancionero-dere"
+ },
+ {
+  "prueba": "segunda prueba de conexión sin pedir clave",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "guardar token no pide clave",
   "ok": true,
   "detalle": ""
  },
@@ -100,9 +135,34 @@
   "detalle": ""
  },
  {
-  "prueba": "publicar: PUT a GitHub con sha y mensaje",
+  "prueba": "probar conexión (sin clave): correcto y fecha de caducidad",
+  "ok": true,
+  "detalle": "Conexión correcta: el token abre ercensu-jpg/cancionero-derecho-murcia y ve el cancionero "
+ },
+ {
+  "prueba": "token caducado/incorrecto: explica qué hacer",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "token sin permiso de escritura: explica Contents › Read and write",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "publicar sin pedir clave: PUT a GitHub con sha y mensaje",
   "ok": true,
   "detalle": "Cancionero rev. 2 (publicado desde la app)"
+ },
+ {
+  "prueba": "tras publicar: estado confirmado y borrador eliminado",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "publicar sin cambios pendientes: lo explica",
+  "ok": true,
+  "detalle": ""
  },
  {
   "prueba": "el cofre publicado lo abre la clave de usuario y trae el cambio",
@@ -115,9 +175,54 @@
   "detalle": ""
  },
  {
-  "prueba": "sin peticiones a terceros salvo GitHub simulado",
+  "prueba": "nueva clave: avisa si las dos casillas no coinciden",
   "ok": true,
-  "detalle": "['https://api.github.com/repos/ercensu-jpg/cancionero-derecho-murcia/contents/data/vault.json?ref=main', 'https://api.github.com/repos/ercensu-jpg/cancionero-derecho-murcia/contents/data/vault.json']"
+  "detalle": ""
+ },
+ {
+  "prueba": "botón Mostrar enseña la clave",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "comprobar clave nueva antes de publicar",
+  "ok": true,
+  "detalle": "En la versión publicada: NO es válida. | En los cambios sin publicar: abre como ADMINISTRADOR."
+ },
+ {
+  "prueba": "cambio de clave: publicar no abre ninguna ventana de clave",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "publicar el cambio de clave sin escribir ninguna clave",
+  "ok": true,
+  "detalle": "Publicado: rev. 3. GitHub lo actualiza en 1–2 minutos; los móviles lo reciben al"
+ },
+ {
+  "prueba": "tras publicar, la clave nueva abre como administrador",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "y la antigua ya no vale",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "el token sigue funcionando tras cambiar la clave (sin volver a guardarlo)",
+  "ok": true,
+  "detalle": "Conexión correcta: el token abre ercensu-jpg/cancionero-derecho-murcia y ve el c"
+ },
+ {
+  "prueba": "cerrar sesión de administrador borra el token y la llave del dispositivo",
+  "ok": true,
+  "detalle": ""
+ },
+ {
+  "prueba": "sin peticiones a terceros salvo GitHub simulado y el almacenamiento de audios",
+  "ok": true,
+  "detalle": "['https://cancionero-dm.tuna-derecho-murcia.workers.dev/agenda', 'https://cancionero-dm.tuna-derecho-murcia.workers.dev/index', 'https://cancionero-dm.tuna-derecho-murcia.workers.dev/index']"
  },
  {
   "prueba": "sin errores de JavaScript",
