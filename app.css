@@ -769,3 +769,62 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 .upmulti .upfoot{position:sticky;bottom:-16px;margin:12px -16px 0;padding:8px 16px 14px;background:var(--paper);border-top:1px solid #ddd;box-shadow:0 -6px 12px rgba(0,0,0,.08)}
 .upmulti .upfoot p{margin:4px 0}
 .upmulti .upfoot .status{min-height:0}
+
+/* 2.1 · Administración: lo más usado arriba; el resto bajo «Más ajustes» */
+.admmore{margin:28px 0 8px;font:800 13px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:#aaa;border-top:1px solid #333;padding-top:16px}
+.agdels{margin-top:14px;color:#aaa;font:500 13px var(--ui)}
+.agdels .agundel{min-height:36px;padding:0 12px;margin:4px 4px 0 0;font-size:13px}
+
+/* 2.1 · Pestañas: las cinco de buscar canciones + «⋯ Más» */
+.tabwrap{position:relative}
+.tabs .tabmore{margin-left:auto}
+.tabs .tabmore[aria-current=true]{background:var(--red);border-color:var(--red)}
+.tabmenu{position:absolute;right:0;z-index:30;min-width:230px;padding:6px;border:1px solid #444;border-radius:14px;background:#161616;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.tabmenu[hidden]{display:none}
+.tabmenu button{display:block;width:100%;min-height:46px;padding:0 14px;border:0;border-radius:10px;background:none;color:#fff;text-align:left;font:600 15px var(--ui)}
+.tabmenu button:hover,.tabmenu button:focus-visible{background:#262626}
+.tabmenu button[aria-current=true]{background:#3a1418;color:#fff}
+.tabmenu button[hidden]{display:none}
+.grpempty{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px dashed #555;border-radius:14px;margin:8px 0;opacity:.75}
+
+/* 2.1 · Repertorios por evento */
+.repcards{margin:2px 0 4px}
+.repcards h3{margin:4px 0 8px;font:800 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:#bbb}
+.reprow{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.reprow::-webkit-scrollbar{display:none}
+.replist{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+.repcard{flex:none;display:flex;align-items:center;gap:10px;max-width:82%;min-height:58px;padding:10px 14px;border-radius:14px;border:1px solid var(--tc);background:linear-gradient(135deg,rgba(0,0,0,.25),rgba(0,0,0,.55)),color-mix(in srgb,var(--tc) 22%,#111);color:#fff;text-align:left;font:inherit;cursor:pointer}
+.replist .repcard{max-width:none}
+.repcard .e{font-size:24px;line-height:1}
+.repcard b{display:block;font:800 15px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repcard small{display:block;font:500 12px var(--ui);opacity:.88}
+.rephead{padding:4px 0 6px}
+.rephead .chip{display:inline-block;border:1px solid var(--tc);color:var(--tc);border-radius:10px;padding:1px 8px;font:800 11px var(--ui);text-transform:uppercase;letter-spacing:.06em}
+.rephead h2{margin:8px 0 2px}
+.rephead p{margin:0;color:#bbb}
+.repacts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ovbox .evcopy{margin:6px 0 10px;padding:10px;border:1px dashed #aaa;border-radius:10px;background:#f6f6f6}
+.ovbox .evcopy label{margin-top:0}
+.ovbox .evcopy small{display:block;margin-top:4px;color:#555}
+.ovbox .evpick .evsrow{display:flex;align-items:center;gap:4px;padding:2px 0;border-bottom:1px solid #e2e2e2}
+.ovbox .evpick .evsrow:last-child{border-bottom:0}
+.ovbox .evpick .evsrow span{flex:1;min-width:0}
+.ovbox .evpick .evsrow button{flex:none;width:38px;min-width:0;height:34px;min-height:0;margin:0;padding:0;border:1px solid #ccc;border-radius:8px;background:#fff;color:#222;font:600 15px system-ui;box-shadow:none}
+.ovbox .evpick .evsrow button:disabled{opacity:.3}
+
+/* 2.1 · Correcciones de acordes de colaboradores */
+.fixpill{border-color:#f2c14e!important;color:#f2c14e!important}
+.fixform .ed{min-height:42vh}
+#admFixList{margin-top:14px}
+#admFixList .xrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #2a2a2a}
+#admFixList .xrow>span{flex:1;min-width:200px}
+#admFixList small{display:block;color:#aaa}
+
+/* 2.1 · En el móvil, las 6 pestañas en una rejilla de 3 × 2 (todas a la vista, sin desplazar de lado) */
+@media (max-width:620px){
+  .tabs{display:grid!important;grid-template-columns:repeat(3,1fr);gap:6px;overflow:visible;padding:10px 0 4px}
+  .tabs button{min-width:0;padding:8px 6px;font-size:14px;text-align:center}
+  .tabs .tabmore{margin-left:0}
+  .tabmenu{left:auto;right:0}
+}
+@media (min-width:621px){ .tabs{flex-wrap:wrap;overflow:visible} }

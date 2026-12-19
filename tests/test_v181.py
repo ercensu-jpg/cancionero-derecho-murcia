@@ -50,7 +50,7 @@ with sync_playwright() as p:
     pg.on("dialog", lambda d: d.accept())
     pg.goto(URL); pg.wait_for_timeout(2800); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(2500)
     pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
-    pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     open_audio(pg)
     pg.click("#stMenuBtn"); pg.click("#stUpload"); pg.wait_for_timeout(200)
     pg.set_input_files("#upFile", F + "/prueba_ensayo.mp3"); pg.wait_for_timeout(150)

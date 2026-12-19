@@ -37,7 +37,7 @@ with sync_playwright() as p:
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text and "status of 409" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
     login(pg, APW)
-    go(pg, "#/"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    go(pg, "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     go(pg, "#/inicio", 2500)
 
     # ------------------------------------------------------------ inicio

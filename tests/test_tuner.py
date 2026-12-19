@@ -53,7 +53,7 @@ with sync_playwright() as p:
             check("al escribir filtra y aparece la ✕", n1 < n0 and pg.is_visible("#qClear"), (n0, n1))
             pg.click("#qClear"); pg.wait_for_timeout(200)
             check("la ✕ borra la búsqueda y vuelven todas", pg.input_value("#q") == "" and pg.locator("#panel .song").count() == n0 and pg.is_hidden("#qClear"))
-            pg.click('#tabs [data-tab="settings"]'); pg.wait_for_timeout(200)
+            pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(200)
             check("el botón Afinador sigue visible en otras pestañas", pg.is_visible("#tunerBtn") and pg.is_hidden("#q"))
             pg.click('#tabs [data-tab="az"]')
         pg.click("#tunerBtn"); pg.wait_for_timeout(300)

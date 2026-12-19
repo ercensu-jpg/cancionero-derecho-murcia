@@ -85,7 +85,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ nombres de las notas
     pg.click("#goSongs"); pg.wait_for_timeout(600)
-    pg.click("button[data-tab='settings']"); pg.wait_for_timeout(300)
+    pg.click("#tabMore"); pg.click("#tabMenu [data-tab='settings']"); pg.wait_for_timeout(300)
     check("Ajustes › Afinador › Nombres de las notas (3 opciones)", pg.evaluate("document.getElementById('tuNamesSel').options.length") == 3)
     pg.select_option("#tuNamesSel", "es"); pg.click("#toStart"); pg.wait_for_timeout(400)
     pg.click("#tuStart"); pg.wait_for_timeout(300)
@@ -156,7 +156,7 @@ with sync_playwright() as p:
         check("repertorio: botón «Imprimir la lista»", False, pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('derechoMurcia.v3')||'{}'))"))
 
     # ------------------------------------------------------------ partitura PDF (modo estudio)
-    pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(800); pg.click("#studyBtn"); pg.wait_for_timeout(600)
     pg.click("#stMenuBtn"); pg.click("#stUpload"); pg.wait_for_timeout(200)
     pg.set_input_files("#upFile", F + "/Bolero_a_Murcia_-_Bandurria_1.pdf"); pg.wait_for_timeout(150)

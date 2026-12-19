@@ -195,11 +195,11 @@ with sync_playwright() as p:
     c2.close()
 
     # ------------------------------------------------ anclajes en Administración
-    go(pg, "#/"); pg.click('#tabs [data-tab="admin"]'); pg.wait_for_timeout(1500)
+    go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="admin"]'); pg.wait_for_timeout(1500)
     check("Administración: lista de anclajes por revisar", pg.locator(".rvlist").count() == 1 and "Anclajes por revisar" in pg.inner_text(".rvlist"))
 
     # ------------------------------------------------ ayuda
-    go(pg, "#/"); pg.click('#tabs [data-tab="help"]'); pg.wait_for_timeout(600)
+    go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="help"]'); pg.wait_for_timeout(600)
     h = pg.inner_text("#panel")
     check("Ayuda: nota del correo", "¿Necesitas una app? ercensu@gmail.com" in h)
     check("Ayuda: cómo dictar con el 🎤 del teclado", "🎤 del teclado" in pg.evaluate("document.getElementById('panel').textContent"))

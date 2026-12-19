@@ -948,14 +948,14 @@
       return Promise.all(ss.map(function (m) {
         var key = m.id + ":" + (m.edited || m.created);
         if (SCACHE[key]) return Promise.resolve(SCACHE[key]);
-        return fetchJSON(m).then(function (song) { var x = { item: m.id, title: m.title, who: m.who || "", by: m.by, created: m.created, edited: m.edited, song: song }; SCACHE[key] = x; return x; }, function () { return null; });
+        return fetchJSON(m).then(function (song) { var x = { item: m.id, title: m.title, who: m.who || "", by: m.by, created: m.created, edited: m.edited, song: song, cat: m.cat || "cancion", fix: m.fix || "", note: m.note || "" }; SCACHE[key] = x; return x; }, function () { return null; });
       }));
     }).then(function (l) { return l.filter(Boolean); });
   }
   /* Enviar (o sustituir, con item) una canción. */
-  function sendSong(song, title, who, item) {
+  function sendSong(song, title, who, item, extra) {
     if (!canUpload()) return Promise.reject(err(isAdmin() ? "admin" : "collab"));
-    var id = item || rid(), iv = crypto.getRandomValues(new Uint8Array(12)), meta = { title: title, who: who, cat: "cancion", mime: "application/json" };
+    var id = item || rid(), iv = crypto.getRandomValues(new Uint8Array(12)), meta = Object.assign({ title: title, who: who, cat: "cancion", mime: "application/json" }, extra || {});
     if (who) lsSet(NAME, who);
     return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, te.encode(JSON.stringify(song))), seal(meta, "m:" + id)])
       .then(function (r) {

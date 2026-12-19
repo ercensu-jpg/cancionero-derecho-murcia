@@ -62,7 +62,7 @@ with sync_playwright() as p:
     check("sin conexión: otra ficha", pg.locator("#host .c").count() == 20)
     ctx.set_offline(False)
     # cerrar sesión
-    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]')
+    pg.goto(URL + "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]')
     pg.on("dialog", lambda d: d.accept())
     pg.click("#logout"); pg.wait_for_timeout(300)
     check("cerrar sesión vuelve a pedir clave", pg.is_visible("#lock"))
@@ -70,10 +70,10 @@ with sync_playwright() as p:
     check("tras cerrar sesión no entra sin clave", pg.is_visible("#lock"))
     # administrador
     login(pg, APW)
-    check("administrador: pestaña Administración visible", pg.is_visible("#adminTab"))
+    pg.click("#tabMore"); pg.wait_for_timeout(150); check("administrador: Administración visible en «⋯ Más»", pg.is_visible("#adminTab")); pg.keyboard.press("Escape")
     pg.goto(URL + "#/c/clavelitos"); pg.wait_for_timeout(300)
     check("administrador: botón Editar en la ficha", pg.get_attribute("#editSong", "hidden") is None)
-    pg.goto(URL + "#/"); pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.goto(URL + "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
     pg.select_option("#admSong", "clavelitos"); pg.wait_for_timeout(100)
     txt = pg.input_value("#admText")
     check("editor carga la canción en formato de columnas", txt.startswith("!Introducción") and "|Lam     MI         Lam" in txt)
@@ -86,7 +86,7 @@ with sync_playwright() as p:
     check("guardado en borrador y botón Publicar activo", pg.is_enabled("#admPublish"))
     # el borrador sobrevive a una recarga (p. ej. al aceptar una actualización)
     pg.reload(); pg.wait_for_timeout(2500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
-    pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
     check("el borrador sobrevive a recargar la app", pg.is_enabled("#admPublish") and "cambios sin publicar" in pg.inner_text("#panel"))
     # GitHub simulado
     put = {}; mode = {"v": "ok"}
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     # token con el formato antiguo (cifrado con la clave): se convierte pidiendo la clave UNA vez
     pg.evaluate("""a=>Vault.sealWithPassword(JSON.parse(localStorage.getItem('derechoMurcia.v3')?'{}':'{}')||{}, a, 'x').catch(()=>0)""", APW)
     old = pg.evaluate("""a=>fetch('data/vault.json').then(r=>r.json()).then(v=>Vault.sealWithPassword(v,a,'github_pat_ANTIGUO_000')).then(b=>{localStorage.setItem('derechoMurcia.ghtoken',JSON.stringify(b));return 1})""", APW)
-    pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
     pg.click("#admTest"); pg.wait_for_timeout(300)
     check("token antiguo: pide la clave una sola vez para convertirlo", "una última vez" in pg.inner_text("#overlay"))
     pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3000)
@@ -155,7 +155,7 @@ with sync_playwright() as p:
         pg.goto(URL + "#/c/fonseca"); pg.wait_for_timeout(700)
         n2, mx2, bad2 = pg.evaluate(ANCH)
         check("canción importada (Fonseca) con acordes anclados", n2 > 10 and bad2 == 0, "%d acordes, máx %.2f px" % (n2, mx2))
-        pg.goto(URL + "#/"); pg.click("#adminTab"); pg.wait_for_timeout(300)
+        pg.goto(URL + "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300)
         pg.click("#admPublish"); pg.wait_for_timeout(5000)
         check("publicar las 63 canciones importadas", "Publicado: rev. 3" in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:80])
     # cambio de la clave de administrador, de principio a fin
@@ -179,7 +179,7 @@ with sync_playwright() as p:
     check("y la antigua ya no vale", "publicada: NO es válida" in pg.inner_text("#admCheckMsg"))
     pg.click("#admTest"); pg.wait_for_timeout(3000)
     check("el token sigue funcionando tras cambiar la clave (sin volver a guardarlo)", "Conexión correcta" in pg.inner_text("#admStatusGh"), pg.inner_text("#admStatusGh")[:80])
-    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
+    pg.goto(URL + "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
     left = pg.evaluate("()=>[localStorage.getItem('derechoMurcia.ghtoken'),localStorage.getItem('derechoMurcia.devkey')]")
     check("cerrar sesión de administrador borra el token y la llave del dispositivo", left == [None, None])
     check("sin peticiones a terceros salvo GitHub simulado y el almacenamiento de audios", not [u for u in ext if "api.github.com" not in u and not u.startswith("https://cancionero-dm.tuna-derecho-murcia.workers.dev/")], ext[:3])

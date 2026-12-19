@@ -183,3 +183,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Metrónomo:** «👆 Toca el ritmo» (mediana de los últimos toques, al pulsar).
 - **Dictado** (`js/dictado.js`): 🎤 en el buscador y en los campos de «Nuevo evento», con el reconocimiento de voz del navegador. Si no está disponible, no aparece. En Ayuda se explica el 🎤 del teclado.
 - Prueba: `tests/test_v20.py`.
+
+## Versión 2.1
+
+- **Administración ordenada:** Estado (publicar) · Importar canciones (nueva canción, enviadas por colaboradores y correcciones de acordes) · Editar canción · Grupos · «Más ajustes» (anclajes por revisar, audios y documentos, importar desde copia .json, contacto, claves, GitHub, copias).
+- **Pestañas:** A–Z · Grupos · Repertorios · Favoritas · Aprendizaje · «⋯ Más» (Acordes, Ajustes, Contactar, Ayuda, Administración). En el móvil van en una rejilla de 3 × 2.
+- **Grupos vacíos:** el administrador los ve en «Grupos» (marcados «vacío · solo lo ves tú») y los puede borrar con ✕ en Administración › Grupos.
+- **Borrar ensayos:** los del horario habitual se marcan en la agenda como `exc[fecha] = {del: true}`; se recuperan al final de la lista de Ensayos.
+- **Repertorios por evento:** las tarjetas salen de los eventos próximos (no ensayos, no cancelados) con canciones (`Agenda.reps()`). La vista del repertorio usa la pestaña interna `rep`. «Recorrer en orden» abre la ficha con el contexto `ev:<clave>`, y «Siguiente» sigue el repertorio. En el formulario: «Copiar el repertorio de otro evento» y ↑ ↓ ✕ para ordenar y quitar.
+- **Correcciones de acordes de colaboradores:** se guardan en el Worker como canción de colaborador (`kind: "s"`) con `cat: "correccion"`, `fix: <id de la canción>` y `note`; el servidor no cambia. La app las aplica al momento (`FIX`, «Ver original») y el administrador las incorpora (borrador; `fixFrom` en la ficha; tras publicar se borran del servidor) o las rechaza. Las líneas no tocadas se conservan exactamente como estaban (`mergeRows`: medio carácter, marcas de revisión).
+- Prueba: `tests/test_v21.py`.

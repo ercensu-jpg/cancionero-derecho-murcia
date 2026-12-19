@@ -38,7 +38,7 @@ def login(pg, pw):
         pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(1500)
     pg.wait_for_timeout(1300); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
 def logout(pg):
-    pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
+    pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
 def state(pg): return pg.evaluate("Media._state()")
 def menu_click(pg, sel):
     if pg.is_hidden("#stMenu"): pg.click("#stMenuBtn"); pg.wait_for_timeout(100)
@@ -65,11 +65,11 @@ with sync_playwright() as p:
 
     # --- administrador: conecta y activa
     login(pg, APW)
-    pg.click("#adminTab"); pg.wait_for_timeout(300)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300)
     pg.wait_for_timeout(1500)
     check("admin (1.9.1): con su contraseña ya gestiona audios sin token de GitHub", "token de GitHub" not in pg.inner_text("#amState") and pg.evaluate("Media.adminReady()"))
     pg.evaluate("localStorage.setItem('derechoMurcia.ghtoken', JSON.stringify({iv:'AAAA',ct:'BBBB'}))")
-    pg.click('#tabs [data-tab="az"]'); pg.click("#adminTab"); pg.wait_for_timeout(300)
+    pg.click('#tabs [data-tab="az"]'); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300)
     check("admin: token antiguo no impide gestionar audios con la contraseña", pg.evaluate("Media.adminReady()"))
     pg.click("#admTokDel"); pg.wait_for_timeout(200)
     pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(1500)
@@ -177,7 +177,7 @@ with sync_playwright() as p:
     acts = pg.inner_text("#stFiles")
     check("usuario: sin editar ni borrar", "Editar" not in acts and "papelera" not in acts and "Pedir" not in acts)
     # se hace colaborador
-    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]')
+    pg.goto(URL + "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]')
     pg.fill("#coKey", "clave-mala-123"); pg.click("#coOn"); pg.wait_for_timeout(1500)
     check("colaborador: clave mala rechazada", "no es válida" in pg.inner_text("#coMsg"))
     pg.fill("#coKey", "colab-prueba-2026"); pg.click("#coOn"); pg.wait_for_timeout(1500)
@@ -210,7 +210,7 @@ with sync_playwright() as p:
 
     # --- administrador resuelve la petición
     login(pg, APW)
-    pg.click("#adminTab"); pg.wait_for_timeout(300)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300)
     pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)   # cerrar sesión borró el token
     lists = pg.inner_text("#amLists")
     check("admin: ve la petición con motivo", "Pepe" in lists and "No es del Bolero" in lists)

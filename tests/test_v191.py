@@ -54,11 +54,11 @@ with sync_playwright() as p:
     check("admin crea un evento y se guarda en el servidor", "Actuación de prueba admin" in pg.inner_text("#agenda"), pg.inner_text("#agenda")[:160])
     srvTok = pg.evaluate("fetch(%r+'/agenda',{headers:{Authorization:'Bearer a:'+localStorage.getItem('derechoMurcia.adminc')}}).then(r=>r.json()).then(j=>j.by+'/'+j.v)" % API)
     check("el servidor registra el cambio como administrador", srvTok.startswith("a/"), srvTok)
-    go(pg, "#/"); pg.click('#tabs [data-tab="settings"]'); pg.wait_for_timeout(500)
+    go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(500)
     t = pg.inner_text("#panel")
     check("Ajustes: «Edición de administrador activa»", "Edición de administrador activa" in t)
     check("Ajustes: el administrador no ve la sección de clave de colaborador", not pg.is_visible("#coKey"))
-    pg.click('#tabs [data-tab="admin"]'); pg.wait_for_timeout(2000)
+    pg.click('#tabMore'); pg.click('#tabMenu [data-tab="admin"]'); pg.wait_for_timeout(2000)
     check("Administración: gestiona audios y clave de colaborador sin token", pg.is_visible("#amK1") and "guarda primero el token" not in pg.inner_text("#admMedia"), pg.inner_text("#amState")[:120])
 
     # ------------------------------------------------------------ sesión recordada sin la credencial: «Activar la edición»
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     check("contraseña equivocada: no se activa", not pg.evaluate("Media.adminReady()") and not pg.is_visible("#agNew"))
     pg.click("#agAdm"); pg.wait_for_timeout(300); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3500)
     check("contraseña correcta: aparece «+ Nuevo evento»", pg.is_visible("#agNew") and pg.evaluate("Media.adminReady()"))
-    pg.evaluate("localStorage.removeItem('derechoMurcia.adminc')"); go(pg, "#/"); pg.click('#tabs [data-tab="settings"]'); pg.wait_for_timeout(500)
+    pg.evaluate("localStorage.removeItem('derechoMurcia.adminc')"); go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(500)
     check("Ajustes: botón «Activar la edición» si falta", pg.is_visible("#admOn"))
     pg.click("#admOn"); pg.wait_for_timeout(300); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3500)
     check("Ajustes: activada desde ahí", "Edición de administrador activa" in pg.inner_text("#panel"))

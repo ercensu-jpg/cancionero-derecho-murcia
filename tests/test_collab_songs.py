@@ -31,13 +31,13 @@ def login(pg, pw):
     if pg.is_visible("#lock"): pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(2000)
     pg.wait_for_timeout(1300); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
 def logout(pg):
-    pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabs [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
+    pg.goto(URL + "#/"); pg.wait_for_timeout(200); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.click("#logout"); pg.wait_for_timeout(300)
 def admin_token(pg):
-    pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
 def collab_on(pg):
-    pg.goto(URL + "#/"); pg.click('#tabs [data-tab="settings"]'); pg.fill("#coKey", "colab-prueba-2026"); pg.click("#coOn"); pg.wait_for_timeout(1500)
+    pg.goto(URL + "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.fill("#coKey", "colab-prueba-2026"); pg.click("#coOn"); pg.wait_for_timeout(1500)
 def send_song(pg, path, title, who):
-    pg.click('#tabs [data-tab="settings"]'); pg.wait_for_timeout(200); pg.click("#coSong"); pg.wait_for_timeout(200)
+    pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(200); pg.click("#coSong"); pg.wait_for_timeout(200)
     pg.set_input_files("#sfFile", path); pg.wait_for_timeout(1500)
     pg.fill("#sfTitle", title); pg.fill("#sfWho", who); pg.click("#sfPrev"); pg.wait_for_timeout(300)
     chords = pg.locator("#sfPreview .c").count()
@@ -55,7 +55,7 @@ with sync_playwright() as p:
     logout(pg)
 
     # usuario normal: no puede
-    login(pg, UPW); pg.click('#tabs [data-tab="settings"]'); pg.wait_for_timeout(200)
+    login(pg, UPW); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(200)
     check("usuario normal: sin botón Nueva canción", pg.locator("#coSong").count() == 0)
     collab_on(pg)
     check("colaborador: botón Nueva canción", pg.locator("#coSong").count() == 1)

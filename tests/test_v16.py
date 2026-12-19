@@ -162,7 +162,7 @@ with sync_playwright() as p:
 
     # ---------------------------------------------------------------- móvil en horizontal
     pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
-    pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(800)
     pg.click("#studyBtn"); pg.wait_for_timeout(600)
     upload(pg, F + "/Bolero_a_Murcia_-_Bandurria_1.pdf", "Bandurria 1ª", "partitura", "Bandurria")

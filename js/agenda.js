@@ -47,6 +47,7 @@
       var d = new Date(today); while (d.getDay() !== +R.dow) d.setDate(d.getDate() + 1);
       for (var i = 0; i < WEEKS; i++) {
         var k = ymd(d), x = (D && D.exc[k]) || {};
+        if (x.del) { d.setDate(d.getDate() + 7); continue; }   // 2.1: ensayo borrado de la agenda
         out.push({ key: "r-" + k, rule: true, type: "ensayo", title: x.title || "Ensayo", date: k, time: x.time || R.time, end: x.end || "", place: x.place != null && x.place !== "" ? x.place : R.place,
           map: x.map || (x.place ? "" : R.map), desc: x.desc || "", notes: x.notes || "", songs: x.songs || [], cancel: !!x.cancel, edited: !!D && !!D.exc[k] });
         d.setDate(d.getDate() + 7);
@@ -55,7 +56,7 @@
     // ensayos de la regla que ya pasaron pero tenían algo propio (canciones, comentarios): quedan en el historial
     Object.keys((D && D.exc) || {}).forEach(function (k) {
       if (out.some(function (o) { return o.key === "r-" + k; })) return;
-      var x = D.exc[k]; if (parse(k) >= today) return;
+      var x = D.exc[k]; if (parse(k) >= today || x.del) return;
       out.push({ key: "r-" + k, rule: true, type: "ensayo", title: x.title || "Ensayo", date: k, time: x.time || R.time, end: x.end || "", place: x.place || R.place, map: x.map || "",
         desc: x.desc || "", notes: x.notes || "", songs: x.songs || [], cancel: !!x.cancel, edited: true });
     });
@@ -155,6 +156,11 @@
     if (which === "ensayos") {
       h += '<p class="agrule">Horario habitual: <b>' + (R.on === false ? "sin ensayos fijos" : "cada " + DOW[R.dow] + " a las " + esc(R.time) + "</b> · " + esc(R.place)) + "</p>";
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agRule">Cambiar el horario habitual</button> <button type="button" id="agNew" class="primary">+ Ensayo extra</button></p>';
+      if (canEdit()) {
+        var today0 = new Date(); today0.setHours(0, 0, 0, 0);
+        var dels = Object.keys((D && D.exc) || {}).filter(function (k) { return D.exc[k].del && parse(k) >= today0; }).sort();
+        if (dels.length) h += '<p class="agdels">Ensayos borrados: ' + dels.map(function (k) { return '<button type="button" class="agundel" data-undel="' + k + '">↩ ' + esc(longDate(k).replace(/ de \d{4}$/, "")) + "</button>"; }).join(" ") + "</p>";
+      }
       else h += admHint();
     } else {
       h += '<div class="agfilt" role="group" aria-label="Filtrar por tipo">' +
@@ -166,6 +172,7 @@
     if (past.length) h += '<details class="agpast"><summary>Ver pasados (' + past.length + ")</summary>" + '<div class="evlist">' + past.map(row).join("") + "</div></details>";
     if (!X.media.enabled()) h += '<p class="count">La agenda necesita el servidor de audios activado.</p>';
     $("agBody").innerHTML = h; bindAdm();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-undel]"), function (b) { b.onclick = function () { var k = b.dataset.undel; save(function (d) { delete d.exc[k]; }, "Ensayo recuperado"); }; });
     Array.prototype.forEach.call(document.querySelectorAll("#agBody [data-f]"), function (b) { b.onclick = function () { view.filter = b.dataset.f; list("eventos"); }; });
     if ($("agRule")) $("agRule").onclick = editRule;
     if ($("agNew")) $("agNew").onclick = function () { editEvent(null, which === "ensayos" ? "ensayo" : "actuacion"); };
@@ -188,7 +195,7 @@
         '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.2.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"/></svg> Compartir por WhatsApp</a> ' +
         '<button type="button" id="evCopy">Copiar enlace</button></p>' +
       (canEdit() ? '<p class="agacts"><button type="button" id="evEdit" class="primary">Editar</button> ' +
-        (o.rule ? '<button type="button" id="evCancel">' + (o.cancel ? "Recuperar este ensayo" : "Cancelar este ensayo") + "</button>" + (o.edited ? ' <button type="button" id="evReset">Volver al horario habitual</button>' : "")
+        (o.rule ? '<button type="button" id="evCancel">' + (o.cancel ? "Recuperar este ensayo" : "Cancelar este ensayo") + "</button>" + (o.edited ? ' <button type="button" id="evReset">Volver al horario habitual</button>' : "") + ' <button type="button" id="evDelR" class="danger">Borrar</button>'
           : '<button type="button" id="evDel" class="danger">Borrar</button>') + "</p>" : "") +
       '<p><a class="btnlink" href="#/' + view.list + '">‹ ' + (view.list === "ensayos" ? "Todos los ensayos" : "Todos los eventos") + "</a></p></div>";
     $("agBody").innerHTML = h;
@@ -196,13 +203,23 @@
     $("evCopy").onclick = function () { copy(linkOf(o)).then(function () { X.toast("Enlace copiado: pégalo en WhatsApp"); }, function () { window.prompt("Copia el enlace:", linkOf(o)); }); };
     if ($("evCancel")) $("evCancel").onclick = function () { var k = o.date; save(function (d) { d.exc[k] = Object.assign({}, d.exc[k] || {}, { cancel: !o.cancel }); }, o.cancel ? "Ensayo recuperado" : "Ensayo cancelado"); };
     if ($("evReset")) $("evReset").onclick = function () { if (!window.confirm("¿Quitar los cambios de este ensayo (canciones, comentarios, hora…) y dejarlo como el horario habitual?")) return; var k = o.date; save(function (d) { delete d.exc[k]; }, "Ensayo restablecido"); };
+    if ($("evDelR")) $("evDelR").onclick = function () {
+      if (!window.confirm("¿Borrar el ensayo del " + longDate(o.date) + " de la agenda? No saldrá en la lista. Si solo no hay ensayo ese día, mejor «Cancelar este ensayo», que avisa a la tuna.")) return;
+      var k = o.date; save(function (d) { d.exc[k] = { del: true }; }, "Ensayo borrado").then(function () { location.hash = "#/ensayos"; });
+    };
     if ($("evDel")) $("evDel").onclick = function () {
       if (!window.confirm("¿Borrar «" + titleOf(o) + "» de la agenda?")) return;
       var id = o.id; save(function (d) { d.events = d.events.filter(function (e) { return e.id !== id; }); }, "Borrado").then(function () { location.hash = "#/" + view.list; });
     };
   }
+  /* 2.1 · Repertorios de los próximos eventos (actuaciones, certámenes, rondas…) con canciones elegidas. */
+  function reps(all) {
+    if (!D) return [];
+    return occurrences().filter(function (o) { return o.type !== "ensayo" && !o.cancel && o.songs && o.songs.length && (all || !isPast(o)); });
+  }
   function refresh() {
     renderNext($("nextEv"));
+    if (X.onData) X.onData();
     if (!$("agenda") || $("agenda").hidden) return;
     if (view.key) detail(view.key); else if (view.list) list(view.list);
   }
@@ -253,11 +270,22 @@
       '<div class="evtimes">' + field("eTime", "Hora", x.time, "time") + field("eEnd", "Fin (opcional)", x.end, "time") + "</div>" +
       placeField("ePlace", x.place || (x.type === "ensayo" ? (isNew ? DEF_RULE.place : rule().place) : "")) + field("eMap", "Enlace de Google Maps (opcional)", o && o.rule && !(D && D.exc[o.date] && D.exc[o.date].map) ? "" : x.map, "url", ' placeholder="https://maps.app.goo.gl/…"') +
       area("eDesc", "Descripción", x.desc, "Qué es, vestimenta, quedada…") +
-      '<label>Canciones</label><div id="eSongs" class="evpick"></div><p><button type="button" id="eSongsBtn">Elegir canciones</button></p>' +
+      '<label>Canciones</label><div id="eSongs" class="evpick"></div><p><button type="button" id="eSongsBtn">Elegir canciones</button></p>' + copyFrom(o) +
       area("eNotes", "Comentarios", x.notes, "Avisos para la tuna") +
       '<p><button type="button" id="eOk" class="primary">' + (isNew ? "Crear" : "Guardar") + '</button> <button type="button" data-close>Cancelar</button></p></div>', function (ov, close) {
       var showSongs = function () {
-        $("eSongs").innerHTML = songs.length ? songs.map(function (id, i) { return "<span>" + (i + 1) + ". " + esc(X.songTitle(id) || id) + "</span>"; }).join("") : '<span class="count">Ninguna</span>';
+        $("eSongs").innerHTML = songs.length ? songs.map(function (id, i) {
+          return '<div class="evsrow"><span>' + (i + 1) + ". " + esc(X.songTitle(id) || id) + "</span>" +
+            '<button type="button" data-mv="-1" data-i="' + i + '" aria-label="Subir"' + (i ? "" : " disabled") + ">↑</button>" +
+            '<button type="button" data-mv="1" data-i="' + i + '" aria-label="Bajar"' + (i < songs.length - 1 ? "" : " disabled") + ">↓</button>" +
+            '<button type="button" data-rm="' + i + '" aria-label="Quitar">✕</button></div>';
+        }).join("") : '<span class="count">Ninguna</span>';
+      };
+      $("eSongs").onclick = function (e) {   // 2.1: ordenar y quitar canciones del repertorio
+        var b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.rm != null) songs.splice(+b.dataset.rm, 1);
+        else { var i = +b.dataset.i, j = i + +b.dataset.mv, t = songs[i]; songs[i] = songs[j]; songs[j] = t; }
+        showSongs();
       };
       showSongs(); bindPlace("ePlace");
       if (window.Dictado) ["eTitle", "ePlace", "eDesc", "eNotes"].forEach(function (id) { Dictado.attach($(id), { toast: X.toast }); });
@@ -266,6 +294,11 @@
         if ($("eType").value === "ensayo" && $("ePlaceS").value === "*" && !$("ePlace").value.trim()) { $("ePlaceS").value = PLACES[0]; $("ePlace").hidden = true; if ($("ePlace").parentNode.classList.contains("dictwrap")) $("ePlace").parentNode.hidden = true; }
       });
       $("eSongsBtn").onclick = function () { pickSongs(songs, function (sel) { songs = sel; showSongs(); }); };
+      if ($("eCopy")) $("eCopy").onchange = function () {
+        var src = find(this.value); this.value = ""; if (!src) return;
+        if (songs.length && !window.confirm("¿Sustituir las " + songs.length + " canciones elegidas por las " + src.songs.length + " de «" + titleOf(src) + "»?")) return;
+        songs = src.songs.slice(); showSongs(); X.toast("Copiado el repertorio de «" + titleOf(src) + "»: ahora puedes quitar, añadir o reordenar");
+      };
       $("eOk").onclick = function () {
         var val = function (id) { return $(id) ? $(id).value.trim() : ""; };
         var date = o && o.rule ? o.date : val("eDate");
@@ -291,6 +324,14 @@
     }, { wide: true, sticky: true });
   }
   /* Selector de canciones: todas por orden alfabético, con buscador; se marcan las del ensayo o del evento. */
+  /* 2.1 · Copiar el repertorio de otro evento (próximos y pasados), para no elegir las canciones dos veces. */
+  function copyFrom(o) {
+    var me = o && o.key, l = occurrences().filter(function (x) { return x.key !== me && x.songs && x.songs.length; }).reverse();
+    if (!l.length) return "";
+    return '<div class="evcopy"><label for="eCopy">Copiar el repertorio de otro evento</label><select id="eCopy"><option value="">Elegir…</option>' +
+      l.map(function (x) { return '<option value="' + x.key + '">' + esc(titleOf(x)) + " (" + esc(longDate(x.date).replace(/^\S+, /, "").replace(/ de (\d{4})$/, " $1")) + ")" + (isPast(x) ? " · pasado" : "") + " · " + x.songs.length + "</option>"; }).join("") +
+      "</select><small>Copia la lista; luego puedes quitar, añadir o reordenar.</small></div>";
+  }
   function pickSongs(sel, done) {
     sel = sel.slice();
     var all = X.songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title, "es"); });
@@ -325,6 +366,6 @@
       load();
     },
     reset: function () { D = null; V = 0; loaded = false; lastFetch = 0; view = { list: "", key: "", filter: "" }; },
-    _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
+    reps: reps, find: find, longDate: longDate, _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
   };
 })();
