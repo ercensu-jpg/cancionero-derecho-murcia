@@ -19,7 +19,7 @@
     a: [["ensayo", "Ensayo completo"], ["instrumento", "Instrumento solo"], ["voces", "Voces"], ["explicacion", "Explicación de un pasaje"], ["actuacion", "Actuación"], ["otro", "Otro audio"]],
     d: [["partitura", "Partitura"], ["instrucciones", "Instrucciones / comentarios"], ["letra", "Letra o versión alternativa"], ["historia", "Historia de la canción"], ["otro", "Otro documento"]]
   };
-  var INST = ["", "Guitarra", "Bandurria", "Laúd", "Contrabajo", "Pandereta", "Voz", "Todos"];
+  var INST = ["", "Guitarra", "Bandurria", "Laúd", "Contrabajo", "Flauta", "Voz", "Todos", "Otros"];
   var RATES = [0.5, 0.6, 0.75, 0.9, 1];
   var X = null;                       // contexto que pasa app.js
   var $ = function (id) { return document.getElementById(id); };
@@ -755,6 +755,7 @@
   }
   function fields(k, m) {
     m = m || {};
+    if (m.inst && INST.indexOf(m.inst) < 0) m = Object.assign({}, m, { inst: "Otros" });   // 2.0.2: «Pandereta» ya no existe
     return '<label for="upCat">Tipo</label><select id="upCat">' + CAT[k].map(function (c) { return '<option value="' + c[0] + '"' + (m.cat === c[0] ? " selected" : "") + ">" + c[1] + "</option>"; }).join("") + "</select>" +
       '<label for="upInst">Instrumento o voz</label><select id="upInst">' + INST.map(function (i) { return '<option value="' + i + '"' + (m.inst === i ? " selected" : "") + ">" + (i || "—") + "</option>"; }).join("") + "</select>" +
       '<label for="upTitle">Título</label><input id="upTitle" type="text" maxlength="80" value="' + X.esc(m.title || "") + '">' +
@@ -827,7 +828,7 @@
   function guessInst(n) {
     n = n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     if (/bandurr/.test(n)) return "Bandurria"; if (/laud/.test(n)) return "Laúd"; if (/guitar/.test(n)) return "Guitarra";
-    if (/contrabaj|bajo\b/.test(n)) return "Contrabajo"; if (/pander/.test(n)) return "Pandereta"; if (/\bvoz|voces|canto|solista/.test(n)) return "Voz";
+    if (/contrabaj|bajo\b/.test(n)) return "Contrabajo"; if (/flaut/.test(n) && !/bandurr|laud|guitar/.test(n)) return "Flauta"; if (/\bvoz|voces|canto|solista|bariton|tenor|soprano|contralto|segunda voz|coro/.test(n)) return "Voz";
     if (/\btodos|tutti|completo|general/.test(n)) return "Todos"; return "";
   }
   function guessCat(k, n) {
@@ -847,7 +848,7 @@
       '<ol id="upList" class="uplist"></ol>' +
       '<label for="upWho">Tu nombre</label><input id="upWho" type="text" maxlength="40" value="' + X.esc(lsGet(NAME) || "") + '">' +
       '<p class="count">Audio: hasta 20 MB (M4A o MP3). Documentos: hasta 10 MB (PDF, JPG o PNG; Word solo para descargar). Lo que subas se publica al momento.</p>' +
-      '<p><button type="button" id="upOk" class="primary" disabled>Subir</button></p><p><button type="button" data-close>Cerrar</button></p><p id="upMsg" class="status" aria-live="polite"></p></div>', function (o, close) {
+      '<div class="upfoot"><p id="upMsg" class="status" aria-live="polite"></p><p><button type="button" id="upOk" class="primary" disabled>Subir</button> <button type="button" data-close>Cerrar</button></p></div></div>', function (o, close) {
       var list = $("upList"), uploaded = 0, lastId = null, lastKind = null;
       function label() { var n = files.filter(function (f) { return !f.done; }).length; $("upOk").textContent = n > 1 ? "Subir los " + n : "Subir"; $("upOk").disabled = !n || busy; $("upAll").hidden = files.length < 2; }
       function row(f, i) {
@@ -863,7 +864,7 @@
         Array.prototype.forEach.call(fl, function (file) {
           if (files.some(function (x) { return x.name === file.name && x.file.size === file.size; })) return;
           var k = kindOf(file), base = file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
-          files.push({ file: file, name: file.name, kind: k, title: base, cat: guessCat(k, file.name), inst: guessInst(file.name) || (k === "d" ? st()._inst || "" : "") });
+          files.push({ file: file, name: file.name, kind: k, title: base, cat: guessCat(k, file.name), inst: guessInst(file.name) });
         });
         draw();
       }

@@ -760,3 +760,12 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 .ovbox .evpick{background:#f6f6f6;border:1px solid #bbb;color:#111}
 .ovbox .evpick span{color:#111;font:600 15px/1.45 var(--ui)}
 .ovbox .evpick .count{color:#666;font-weight:500}
+
+/* 2.0.2 · Las ventanas más altas que la pantalla se desplazan (antes se cortaban arriba y abajo, sin scroll) */
+.ovbox{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.overlay{align-items:center}
+/* Subida múltiple: «Subir» y «Cerrar» siempre a la vista, abajo */
+.upmulti{padding-bottom:0}
+.upmulti .upfoot{position:sticky;bottom:-16px;margin:12px -16px 0;padding:8px 16px 14px;background:var(--paper);border-top:1px solid #ddd;box-shadow:0 -6px 12px rgba(0,0,0,.08)}
+.upmulti .upfoot p{margin:4px 0}
+.upmulti .upfoot .status{min-height:0}
