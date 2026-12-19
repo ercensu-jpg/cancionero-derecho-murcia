@@ -68,6 +68,14 @@ with sync_playwright() as p:
     pg.click("#editCollab"); pg.wait_for_timeout(300)
     pg.fill("#sfTitle", "Agua del pozo (colaborador)"); pg.click("#sfSend"); pg.wait_for_selector("#overlay", state="hidden", timeout=20000); pg.wait_for_timeout(1500)
     check("colaborador: edición guardada", "Agua del pozo (colaborador)" in pg.inner_text("#rt"))
+    # 2.0: el colaborador sube una partitura a su canción antes de que se incorpore
+    colid = pg.evaluate("location.hash").split("/")[-1]
+    pg.click(".studybig"); pg.wait_for_timeout(800)
+    if pg.is_hidden("#stMenu"): pg.click("#stMenuBtn"); pg.wait_for_timeout(150)
+    pg.click("#stUpload"); pg.wait_for_timeout(250)
+    pg.set_input_files("#upFile", os.environ["DM_FILES"] + "/Bolero_a_Murcia_-_Bandurria_1.pdf"); pg.wait_for_timeout(200)
+    pg.fill("#upList .upt", "Partitura subida antes de incorporar"); pg.click("#upOk"); pg.wait_for_selector("#overlay", state="hidden", timeout=30000); pg.wait_for_timeout(800)
+    check("colaborador: sube una partitura a su canción nueva", "Partitura subida antes de incorporar" in pg.evaluate("[...document.querySelectorAll('#stDoc option')].map(o=>o.textContent).join('|')"), colid)
     pg.goto(URL + "#/"); pg.click('#tabs [data-tab="az"]'); pg.wait_for_timeout(500)
     check("aparece en el índice con la marca", "nueva · sin revisar" in pg.inner_text("#panel"))
     send_song(pg, IMP + "/agua.txt", "Canción para rechazar", "Pepe")
@@ -95,6 +103,10 @@ with sync_playwright() as p:
     pg.goto(URL + "#/"); pg.click('#tabs [data-tab="az"]'); pg.wait_for_timeout(400)
     rows = [t for t in pg.locator(".song").all_inner_texts() if "Agua del pozo (colaborador)" in t]
     check("no se duplica: una sola, ya sin marca", len(rows) == 1 and "sin revisar" not in rows[0], rows)
+    pg.locator(".song", has_text="Agua del pozo (colaborador)").first.click(); pg.wait_for_timeout(2500)
+    check("2.0: la canción incorporada sigue mostrando la partitura subida antes", "1 partitura" in pg.inner_text(".studybig") or "partitura" in pg.inner_text(".studybig"), pg.inner_text(".studybig"))
+    pg.click(".studybig"); pg.wait_for_timeout(1200)
+    check("2.0: y se puede abrir en el modo estudio", "Partitura subida antes de incorporar" in pg.evaluate("[...document.querySelectorAll('#stDoc option')].map(o=>o.textContent).join('|')"))
     check("sin errores en la consola", not errs, errs[:4])
     b.close()
 ok = sum(1 for r in RES if r[1]); print("\n%d/%d correctas" % (ok, len(RES)))

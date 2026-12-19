@@ -54,7 +54,7 @@ with sync_playwright() as p:
     open_audio(pg)
     pg.click("#stMenuBtn"); pg.click("#stUpload"); pg.wait_for_timeout(200)
     pg.set_input_files("#upFile", F + "/prueba_ensayo.mp3"); pg.wait_for_timeout(150)
-    pg.fill("#upTitle", "Ensayo"); pg.select_option("#upCat", "ensayo"); pg.select_option("#upInst", "Todos"); pg.click("#upOk")
+    pg.fill("#upList .upt", "Ensayo"); pg.select_option("#upList .upc", "ensayo"); pg.select_option("#upList .upi", "Todos"); pg.click("#upOk")
     pg.wait_for_selector("#overlay", state="hidden", timeout=30000); pg.wait_for_timeout(500)
     pg.reload(); pg.wait_for_timeout(3000)
     check("la app está controlada por el service worker", pg.evaluate("!!navigator.serviceWorker.controller"))

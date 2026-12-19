@@ -60,7 +60,8 @@ with sync_playwright() as p:
     check("la versión antigua pasa sola a la nueva, sin tocar nada", isnew(pg))
     check("sigue con la sesión abierta (no pide contraseña)", pg.is_hidden("#lock"))
     check("conserva lo guardado en el móvil", ev(pg, "localStorage.getItem('derechoMurcia.favs')") is not None)
-    check("funciona con la caché de la 1.9.2 (la antigua borrada)", ev(pg, "caches.keys()") == ["data-v1", "app-1.9.2"] or sorted(ev(pg, "caches.keys()")) == ["app-1.9.2", "data-v1"], ev(pg, "caches.keys()"))
+    CUR = re.search(r'var VERSION = "([^"]+)"', open(os.path.join(ROOT, "sw.js")).read()).group(1)
+    check("funciona con la caché de la versión nueva (la antigua borrada)", sorted(ev(pg, "caches.keys()")) == sorted([CUR, "data-v1"]), ev(pg, "caches.keys()"))
     pg.screenshot(path=OUT + "/v192_nueva.png")
     # ---------------------------------------------- 2) nueva y sin hacer nada → se actualiza sola
     pg.goto(URL); pg.wait_for_timeout(3000)

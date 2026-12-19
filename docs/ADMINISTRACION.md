@@ -170,3 +170,16 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Versiones antiguas** (cualquier anterior, incluidas las de antes de TunApp): no contestan al aviso, así que el service worker nuevo las recarga a los 3 segundos (`client.navigate`). Así se rescata a quien se quedó atascado en una versión vieja. Se conservan la sesión, las favoritas y los ajustes.
 - La primera instalación no provoca recargas.
 - Prueba: `tests/test_v192.py` (parte de un móvil con la 1.5.1 abierta).
+
+## Versión 2.0
+
+- **Subida múltiple** (`js/media.js`, `uploadForm`): se eligen o arrastran varios archivos. Cada uno es una fila con título, tipo e instrumento deducidos del nombre del archivo (`guessCat`, `guessInst`), con «Aplicar a todos». Se suben uno detrás de otro; si alguno falla (demasiado grande, red), queda en rojo para reintentarlo y los demás ya están publicados.
+- **Archivos de canciones de colaborador:** se guardan con el identificador provisional `col-<item>`. Al incorporar la canción, la definitiva muestra también esos archivos (`Media.setAliases`, a partir de `fromItem` en el catálogo). No se mueve nada en el servidor.
+- **Botón «⌂ Inicio»** (`.homebtn`): rojo, arriba a la izquierda, en el cancionero y en la agenda.
+- **Inicio:** 4 próximos; los botones de abajo llevan fondo opaco. Nota «¿Necesitas una app?» en el inicio y en Ayuda: la dirección se monta en JavaScript (`mailLinks`, `data-u`/`data-d`) y no aparece entera en el HTML.
+- **Agenda:** «Compartir por WhatsApp» (`wa.me`, con tipo, fecha, hora, lugar y enlace `#/ev/<clave>`) y «Copiar enlace». El enlace funciona también sin sesión: tras la contraseña lleva al evento. El lugar se elige de una lista (`PLACES` en `js/agenda.js`: Centro Cultural de El Palmar, Plaza de la Universidad, «Otro…»); para añadir lugares fijos, se amplía esa lista.
+- **Ficha:** sin etiquetas informativas; botón grande «🎧 Audios y partituras». El administrador ve «N anclajes por revisar», que al tocarlo activa el marcado. En Administración, «Anclajes por revisar» lista las canciones afectadas.
+- **Listado:** ya no sale «Pendiente» (solo «Aprendiendo» y «Dominada»).
+- **Metrónomo:** «👆 Toca el ritmo» (mediana de los últimos toques, al pulsar).
+- **Dictado** (`js/dictado.js`): 🎤 en el buscador y en los campos de «Nuevo evento», con el reconocimiento de voz del navegador. Si no está disponible, no aparece. En Ayuda se explica el 🎤 del teclado.
+- Prueba: `tests/test_v20.py`.

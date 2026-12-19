@@ -160,7 +160,7 @@ with sync_playwright() as p:
     pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(800); pg.click("#studyBtn"); pg.wait_for_timeout(600)
     pg.click("#stMenuBtn"); pg.click("#stUpload"); pg.wait_for_timeout(200)
     pg.set_input_files("#upFile", F + "/Bolero_a_Murcia_-_Bandurria_1.pdf"); pg.wait_for_timeout(150)
-    pg.fill("#upTitle", "Bandurria 1ª"); pg.select_option("#upCat", "partitura"); pg.select_option("#upInst", "Bandurria"); pg.click("#upOk")
+    pg.fill("#upList .upt", "Bandurria 1ª"); pg.select_option("#upList .upc", "partitura"); pg.select_option("#upList .upi", "Bandurria"); pg.click("#upOk")
     pg.wait_for_selector("#overlay", state="hidden", timeout=30000); pg.wait_for_timeout(300)
     pg.select_option("#stDoc", label="Bandurria 1ª · Bandurria · nuevo"); pg.wait_for_selector("#stDocHost canvas", timeout=20000); pg.wait_for_timeout(1500)
     pg.click("#stMenuBtn"); pg.click("#stPrint"); pg.wait_for_selector("#prGo", timeout=20000)

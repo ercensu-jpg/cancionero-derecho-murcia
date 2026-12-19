@@ -12,6 +12,8 @@
   var API = (document.querySelector('meta[name="dm-api"]') || {}).content || "";
   var ADMINC = "derechoMurcia.adminc";   // credencial de administrador derivada de su contraseña (permite editar sin token de GitHub)
   var COLLAB = "derechoMurcia.collab", NAME = "derechoMurcia.name", STUDY = "derechoMurcia.study";
+  /* 2.0 · Canción incorporada → su identificador provisional de colaborador («col-<item>»): sus audios y documentos siguen viéndose. */
+  var ALIAS = {};
   var MB = 1024 * 1024, MAX = { a: 20 * MB, d: 10 * MB };
   var CAT = {
     a: [["ensayo", "Ensayo completo"], ["instrumento", "Instrumento solo"], ["voces", "Voces"], ["explicacion", "Explicación de un pasaje"], ["actuacion", "Actuación"], ["otro", "Otro audio"]],
@@ -129,7 +131,7 @@
       .then(function () { registered = X.session().raw; }, function () { /* se reintenta en la próxima carga */ });
   }
   function itemsOf(song, all) {
-    return (IDX || []).filter(function (m) { return m.song === song && (all || !m.deleted); }).sort(function (a, b) {
+    return (IDX || []).filter(function (m) { return (m.song === song || (ALIAS[song] && m.song === ALIAS[song])) && (all || !m.deleted); }).sort(function (a, b) {
       return (b.ref - a.ref) || (CAT[a.kind].map(function (x) { return x[0]; }).indexOf(a.cat) - CAT[b.kind].map(function (x) { return x[0]; }).indexOf(b.cat)) || a.created - b.created;
     });
   }
@@ -200,9 +202,14 @@
     var l = itemsOf(song), na = l.filter(function (m) { return m.kind === "a"; }).length, nd = l.length - na;
     var b = el("studyBtn"); b.querySelector(".n").textContent = l.length ? String(l.length) : "";
     b.setAttribute("aria-label", "Modo estudio: " + na + " audios, " + nd + " documentos");
-    var p = el("rinfo").querySelector(".pill.media:not(.edit)");
-    if (l.length && !p) { p = document.createElement("button"); p.type = "button"; p.className = "pill media"; p.onclick = function () { toggle(true); }; el("rinfo").appendChild(p); }
-    if (p) { if (!l.length) p.remove(); else p.textContent = "♪ " + na + " audio" + (na === 1 ? "" : "s") + " · " + nd + " documento" + (nd === 1 ? "" : "s") + (l.some(isNew) ? " · nuevo" : ""); }
+    /* 2.0 · Botón grande «Audios y partituras» en la ficha (abre el modo estudio). */
+    var p = el("rinfo").querySelector(".studybig");
+    if ((l.length || canUpload()) && !p) { p = document.createElement("button"); p.type = "button"; p.className = "studybig"; p.onclick = function () { toggle(true); }; el("rinfo").insertBefore(p, el("rinfo").firstChild); }
+    if (p) {
+      if (!l.length && !canUpload()) p.remove();
+      else p.innerHTML = '<span class="sbi" aria-hidden="true">🎧</span><span><b>Audios y partituras</b><small>' +
+        (l.length ? na + " audio" + (na === 1 ? "" : "s") + " · " + nd + (nd === 1 ? " partitura o documento" : " partituras y documentos") + (l.some(isNew) ? " · hay novedades" : "") : "Aún no hay: toca para añadir") + "</small></span>";
+    }
   }
   function toggle(v) {
     on = v === undefined ? !on : v;
@@ -815,47 +822,99 @@
       setTimeout(function () { done(0); }, 6000); a.src = u;
     });
   }
+  /* 2.0 · Subida de varios archivos a la vez: se eligen o se arrastran, se revisan en una lista (tipo, instrumento, título)
+     y se suben uno detrás de otro. Si alguno falla queda marcado para reintentarlo; los demás ya están publicados. */
+  function guessInst(n) {
+    n = n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (/bandurr/.test(n)) return "Bandurria"; if (/laud/.test(n)) return "Laúd"; if (/guitar/.test(n)) return "Guitarra";
+    if (/contrabaj|bajo\b/.test(n)) return "Contrabajo"; if (/pander/.test(n)) return "Pandereta"; if (/\bvoz|voces|canto|solista/.test(n)) return "Voz";
+    if (/\btodos|tutti|completo|general/.test(n)) return "Todos"; return "";
+  }
+  function guessCat(k, n) {
+    n = n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (k === "a") return /voz|voces/.test(n) ? "voces" : /explica/.test(n) ? "explicacion" : /actuac|directo|en vivo/.test(n) ? "actuacion" : /solo\b|bandurr|laud|guitar|contrabaj/.test(n) ? "instrumento" : "ensayo";
+    return /letra/.test(n) ? "letra" : /instruc|coment|nota/.test(n) ? "instrucciones" : /histor/.test(n) ? "historia" : "partitura";
+  }
   function uploadForm() {
     if (!canUpload()) { X.toast(explain(err(isAdmin() ? "admin" : "collab"))); return; }
-    X.overlay('<div class="ovform"><h2 id="ovTitle">Subir a «' + X.esc(X.songTitle(song)) + '»</h2>' +
-      '<label for="upFile">Archivo (audio, PDF o foto)</label><input id="upFile" type="file" accept="audio/*,.m4a,.mp3,.aac,.wav,application/pdf,.pdf,image/*,.doc,.docx,.odt,.txt">' +
-      '<div id="upFields"></div>' +
+    var files = [], busy = false;
+    var opts = function (arr, v, lbl) { return arr.map(function (c) { var val = lbl ? c[0] : c; return '<option value="' + val + '"' + (v === val ? " selected" : "") + ">" + (lbl ? c[1] : (c || "—")) + "</option>"; }).join(""); };
+    X.overlay('<div class="ovform upmulti"><h2 id="ovTitle">Subir a «' + X.esc(X.songTitle(song)) + '»</h2>' +
+      '<div id="upDrop" class="updrop"><p><b>Elige uno o varios archivos</b><br>o arrástralos aquí desde la carpeta</p>' +
+      '<label class="upbtn" for="upFile">Elegir archivos</label><input id="upFile" type="file" multiple accept="audio/*,.m4a,.mp3,.aac,.wav,application/pdf,.pdf,image/*,.doc,.docx,.odt,.txt"></div>' +
+      '<div id="upAll" class="upall" hidden><b>Aplicar a todos</b><span><select id="upAllInst" aria-label="Instrumento para todos"><option value="-">Instrumento…</option>' + opts(INST, "-") + '</select>' +
+      '<select id="upAllCat" aria-label="Tipo para todos"><option value="-">Tipo…</option><optgroup label="Audios">' + opts(CAT.a, "-", 1) + '</optgroup><optgroup label="Documentos">' + opts(CAT.d, "-", 1) + "</optgroup></select></span></div>" +
+      '<ol id="upList" class="uplist"></ol>' +
       '<label for="upWho">Tu nombre</label><input id="upWho" type="text" maxlength="40" value="' + X.esc(lsGet(NAME) || "") + '">' +
       '<p class="count">Audio: hasta 20 MB (M4A o MP3). Documentos: hasta 10 MB (PDF, JPG o PNG; Word solo para descargar). Lo que subas se publica al momento.</p>' +
-      '<p><button type="button" id="upOk" disabled>Subir</button></p><p><button type="button" data-close>Cancelar</button></p><p id="upMsg" class="status" aria-live="polite"></p></div>', function (o, close) {
-      var kind = "a", busy = false;
-      $("upFile").onchange = function () {
-        var f = $("upFile").files[0]; if (!f) return;
-        kind = kindOf(f);
-        $("upFields").innerHTML = fields(kind, { title: f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").slice(0, 80), cat: kind === "a" ? "ensayo" : "partitura", inst: st()._inst || "" });
-        $("upOk").disabled = false; $("upMsg").textContent = (kind === "a" ? "Audio" : "Documento") + " · " + fmtMB(f.size);
-      };
-      $("upOk").onclick = function () {
-        if (busy) return;
-        var f = $("upFile").files[0], t = ($("upTitle") || {}).value; if (!f) return;
-        if (!t || !t.trim()) { $("upMsg").textContent = "Falta el título."; return; }
-        var who = $("upWho").value.trim(); if (who) lsSet(NAME, who);
-        busy = true; $("upOk").disabled = true; $("upMsg").className = "status"; $("upMsg").textContent = "Preparando…";
-        var id = rid(), meta = { song: song, cat: $("upCat").value, inst: $("upInst").value, title: t.trim(), desc: $("upDesc").value.trim(), who: who };
-        (kind === "a" ? Promise.resolve({ blob: f, mime: mimeOf(f), name: f.name }) : prepareImage(f)).then(function (p) {
+      '<p><button type="button" id="upOk" class="primary" disabled>Subir</button></p><p><button type="button" data-close>Cerrar</button></p><p id="upMsg" class="status" aria-live="polite"></p></div>', function (o, close) {
+      var list = $("upList"), uploaded = 0, lastId = null, lastKind = null;
+      function label() { var n = files.filter(function (f) { return !f.done; }).length; $("upOk").textContent = n > 1 ? "Subir los " + n : "Subir"; $("upOk").disabled = !n || busy; $("upAll").hidden = files.length < 2; }
+      function row(f, i) {
+        return '<li class="uprow' + (f.done ? " done" : f.error ? " bad" : "") + '" data-i="' + i + '"><div class="uphead"><span class="upk">' + (f.kind === "a" ? "🎧" : "📄") + '</span>' +
+          '<input class="upt" type="text" maxlength="80" aria-label="Título" value="' + X.esc(f.title) + '"' + (f.done ? " disabled" : "") + '>' +
+          (f.done ? "" : '<button type="button" class="upx" aria-label="Quitar de la lista">✕</button>') + "</div>" +
+          '<div class="upsel"><select class="upc" aria-label="Tipo"' + (f.done ? " disabled" : "") + ">" + opts(CAT[f.kind], f.cat, 1) + '</select>' +
+          '<select class="upi" aria-label="Instrumento o voz"' + (f.done ? " disabled" : "") + ">" + opts(INST, f.inst) + "</select></div>" +
+          '<small class="upst">' + X.esc(f.name) + " · " + fmtMB(f.file.size) + (f.done ? " · ✅ subido" : f.error ? " · ⚠️ " + X.esc(f.error) : f.prog ? " · " + f.prog : "") + "</small></li>";
+      }
+      function draw() { list.innerHTML = files.map(row).join(""); label(); }
+      function add(fl) {
+        Array.prototype.forEach.call(fl, function (file) {
+          if (files.some(function (x) { return x.name === file.name && x.file.size === file.size; })) return;
+          var k = kindOf(file), base = file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+          files.push({ file: file, name: file.name, kind: k, title: base, cat: guessCat(k, file.name), inst: guessInst(file.name) || (k === "d" ? st()._inst || "" : "") });
+        });
+        draw();
+      }
+      list.addEventListener("input", function (e) { var li = e.target.closest(".uprow"); if (!li) return; var f = files[+li.dataset.i]; if (e.target.classList.contains("upt")) f.title = e.target.value; });
+      list.addEventListener("change", function (e) { var li = e.target.closest(".uprow"); if (!li) return; var f = files[+li.dataset.i];
+        if (e.target.classList.contains("upc")) f.cat = e.target.value; if (e.target.classList.contains("upi")) f.inst = e.target.value; });
+      list.addEventListener("click", function (e) { if (!e.target.classList.contains("upx") || busy) return; files.splice(+e.target.closest(".uprow").dataset.i, 1); draw(); });
+      $("upFile").onchange = function () { add($("upFile").files); $("upFile").value = ""; };
+      var drop = $("upDrop");
+      ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+      ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+      drop.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files) add(e.dataTransfer.files); });
+      $("upAllInst").onchange = function () { var v = this.value; if (v === "-") return; files.forEach(function (f) { if (!f.done) f.inst = v; }); this.value = "-"; draw(); };
+      $("upAllCat").onchange = function () { var v = this.value; if (v === "-") return; var k = CAT.a.some(function (c) { return c[0] === v; }) ? "a" : "d";
+        files.forEach(function (f) { if (!f.done && f.kind === k) f.cat = v; }); this.value = "-"; draw(); };
+      function one(f, who) {
+        var id = rid(), kind = f.kind, meta = { song: song, cat: f.cat, inst: f.inst, title: f.title.trim(), desc: "", who: who };
+        var prog = function (t) { f.prog = t; var li = list.querySelector('[data-i="' + files.indexOf(f) + '"] .upst'); if (li) li.textContent = f.name + " · " + fmtMB(f.file.size) + " · " + t; };
+        prog("preparando…");
+        return (kind === "a" ? Promise.resolve({ blob: f.file, mime: mimeOf(f.file), name: f.file.name }) : prepareImage(f.file)).then(function (p) {
           if (p.blob.size > MAX[kind]) throw err("http", 413);
           meta.mime = p.mime; meta.name = p.name;
           return (kind === "a" ? duration(p.blob) : Promise.resolve(0)).then(function (d) { meta.dur = d; return p.blob.arrayBuffer(); });
         }).then(function (buf) {
-          $("upMsg").textContent = "Cifrando…";
+          prog("cifrando…");
           var iv = crypto.getRandomValues(new Uint8Array(12));
           return Promise.all([crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: te.encode("f:" + id) }, X.session().key, buf), seal(meta, "m:" + id)])
             .then(function (r) { var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12); return { body: out, box: r[1] }; });
         }).then(function (enc) {
-          return cred(adminW() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { $("upMsg").textContent = "Subiendo… " + Math.round(p * 100) + " %"; }); });
-        }).then(function () { return loadIndex(true); }).then(function () {
-          close(); X.toast("Subido: " + meta.title); badge(); render();
-          if (kind === "a") selectAudio(id, 0); else { el("stDoc").value = id; showDoc(id); }
-        }).catch(function (e) {
-          busy = false; $("upOk").disabled = false; $("upMsg").className = "status bad";
-          $("upMsg").textContent = e && e.kind === "imagen" ? "No se pudo abrir la foto en este dispositivo. Guárdala como JPG o PDF y vuelve a intentarlo." : explain(e);
+          return cred(adminW() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { prog("subiendo " + Math.round(p * 100) + " %"); }); });
+        }).then(function () { f.done = true; f.error = null; uploaded++; lastId = id; lastKind = kind; },
+          function (e) { f.error = e && e.kind === "imagen" ? "no se pudo abrir la foto; guárdala como JPG o PDF" : e && e.status === 413 ? "demasiado grande" : explain(e); });
+      }
+      $("upOk").onclick = function () {
+        if (busy) return;
+        var todo = files.filter(function (f) { return !f.done; });
+        if (todo.some(function (f) { return !f.title.trim(); })) { $("upMsg").className = "status bad"; $("upMsg").textContent = "Falta el título de algún archivo."; return; }
+        var who = $("upWho").value.trim(); if (who) lsSet(NAME, who);
+        busy = true; label(); $("upMsg").className = "status";
+        var n = 0, chain = Promise.resolve();
+        todo.forEach(function (f) { chain = chain.then(function () { n++; $("upMsg").textContent = "Subiendo " + n + " de " + todo.length + "…"; return one(f, who); }); });
+        chain.then(function () { return uploaded ? loadIndex(true) : null; }).then(function () {
+          busy = false; draw(); badge(); render();
+          var bad = files.filter(function (f) { return f.error && !f.done; }).length;
+          if (!bad) {
+            close(); X.toast(todo.length > 1 ? "Subidos " + todo.length + " archivos" : "Subido: " + todo[0].title.trim());
+            if (todo.length === 1 && lastId) { if (lastKind === "a") selectAudio(lastId, 0); else { el("stDoc").value = lastId; showDoc(lastId); } }
+          } else { $("upMsg").className = "status bad"; $("upMsg").textContent = (todo.length - bad) + " subidos. " + bad + " con problemas (en rojo): corrígelos y pulsa «Subir» para reintentar, o quítalos de la lista."; }
         });
       };
+      label();
     });
   }
   /* PUT con progreso (XMLHttpRequest: fetch no informa del avance de subida). */
@@ -1035,7 +1094,7 @@
   window.Media = { printDoc: printDoc,
     enabled: function () { return !!API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
-    adminOn: adminOn, adminPrompt: adminPrompt, adminReady: adminW,
+    adminOn: adminOn, adminPrompt: adminPrompt, adminReady: adminW, setAliases: function (a) { ALIAS = a || {}; },
     adminSet: function (pw) { return Vault.adminCred(pw).then(function (c) { lsSet(ADMINC, c); IDX = null; }); },
     api: api, seal: seal, unseal: open, registerRead: registerRead,
     who: function () { return lsGet(NAME) || ""; },

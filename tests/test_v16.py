@@ -43,7 +43,7 @@ def menu(pg, sel):
     pg.click(sel); pg.wait_for_timeout(200)
 def upload(pg, path, title, cat, inst):
     menu(pg, "#stUpload"); pg.set_input_files("#upFile", path); pg.wait_for_timeout(150)
-    pg.fill("#upTitle", title); pg.select_option("#upCat", cat); pg.select_option("#upInst", inst); pg.click("#upOk")
+    pg.fill("#upList .upt", title); pg.select_option("#upList .upc", cat); pg.select_option("#upList .upi", inst); pg.click("#upOk")
     pg.wait_for_selector("#overlay", state="hidden", timeout=30000); pg.wait_for_timeout(300)
 def wait_pdf(pg):
     pg.wait_for_selector("#stDocHost canvas", timeout=20000); pg.wait_for_timeout(2500)

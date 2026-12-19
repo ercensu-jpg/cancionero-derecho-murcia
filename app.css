@@ -678,3 +678,75 @@ details.faq p,details.faq ul{margin:0 0 12px;line-height:1.45}
 .updtop{display:block;width:100%;margin:0 0 12px;padding:12px 14px;border:0;border-radius:14px;background:#c8102e;color:#fff;font:inherit;font-size:15px;line-height:1.35;text-align:left;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .updtop b{display:block;font-size:16px}
 .updtop[hidden]{display:none}
+/* 2.0 · Subida de varios archivos */
+.upmulti .updrop{border:2px dashed #b9b9b9;border-radius:12px;padding:14px 12px;text-align:center;background:#fafafa;color:#333}
+.upmulti .updrop.over{border-color:var(--red);background:#fff1f2}
+.upmulti .updrop p{margin:0 0 10px;font:500 14px var(--ui)}
+.upmulti .updrop input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.upmulti label.upbtn{display:inline-flex!important;align-items:center;justify-content:center;min-height:44px;padding:0 18px;margin:0!important;border-radius:22px;background:var(--red2);color:#fff!important;font:700 15px var(--ui)!important;cursor:pointer}
+.upmulti .upall{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 4px;font:700 13px var(--ui);color:#333}
+.upmulti .upall span{display:flex;gap:6px;flex:1;min-width:0}
+.upmulti .upall select{min-height:38px;font-size:14px;flex:1;min-width:0}
+.upmulti .uplist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.upmulti .uprow{border:1px solid #d5d5d5;border-radius:10px;padding:8px;background:#fff}
+.upmulti .uprow.done{background:#f1f8f1;border-color:#9bc79e}
+.upmulti .uprow.bad{background:#fff1f2;border-color:#e08a93}
+.upmulti .uphead{display:flex;align-items:center;gap:6px}
+.upmulti .upk{font-size:20px;flex:none}
+.upmulti .uphead input{flex:1;min-width:0;font-weight:700}
+.upmulti .upx{flex:none;min-width:40px;min-height:40px;border-radius:20px;border:1px solid #ccc;background:#fff;color:#444;font-size:16px}
+.upmulti .upsel{display:flex;gap:6px;margin-top:6px}
+.upmulti .upsel select{flex:1;min-width:0;min-height:38px;font-size:14px}
+.upmulti .upst{display:block;margin-top:4px;color:#555;font:500 12px var(--ui);word-break:break-word}
+.upmulti .uprow.bad .upst{color:#b00020}
+
+/* 2.0 · Botón «Inicio»: siempre arriba a la izquierda, mismo nombre, rojo de la tuna */
+.homebtn{flex:none;align-self:center;min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:0 15px 0 12px;border-radius:22px;border:0;background:var(--red);color:#fff!important;text-decoration:none;font:800 14px var(--ui);box-shadow:0 3px 10px rgba(0,0,0,.35);white-space:nowrap}
+.homebtn svg{flex:none}
+.homebtn:active{filter:brightness(.9)}
+.top .logo{width:44px;height:44px}
+.agback.homebtn{background:var(--red);border:0}
+@media (max-width:380px){.top .brand small{display:none}}
+
+/* 2.0 · Inicio: los botones de abajo tapan limpiamente lo que pasa por debajo; nota al pie discreta */
+.stgo{background:linear-gradient(180deg,rgba(8,8,8,0),#080808 16px);padding-top:18px;padding-bottom:10px;z-index:2}
+.stfoot{margin:0;padding:0 0 calc(8px + var(--sab));text-align:center;font:500 11.5px/1.4 var(--ui);color:rgba(255,255,255,.42)}
+.stfoot a,.hfoot a{color:inherit;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.22)}
+.stfoot a{color:rgba(255,255,255,.6)}
+.hfoot{margin:28px 0 8px;text-align:center;font:500 12px/1.4 var(--ui);color:#888}
+.hfoot a{color:#bbb;border-bottom-color:#666}
+
+/* 2.0 · Compartir un ensayo o evento */
+.agshare{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.agshare .wa{display:inline-flex;align-items:center;gap:8px;background:#1f9e55!important;border-color:#1f9e55!important;color:#fff!important}
+
+/* 2.0 · Ficha: botón grande «Audios y partituras» */
+.studybig{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0 0 4px;padding:10px 16px;border:0;border-radius:14px;background:var(--red2);color:#fff;text-align:left;font:inherit;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.studybig .sbi{font-size:26px;line-height:1}
+.studybig b{display:block;font:800 17px var(--ui)}
+.studybig small{display:block;font:500 13px var(--ui);opacity:.9}
+.rvpill{cursor:pointer}
+.rvpill[aria-pressed=true]{border-color:var(--hl,#f2c14e);color:#f2c14e}
+
+.rvlist summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:4px}
+.rvl{list-style:none;margin:6px 0 0;padding:0;columns:2;column-gap:16px}
+.rvl li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #2a2a2a;break-inside:avoid}
+.rvl small{color:#f2c14e;font-weight:700}
+@media (max-width:600px){.rvl{columns:1}}
+
+/* 2.0 · Metrónomo: marcar el tempo tocando */
+.metro #mtTap{min-width:150px;min-height:44px;background:#3a1418;border-color:var(--red);color:#fff;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.metro #mtTap.hit{background:var(--red)}
+
+/* 2.0 · Dictado (🎤 junto al campo) */
+.dictwrap{position:relative;display:block}
+.dictwrap>input{padding-right:50px!important}
+.dictwrap.ta>textarea{padding-right:50px!important}
+.dictbtn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:42px;height:38px;border:0;border-radius:10px;background:transparent;font-size:19px;line-height:1;cursor:pointer}
+.dictwrap.ta .dictbtn{top:6px;transform:none}
+.dictbtn.on{background:var(--red);animation:dictp 1s ease-in-out infinite}
+@keyframes dictp{50%{opacity:.6}}
+.searchwrap.hasdict .dictbtn{right:4px}
+.searchwrap.hasdict #q{padding-right:48px}
+.searchwrap.hasdict #q:not(:placeholder-shown){padding-right:92px}
+.searchwrap.hasdict .qclear{right:48px}

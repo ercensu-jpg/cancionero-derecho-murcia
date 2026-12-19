@@ -43,7 +43,7 @@ with sync_playwright() as p:
     # ------------------------------------------------------------ inicio
     check("inicio: botones Ensayos, Eventos y Cancionero", [x.strip() for x in pg.locator(".stgo .stbtn b").all_inner_texts()] == ["Ensayos", "Eventos", "Cancionero"])
     cards = pg.locator("#nextEv .evcard")
-    check("inicio: 3 próximos (ensayos del horario habitual aunque la agenda esté vacía)", cards.count() == 3 and all("Ensayo" in t for t in cards.all_inner_texts()), cards.all_inner_texts())
+    check("inicio: 4 próximos (2.0) (ensayos del horario habitual aunque la agenda esté vacía)", cards.count() == 4 and all("Ensayo" in t for t in cards.all_inner_texts()), cards.all_inner_texts())
     first = pg.evaluate("Agenda._occ()[0]")
     check("el horario habitual por defecto: jueves 21:15, Centro Cultural de El Palmar", first["time"] == "21:15" and first["place"] == "Centro Cultural de El Palmar" and pg.evaluate("new Date(%r+'T12:00').getDay()" % first["date"]) == 4, first)
     pg.screenshot(path=OUT + "/v19_inicio.png")
@@ -108,7 +108,7 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + "/v19_eventos.png")
     go(pg, "#/inicio", 1200)
     nx = pg.locator("#nextEv .evcard").all_inner_texts()
-    check("inicio: los 3 más próximos de todos los tipos, por fecha", len(nx) == 3 and "Boda" in nx[0], nx)
+    check("inicio: los 4 más próximos (2.0) de todos los tipos, por fecha", len(nx) == 4 and "Boda" in nx[0], nx)
     pg.screenshot(path=OUT + "/v19_inicio2.png")
 
     # ------------------------------------------------------------ horario habitual
@@ -129,7 +129,7 @@ with sync_playwright() as p:
     pu.locator("#agBody .evrow").first.click(); pu.wait_for_timeout(600)
     check("usuario: ficha sin «Editar»", pu.locator("#evEdit").count() == 0 and "Boda" in pu.inner_text("#agTitle"))
     cb.set_offline(True); pu.reload(); pu.wait_for_timeout(3500); go(pu, "#/inicio", 1500)
-    check("sin conexión: la agenda guardada sigue visible", pu.locator("#nextEv .evcard").count() == 3, pu.locator("#nextEv .evcard").all_inner_texts())
+    check("sin conexión: la agenda guardada sigue visible", pu.locator("#nextEv .evcard").count() == 4, pu.locator("#nextEv .evcard").all_inner_texts())
     cb.set_offline(False)
     check("los datos de la agenda van cifrados en el dispositivo", "Boda" not in (pu.evaluate("localStorage.getItem('derechoMurcia.agenda')") or "Boda"))
 

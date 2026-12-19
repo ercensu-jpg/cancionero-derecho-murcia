@@ -108,6 +108,24 @@
   /* ---------------------------------------------------------------- pintar */
   function chip(type) { var T = TYPES[type] || TYPES.otro; return '<span class="evtype" style="--tc:' + T.c + '">' + esc(T.n) + "</span>"; }
   function mapURL(o) { return o.map || (o.place ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(o.place) : ""); }
+  /* 2.0 · Compartir: mensaje para el grupo de WhatsApp con lo esencial en texto y el enlace directo a la ficha. */
+  var EMO = { ensayo: "🎸", actuacion: "🎤", certamen: "🏆", ronda: "🌙", embarque: "🚌", contrato: "📝", otro: "📌" };
+  function linkOf(o) { return location.origin + location.pathname + "#/ev/" + o.key; }
+  function shareText(o) {
+    var d = parse(o.date), t = TYPES[o.type] || TYPES.otro, head = (o.cancel ? "❌ CANCELADO · " : "") + t.n + " · " + DOW[d.getDay()] + " " + d.getDate() + " de " + MES[d.getMonth()] + (o.time ? ", " + o.time : "");
+    var lines = [(EMO[o.type] || EMO.otro) + " *" + head + "*"];
+    if (o.title && o.title !== t.n) lines.push(o.title);
+    if (o.place) lines.push("📍 " + o.place);
+    lines.push((o.songs && o.songs.length ? "Detalles y canciones: " : "Detalles: ") + linkOf(o));
+    return lines.join("\n");
+  }
+  function copy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (res, rej) {
+      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand("copy") ? res() : rej(); } catch (e) { rej(e); } document.body.removeChild(ta);
+    });
+  }
   function titleOf(o) { return o.title || (TYPES[o.type] || TYPES.otro).n; }
   function card(o) {
     var s = shortDate(o.date);
@@ -119,7 +137,7 @@
   function renderNext(host) {
     if (!host) return;
     if (!loaded) { host.innerHTML = ""; return; }
-    var next = occurrences().filter(function (o) { return !isPast(o); }).slice(0, 3);
+    var next = occurrences().filter(function (o) { return !isPast(o); }).slice(0, 4);
     host.innerHTML = next.length ? '<h2 class="nexth">Próximos</h2>' + next.map(card).join("") : "";
   }
   function row(o) {
@@ -166,12 +184,16 @@
         var t = X.songTitle(id); return t ? '<a class="evsong" href="#/c/' + esc(id) + '"><span>' + (i + 1) + "</span><b>" + esc(t) + "</b><small>Ficha y audios ›</small></a>" : "";
       }).join("") + "</div>" : "") +
       (o.notes ? '<h3>Comentarios</h3><p class="evtext">' + esc(o.notes) + "</p>" : "") +
+      '<p class="agshare"><a id="evWa" class="btnlink wa" href="https://wa.me/?text=' + encodeURIComponent(shareText(o)) + '" target="_blank" rel="noopener noreferrer">' +
+        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.2.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"/></svg> Compartir por WhatsApp</a> ' +
+        '<button type="button" id="evCopy">Copiar enlace</button></p>' +
       (canEdit() ? '<p class="agacts"><button type="button" id="evEdit" class="primary">Editar</button> ' +
         (o.rule ? '<button type="button" id="evCancel">' + (o.cancel ? "Recuperar este ensayo" : "Cancelar este ensayo") + "</button>" + (o.edited ? ' <button type="button" id="evReset">Volver al horario habitual</button>' : "")
           : '<button type="button" id="evDel" class="danger">Borrar</button>') + "</p>" : "") +
       '<p><a class="btnlink" href="#/' + view.list + '">‹ ' + (view.list === "ensayos" ? "Todos los ensayos" : "Todos los eventos") + "</a></p></div>";
     $("agBody").innerHTML = h;
     if ($("evEdit")) $("evEdit").onclick = function () { editEvent(o); };
+    $("evCopy").onclick = function () { copy(linkOf(o)).then(function () { X.toast("Enlace copiado: pégalo en WhatsApp"); }, function () { window.prompt("Copia el enlace:", linkOf(o)); }); };
     if ($("evCancel")) $("evCancel").onclick = function () { var k = o.date; save(function (d) { d.exc[k] = Object.assign({}, d.exc[k] || {}, { cancel: !o.cancel }); }, o.cancel ? "Ensayo recuperado" : "Ensayo cancelado"); };
     if ($("evReset")) $("evReset").onclick = function () { if (!window.confirm("¿Quitar los cambios de este ensayo (canciones, comentarios, hora…) y dejarlo como el horario habitual?")) return; var k = o.date; save(function (d) { delete d.exc[k]; }, "Ensayo restablecido"); };
     if ($("evDel")) $("evDel").onclick = function () {
@@ -189,17 +211,31 @@
   function field(id, label, v, type, extra) {
     return '<label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(v || "") + '"' + (extra || "") + ">";
   }
+  /* 2.0 · Lugar como lista: los habituales + «Otro…», que deja escribirlo. */
+  var PLACES = ["Centro Cultural de El Palmar", "Plaza de la Universidad"];
+  function placeField(id, v, label) {
+    var known = PLACES.indexOf(v) >= 0, other = !known && !!v;
+    return '<label for="' + id + 'S">' + (label || "Lugar") + '</label><select id="' + id + 'S">' + PLACES.map(function (p) { return '<option' + (p === v ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") +
+      '<option value="*"' + (known ? "" : " selected") + ">Otro…</option></select>" +
+      '<input id="' + id + '" type="text" maxlength="120" placeholder="Escribe el lugar" aria-label="Otro lugar" value="' + esc(other ? v : "") + '"' + (known ? " hidden" : "") + ">";
+  }
+  function bindPlace(id) {
+    var s = $(id + "S"), t = $(id); if (!s) return;
+    s.onchange = function () { t.hidden = s.value !== "*"; if (!t.hidden) t.focus(); };
+  }
+  function placeVal(id) { var s = $(id + "S"); return !s ? "" : s.value === "*" ? $(id).value.trim() : s.value; }
   function area(id, label, v, ph) { return '<label for="' + id + '">' + label + '</label><textarea id="' + id + '" rows="3" placeholder="' + esc(ph || "") + '">' + esc(v || "") + "</textarea>"; }
   function editRule() {
     var R = rule();
     X.overlay('<h2 id="ovTitle">Horario habitual de ensayo</h2><div class="evform">' +
       '<label class="chk"><input id="rOn" type="checkbox"' + (R.on === false ? "" : " checked") + "> Hay ensayo fijo cada semana</label>" +
       '<label for="rDow">Día</label><select id="rDow">' + DOW.map(function (n, i) { return '<option value="' + i + '"' + (+R.dow === i ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select>" +
-      field("rTime", "Hora", R.time, "time") + field("rPlace", "Lugar", R.place) + field("rMap", "Enlace de Google Maps (opcional)", R.map, "url", ' placeholder="https://maps.app.goo.gl/…"') +
+      field("rTime", "Hora", R.time, "time") + placeField("rPlace", R.place) + field("rMap", "Enlace de Google Maps (opcional)", R.map, "url", ' placeholder="https://maps.app.goo.gl/…"') +
       '<p class="count">Se muestran los ensayos de las próximas ' + WEEKS + " semanas; cada semana aparece sola la siguiente. Los cambios de un ensayo concreto se mantienen.</p>" +
       '<p><button type="button" id="rOk" class="primary">Guardar</button> <button type="button" data-close>Cancelar</button></p></div>', function (o, close) {
+      bindPlace("rPlace");
       $("rOk").onclick = function () {
-        var nr = { dow: +$("rDow").value, time: $("rTime").value || "21:15", place: $("rPlace").value.trim(), map: $("rMap").value.trim(), on: $("rOn").checked };
+        var nr = { dow: +$("rDow").value, time: $("rTime").value || "21:15", place: placeVal("rPlace") || DEF_RULE.place, map: $("rMap").value.trim(), on: $("rOn").checked };
         $("rOk").disabled = true;
         save(function (d) { d.rule = nr; }, "Horario guardado").then(close, function () { $("rOk").disabled = false; });
       };
@@ -213,7 +249,7 @@
       field("eTitle", "Nombre" + (x.type === "ensayo" ? " (opcional)" : ""), o && o.rule && x.title === "Ensayo" ? "" : x.title, "text", ' maxlength="80" placeholder="' + (x.type === "ensayo" ? "Ensayo" : "Ej.: Ronda en la Plaza de las Flores") + '"') +
       (o && o.rule ? "" : field("eDate", "Fecha", x.date, "date")) +
       '<div class="evtimes">' + field("eTime", "Hora", x.time, "time") + field("eEnd", "Fin (opcional)", x.end, "time") + "</div>" +
-      field("ePlace", "Lugar", x.place) + field("eMap", "Enlace de Google Maps (opcional)", o && o.rule && !(D && D.exc[o.date] && D.exc[o.date].map) ? "" : x.map, "url", ' placeholder="https://maps.app.goo.gl/…"') +
+      placeField("ePlace", x.place || (x.type === "ensayo" ? (isNew ? DEF_RULE.place : rule().place) : "")) + field("eMap", "Enlace de Google Maps (opcional)", o && o.rule && !(D && D.exc[o.date] && D.exc[o.date].map) ? "" : x.map, "url", ' placeholder="https://maps.app.goo.gl/…"') +
       area("eDesc", "Descripción", x.desc, "Qué es, vestimenta, quedada…") +
       '<label>Canciones</label><div id="eSongs" class="evpick"></div><p><button type="button" id="eSongsBtn">Elegir canciones</button></p>' +
       area("eNotes", "Comentarios", x.notes, "Avisos para la tuna") +
@@ -221,7 +257,11 @@
       var showSongs = function () {
         $("eSongs").innerHTML = songs.length ? songs.map(function (id, i) { return "<span>" + (i + 1) + ". " + esc(X.songTitle(id) || id) + "</span>"; }).join("") : '<span class="count">Ninguna</span>';
       };
-      showSongs();
+      showSongs(); bindPlace("ePlace");
+      if (window.Dictado) ["eTitle", "ePlace", "eDesc", "eNotes"].forEach(function (id) { Dictado.attach($(id), { toast: X.toast }); });
+      if ($("eType")) $("eType").addEventListener("change", function () {
+        if ($("eType").value === "ensayo" && $("ePlaceS").value === "*" && !$("ePlace").value.trim()) { $("ePlaceS").value = PLACES[0]; $("ePlace").hidden = true; }
+      });
       $("eSongsBtn").onclick = function () { pickSongs(songs, function (sel) { songs = sel; showSongs(); }); };
       $("eOk").onclick = function () {
         var val = function (id) { return $(id) ? $(id).value.trim() : ""; };
@@ -230,7 +270,7 @@
         var type = o && o.rule ? "ensayo" : val("eType");
         var title = val("eTitle");
         if (!title && type !== "ensayo") { X.toast("Falta el nombre"); return; }
-        var ne = { type: type, title: title, date: date, time: val("eTime"), end: val("eEnd"), place: val("ePlace"), map: val("eMap"), desc: val("eDesc"), notes: val("eNotes"), songs: songs };
+        var ne = { type: type, title: title, date: date, time: val("eTime"), end: val("eEnd"), place: placeVal("ePlace"), map: val("eMap"), desc: val("eDesc"), notes: val("eNotes"), songs: songs };
         $("eOk").disabled = true;
         var p;
         if (o && o.rule) {
@@ -282,6 +322,6 @@
       load();
     },
     reset: function () { D = null; V = 0; loaded = false; lastFetch = 0; view = { list: "", key: "", filter: "" }; },
-    _state: function () { return { v: V, data: D, loaded: loaded }; }, _occ: occurrences, TYPES: TYPES
+    _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
   };
 })();

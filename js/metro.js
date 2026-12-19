@@ -73,12 +73,22 @@
     $("mtVol").addEventListener("input", function () { vol = $("mtVol").value / 100; if (gain) gain.gain.value = vol; save({ vol: vol }); });
     $("mtCount").onchange = function () { save({ count: $("mtCount").checked }); };
     $("mtClose").onclick = function () { show(false); };
-    $("mtTap").onclick = function () {
-      var t = performance.now(); taps = taps.filter(function (x) { return t - x < 3000; }); taps.push(t);
-      if (taps.length >= 3) { var d = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); setBpm(60000 / d); }
-      $("mtTap").textContent = taps.length >= 3 ? "Marcar ✓" : "Marcar (" + taps.length + ")";
-      clearTimeout(bind.tt); bind.tt = setTimeout(function () { $("mtTap").textContent = "Marcar"; }, 3000);
-    };
+    /* 2.0 · Marcar el tempo tocando: responde al tocar (no al soltar), usa la mediana de los últimos toques y empieza de nuevo tras 2,5 s sin tocar. */
+    var tapLbl = "👆 Toca el ritmo";
+    $("mtTap").textContent = tapLbl;
+    $("mtTap").addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      var t = performance.now(); if (taps.length && t - taps[taps.length - 1] > 2500) taps = [];
+      taps.push(t); if (taps.length > 8) taps.shift();
+      if (taps.length >= 3) {
+        var d = []; for (var k = 1; k < taps.length; k++) d.push(taps[k] - taps[k - 1]);
+        d.sort(function (a, b) { return a - b; }); setBpm(60000 / d[Math.floor(d.length / 2)]);
+      }
+      var b = $("mtTap"); b.classList.add("hit"); setTimeout(function () { b.classList.remove("hit"); }, 90);
+      b.textContent = taps.length >= 3 ? "✓ " + bpm + " · sigue tocando" : "Toca otra vez (" + taps.length + ")";
+      clearTimeout(bind.tt); bind.tt = setTimeout(function () { taps = []; $("mtTap").textContent = tapLbl; }, 2500);
+    });
+    $("mtTap").onclick = function (e) { e.preventDefault(); };
     var m = mem(); beats = m.beats || 4; vol = m.vol === undefined ? 0.7 : m.vol;
     ui();
   }

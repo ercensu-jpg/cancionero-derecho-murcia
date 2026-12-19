@@ -11,7 +11,7 @@
       "Automático reconoce la cuerda que tocas. Manual: toca un recuadro de cuerda para afinar solo esa.",
       "«♪ Oír…» hace sonar la nota de referencia por el altavoz. Mientras suena, el afinador no escucha.",
       "Bandurria y laúd tienen órdenes dobles: pulsa una cuerda cada vez.",
-      "Debajo del afinador, los 3 próximos ensayos o eventos: toca uno para ver su ficha.",
+      "Debajo del afinador, los 4 próximos ensayos o eventos: toca uno para ver su ficha.",
       "Abajo: «Ensayos», «Eventos» y «Cancionero»."
     ] },
     cancionero: { t: "Cancionero", items: [
@@ -27,7 +27,7 @@
       "Aa abre las opciones: modo Aprendizaje, Actuación (sin diagramas) o Cantante (solo letra), tamaño de letra, nocturno y pantalla encendida.",
       "Desde Aa también: metrónomo, afinador, imprimir, añadir a un repertorio, marcar si la estás aprendiendo y sugerir un cambio.",
       "Al final de la ficha, «‹ Anterior» y «Siguiente ›» pasan a la canción anterior o siguiente del grupo o del repertorio.",
-      "☆ la guarda en Favoritas. «♪ Estudio» abre los audios y las partituras de la canción."
+      "☆ la guarda en Favoritas. El botón grande «🎧 Audios y partituras» (o «♪ Estudio» arriba) abre los audios y las partituras de la canción.", "El botón rojo «⌂ Inicio», arriba a la izquierda, vuelve siempre al inicio."
     ] },
     estudio: { t: "Modo estudio", items: [
       "Arriba, «Ver» elige qué mirar: la ficha de guitarra o la partitura de tu instrumento.",
@@ -54,7 +54,7 @@
     eventos: { t: "Eventos", items: [
       "Actuaciones, certámenes, rondas, embarques, contratos y otros, ordenados por fecha y hora. Filtra con los botones de arriba (actuaciones y certámenes van juntos).",
       "Actuaciones y certámenes llevan su repertorio: las canciones se eligen igual que en los ensayos y cada una abre su ficha.",
-      "Toca un evento para ver su ficha: fecha, hora, lugar (con «Abrir en Mapas»), descripción, canciones y comentarios.",
+      "Toca un evento para ver su ficha: fecha, hora, lugar (con «Abrir en Mapas»), descripción, canciones y comentarios.", "En la ficha, «Compartir por WhatsApp» manda al grupo la fecha, la hora, el lugar y el enlace directo; «Copiar enlace» copia solo el enlace.",
       "Los eventos pasados están al final, en «Ver pasados».",
       "Colaboradores y administradores: «+ Nuevo evento», y «Editar» o «Borrar» desde su ficha."
     ] }
@@ -71,16 +71,20 @@
     { q: "¿Cómo practico un pasaje difícil?", a: "En el modo estudio, abre ⋯ en el reproductor: marca A al principio del pasaje y B al final, activa «Repetir» y baja la velocidad si hace falta. El tono no cambia al ir más lento." },
     { q: "¿Cómo paso de página en la partitura?", a: "Con ▲ ▼ a la derecha: el último pentagrama queda arriba para no perder el hilo. También puedes activar en Ajustes que tocar la partitura pase la página." },
     { q: "¿Cómo imprimo una canción, una partitura o un repertorio?", a: "Ficha: Aa › «Imprimir». Partitura: en el modo estudio, ⋯ › «Imprimir». Repertorio: en «Repertorios», «Imprimir la lista» (cada canción en su página). Se abre el diálogo del dispositivo para elegir la impresora wifi (AirPrint en el iPhone) o guardarlo como PDF." },
-    { q: "¿Cómo subo un audio o una partitura?", a: "Necesitas la clave de colaborador (pídesela al administrador; se guarda en Ajustes). Luego, en el modo estudio de la canción, ⋯ › «Subir». Lo que subas se ve al momento; solo el administrador puede borrar." },
+    { q: "¿Cómo subo un audio o una partitura?", a: "Necesitas la clave de colaborador (pídesela al administrador; se guarda en Ajustes). Luego, en la canción, «🎧 Audios y partituras» › ⋯ › «Subir». Puedes elegir varios archivos a la vez (o arrastrarlos desde la carpeta en el ordenador): se revisan en una lista (tipo, instrumento, título; «Aplicar a todos» para no repetir) y se suben juntos. Lo que subas se ve al momento; solo el administrador puede borrar." },
+    { q: "¿Puedo dictar en vez de escribir?", a: "Sí. En cualquier campo, el 🎤 del teclado del móvil escribe lo que dices (en el iPhone, abajo a la derecha del teclado; en Android, en la barra de arriba del teclado). Además, donde el navegador lo permite, el buscador del cancionero y los campos de «Nuevo evento» llevan su propio 🎤: tócalo, habla y revisa el texto antes de guardar." },
+    { q: "¿Cómo aviso a la tuna de un ensayo o un evento?", a: "Abre su ficha y pulsa «Compartir por WhatsApp»: se prepara un mensaje con la fecha, la hora, el lugar y el enlace directo para mandarlo al grupo. Quien lo toque va directo a esa ficha (en el iPhone se abre en Safari; si no había entrado antes allí, pedirá la contraseña la primera vez)." },
+    { q: "¿Cómo marco el tempo con el metrónomo?", a: "Abre el metrónomo (Aa › Metrónomo, o en el modo estudio) y toca «👆 Toca el ritmo» siguiendo el pulso de la canción: a partir del tercer toque fija el tempo." },
     { q: "¿Cómo sugiero una corrección en una canción?", a: "En la ficha, Aa › «Sugerir cambio»: escribes qué habría que corregir y se envía por WhatsApp al administrador, con el nombre de la canción." },
     { q: "Voy a cambiar de móvil, ¿pierdo mis favoritas?", a: "No si haces una copia: Ajustes › Copia de seguridad › «Exportar archivo» (o copiar el texto) y en el móvil nuevo «Importar archivo». Incluye ajustes, favoritas, progreso y repertorios." },
-    { q: "¿Cuándo es el próximo ensayo?", a: "En el inicio, debajo del afinador, salen los 3 próximos ensayos o eventos. «Ensayos» tiene la lista completa de las próximas semanas, con las canciones de cada ensayo." },
+    { q: "¿Cuándo es el próximo ensayo?", a: "En el inicio, debajo del afinador, salen los 4 próximos ensayos o eventos. «Ensayos» tiene la lista completa de las próximas semanas, con las canciones de cada ensayo." },
     { q: "¿Quién puede añadir o cambiar ensayos y eventos?", a: "Los colaboradores (con la clave de colaborador en Ajustes) y los administradores. El administrador no necesita la clave de colaborador: basta con su contraseña de administrador (si entró con la sesión ya guardada, se le pide una vez con «Activar la edición»). Los cambios los ve toda la tuna al momento." },
     { q: "¿Cómo cierro sesión?", a: "Cancionero › Ajustes › al final, «Sesión» › «Cerrar sesión en este dispositivo». Tus favoritas y ajustes se conservan." },
     { q: "¿Cómo actualizo la app?", a: "Se actualiza sola: al abrirla con conexión, si hay versión nueva se pone en marcha en unos segundos. Si estabas escuchando un audio, afinando o editando, espera a que termines y mientras tanto verás arriba «Hay una versión nueva»: puedes tocarlo para hacerlo ya. Si alguna vez ves una versión antigua, cierra la app (o la pestaña) del todo y vuelve a abrirla." },
     { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "2.0", items: ["Subir varios audios y partituras a la vez: elígelos juntos (o arrástralos desde la carpeta en el ordenador), revisa tipo, instrumento y título en una lista y súbelos de una vez.", "Botón rojo «⌂ Inicio», siempre arriba a la izquierda.", "Ficha de canción más limpia: sin etiquetas arriba y con un botón grande «Audios y partituras».", "Ensayos y eventos: «Compartir por WhatsApp» y «Copiar enlace»; el lugar se elige de una lista (Centro Cultural de El Palmar, Plaza de la Universidad u otro).", "En el inicio, 4 próximos ensayos o eventos.", "Metrónomo: «👆 Toca el ritmo» para marcar el tempo.", "Dictado: 🎤 en el buscador y en «Nuevo evento»."] },
     { v: "1.9.2", items: ["La app se actualiza sola: en cuanto llega una versión nueva se pone en marcha, sin tener que tocar ningún aviso. Si en ese momento estás escuchando un audio, afinando o editando algo, espera a que termines (y te deja el aviso por si quieres hacerlo antes)."] },
     { v: "1.9.1", items: ["El aviso de «versión nueva» sale ahora lo primero, en el inicio (y en la pantalla de la contraseña), sin tener que entrar al cancionero.", "El administrador puede hacer todo lo que hace un colaborador (crear eventos, subir audios…) solo con su contraseña de administrador, sin token de GitHub. Si ya tenías la sesión abierta, en «Ensayos», «Eventos» o Ajustes pulsa «Activar la edición» y escribe la contraseña una vez."] },
     { v: "1.9", items: ["Agenda: en el inicio, los 3 próximos ensayos o eventos; botones «Ensayos» y «Eventos».", "Cada ensayo con su día, hora, lugar y las canciones que se van a ver, con acceso directo a su ficha y audios.", "Colaboradores y administradores pueden crear, editar y cancelar ensayos y eventos."] },

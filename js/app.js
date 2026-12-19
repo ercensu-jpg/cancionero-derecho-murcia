@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "1.9.2";
+  var APPVER = "2.0.0";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -29,7 +29,8 @@
 
   function buildIndex() {
     SONGS = C.catalog.filter(function (m) { return !m.retired; }).sort(function (a, b) { return a.order - b.order; });
-    var merged = {}; C.catalog.forEach(function (m) { if (m.fromItem) merged[m.fromItem] = 1; });
+    var merged = {}, alias = {}; C.catalog.forEach(function (m) { if (m.fromItem) { merged[m.fromItem] = 1; alias[m.id] = "col-" + m.fromItem; } });
+    Media.setAliases(alias);
     var ex = EXTRA.filter(function (e) { return !merged[e.item]; });
     if (ex.length) {
       DB = { chords: C.chords, aliases: C.aliases };
@@ -233,9 +234,11 @@
         return '<details class="faq"><summary>' + Help.screen(k).match(/<h3>(.*?)<\/h3>/)[1] + "</summary>" + Help.screen(k).replace(/<h3>.*?<\/h3>/, "") + "</details>"; }).join("") + "</div>" +
       '<p><button type="button" id="hPrint">Imprimir la guía</button></p>' +
       "<h2>Novedades</h2>" + Help.news() +
-      '<p class="count">TunApp ' + APPVER + ". ¿Una duda que no está aquí? Pregunta en «Contactar».</p>";
+      '<p class="count">TunApp ' + APPVER + ". ¿Una duda que no está aquí? Pregunta en «Contactar».</p>" +
+      '<p class="hfoot appmail">¿Necesitas una app? <a href="#" data-u="ercensu" data-d="gmail.com">correo</a></p>';
   }
   function bindHelp() {
+    mailLinks($("panel"));
     $("hq").oninput = function () { $("hFaq").innerHTML = Help.faq($("hq").value.trim()); };
     $("hPrint").onclick = function () { printNow('<section class="psheet hprint">' + Help.guide() + "</section>", "Guía rápida de TunApp con las preguntas frecuentes."); };
   }
@@ -339,7 +342,7 @@
     }, left);
   }
   /* Al abrir la app se entra siempre por el inicio (afinador), salvo un enlace directo a una canción. */
-  function toStart() { if (!/^#\/c\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/inicio"); }
+  function toStart() { if (!/^#\/(c|ev)\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#/inicio"); }
   /* Aviso de versión nueva: lo primero que se ve, en el inicio y en la pantalla de acceso (y también en el cancionero). */
   /* ¿Se está haciendo algo que una recarga interrumpiría? (sonando un audio, afinando, metrónomo, una ventana o formulario abierto, cambios sin guardar) */
   function busy() {
@@ -352,9 +355,18 @@
     if (document.body.classList.contains("printing")) return true;
     return false;
   }
+  /* 2.0 · Nota «¿Necesitas una app?»: la dirección se monta al ejecutar (no está escrita entera en el código). */
+  function mailLinks(root) {
+    qa(".appmail a[data-u]", root).forEach(function (a) {
+      var m = a.dataset.u + "@" + a.dataset.d; a.textContent = m;
+      a.href = "mailto:" + m + "?subject=" + encodeURIComponent("Consulta desde TunApp");
+    });
+  }
   function showUpdate() { qa(".updbanner").forEach(function (b) { b.hidden = false; }); }
   function boot() {
-    toStart();
+    toStart(); mailLinks(document);
+    if (window.Dictado && Dictado.ok) { $("q").parentNode.classList.add("hasdict"); Dictado.attach($("q"), { host: $("q").parentNode, replace: true, toast: toast }); }
+    document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a[data-rv]"); if (a && !prefs.review) { prefs.review = true; save(); } });
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         reg.addEventListener("updatefound", function () {
@@ -398,7 +410,7 @@
   var tab = "az", homeY = 0;
   function songRow(s, label) {
     var st = store.status[s.id] || 0, fav = store.fav.indexOf(s.id) >= 0;
-    var meta = (fav ? "★ " : "") + STATUS[st] + "<br>" + (s.has ? "dif. " + s.diff : '<span class="pdb">ficha pendiente</span>');
+    var meta = (fav ? "★ " : "") + (st ? STATUS[st] + "<br>" : "") + (s.has ? "dif. " + s.diff : '<span class="pdb">ficha pendiente</span>');
     return '<button type="button" class="song" data-id="' + s.id + '"><span class="num">' + (label || code(s)) +
       '</span><span class="t">' + esc(s.title) + (s.collab ? ' <span class="nuevo">nueva · sin revisar</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
   }
@@ -750,7 +762,12 @@
       (pend ? '<span class="pend">Hay cambios sin publicar en este dispositivo.</span>' : "Sin cambios pendientes.") + "</p>" +
       '<p><button type="button" id="admPublish" class="primary">Publicar cambios</button> <button type="button" id="admDiscard">Descartar cambios</button></p>' +
       '<p id="admStatus" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatus" ? LAST.msg : "") + "</p>" +
-      '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' + Media.adminHTML() +
+      '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' + (function () {
+        var l = SONGS.filter(function (m) { return m.has && m.review; }).sort(function (a, b) { return b.review - a.review || cmp(a.title, b.title); }), tot = l.reduce(function (n, m) { return n + m.review; }, 0);
+        return '<details class="box rvlist"><summary><b>Anclajes por revisar</b> · ' + (l.length ? l.length + " canciones, " + tot + " acordes" : "ninguno") + "</summary>" +
+          '<p class="count" style="text-align:left">Acordes que en el PDF original empiezan entre dos letras: la app los colocó en una y hay que confirmar cuál. Al abrir la canción salen subrayados con puntos.</p>' +
+          (l.length ? '<ul class="rvl">' + l.map(function (m) { return '<li><a href="#/c/' + m.id + '" data-rv="1">' + esc(m.title) + "</a><small>" + m.review + "</small></li>"; }).join("") + "</ul>" : "") + "</details>";
+      })() + Media.adminHTML() +
       '<div class="box" id="admCat"><b>Canciones y grupos</b>' +
       '<p><button type="button" id="admNew" class="primary">Nueva canción</button></p>' +
       '<p class="count">Desde un PDF, un Word (.docx), un texto o una foto. Luego se revisa y se edita como las demás.</p>' +
@@ -1209,15 +1226,16 @@
     var fv = store.fav.indexOf(id) >= 0;
     $("fav").setAttribute("aria-pressed", fv ? "true" : "false"); $("fav").firstChild.textContent = fv ? "★" : "☆";
     $("status").value = String(store.status[id] || 0);
+    /* 2.0 · Sin etiquetas informativas arriba (más pantalla). Quedan: «Nueva · sin revisar» y, para el administrador, los anclajes por revisar. */
     var info = (s.collab ? '<span class="pill newc">Nueva · sin revisar' + (s.who ? " · enviada por " + esc(s.who) : "") + "</span>" +
-      (Media.canUpload() && (SESSION.role === "admin" || s.by === "c") ? '<button type="button" class="pill media edit" id="editCollab">Editar esta canción</button>' : "") : "") +
-      '<span class="pill">' + esc(groupName(s.group)) + "</span>";
-    if (s.has) {
-      info += '<span class="pill">Dificultad: ' + esc(s.diff) + " (provisional)</span>" + '<span class="pill">' + s.chordsIds.length + " acordes</span>" +
-        (s.fresh.length ? '<span class="pill newc">Nuevos: <b>' + s.fresh.map(esc).join(", ") + "</b></span>" : '<span class="pill">Sin acordes nuevos</span>') +
-        (SESSION.role === "admin" && s.review ? '<span class="pill">' + s.review + " anclajes por revisar</span>" : "");
-    }
+      (Media.canUpload() && (SESSION.role === "admin" || s.by === "c") ? '<button type="button" class="pill media edit" id="editCollab">Editar esta canción</button>' : "") : "");
+    if (s.has && SESSION.role === "admin" && s.review)
+      info += '<button type="button" class="pill rvpill" id="rvPill" aria-pressed="' + (prefs.review ? "true" : "false") + '">' + s.review + " anclajes por revisar · " + (prefs.review ? "ocultar marcas" : "marcarlos") + "</button>";
     $("rinfo").innerHTML = info;
+    if ($("rvPill")) $("rvPill").onclick = function () {
+      prefs.review = !prefs.review; save(); applyReader(); openSong(current, ctx);
+      if (prefs.review) toast("Los acordes subrayados con puntos están entre dos letras en el original: confirma sobre cuál va.");
+    };
     if ($("editCollab")) $("editCollab").onclick = function () { songForm(EXTRA.filter(function (e) { return e.id === id; })[0]); };
     Media.song(id);
     Metro.song(id, s.tempo);

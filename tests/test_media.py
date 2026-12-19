@@ -46,9 +46,9 @@ def menu_click(pg, sel):
 def upload(pg, path, title, cat=None, inst=None):
     menu_click(pg, "#stUpload")
     pg.set_input_files("#upFile", path); pg.wait_for_timeout(150)
-    pg.fill("#upTitle", title)
-    if cat: pg.select_option("#upCat", cat)
-    if inst: pg.select_option("#upInst", inst)
+    pg.fill("#upList .upt", title)
+    if cat: pg.select_option("#upList .upc", cat)
+    if inst: pg.select_option("#upList .upi", inst)
     pg.click("#upOk")
     pg.wait_for_selector("#overlay", state="hidden", timeout=30000)
     pg.wait_for_timeout(300)
@@ -168,7 +168,7 @@ with sync_playwright() as p:
     # --- usuario normal
     login(pg, UPW)
     pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(1500)
-    check("usuario: aviso de audios en la ficha", "4" in pg.inner_text("#studyBtn") and pg.locator("#rinfo .pill.media").count() == 1)
+    check("usuario: botón «Audios y partituras» en la ficha (2.0)", "4" in pg.inner_text("#studyBtn") and pg.locator("#rinfo .studybig").count() == 1 and "audio" in pg.inner_text("#rinfo .studybig"))
     pg.click("#studyBtn"); pg.wait_for_timeout(1500)
     check("usuario: ve los 4 archivos", state(pg)["items"] == 4)
     pg.click("#stMenuBtn"); pg.wait_for_timeout(100)
