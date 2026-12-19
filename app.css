@@ -750,3 +750,13 @@ details.faq p,details.faq ul{margin:0 0 12px;line-height:1.45}
 .searchwrap.hasdict #q{padding-right:48px}
 .searchwrap.hasdict #q:not(:placeholder-shown){padding-right:92px}
 .searchwrap.hasdict .qclear{right:48px}
+/* 2.0.1 · El 🎤 del dictado no hereda el estilo de los botones de las ventanas (salía como botón rojo grande) */
+button.dictbtn,.ovbox button.dictbtn,.agbody button.dictbtn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:42px;min-width:0;height:38px;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:inherit;font:19px/1 system-ui,sans-serif;box-shadow:none}
+.dictwrap.ta button.dictbtn{top:6px;transform:none}
+button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
+.ovbox .dictwrap{margin:0}
+.dictwrap[hidden]{display:none}
+/* 2.0.1 · Canciones elegidas en el formulario de evento: fondo claro (antes negro sobre negro) */
+.ovbox .evpick{background:#f6f6f6;border:1px solid #bbb;color:#111}
+.ovbox .evpick span{color:#111;font:600 15px/1.45 var(--ui)}
+.ovbox .evpick .count{color:#666;font-weight:500}

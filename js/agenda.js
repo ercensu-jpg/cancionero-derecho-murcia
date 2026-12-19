@@ -221,7 +221,9 @@
   }
   function bindPlace(id) {
     var s = $(id + "S"), t = $(id); if (!s) return;
-    s.onchange = function () { t.hidden = s.value !== "*"; if (!t.hidden) t.focus(); };
+    var sync = function () { var w = t.parentNode.classList.contains("dictwrap") ? t.parentNode : null; if (w) w.hidden = t.hidden; };
+    s.onchange = function () { t.hidden = s.value !== "*"; sync(); if (!t.hidden) t.focus(); };
+    bindPlace.sync = sync;
   }
   function placeVal(id) { var s = $(id + "S"); return !s ? "" : s.value === "*" ? $(id).value.trim() : s.value; }
   function area(id, label, v, ph) { return '<label for="' + id + '">' + label + '</label><textarea id="' + id + '" rows="3" placeholder="' + esc(ph || "") + '">' + esc(v || "") + "</textarea>"; }
@@ -259,8 +261,9 @@
       };
       showSongs(); bindPlace("ePlace");
       if (window.Dictado) ["eTitle", "ePlace", "eDesc", "eNotes"].forEach(function (id) { Dictado.attach($(id), { toast: X.toast }); });
+      if ($("ePlace").parentNode.classList.contains("dictwrap")) $("ePlace").parentNode.hidden = $("ePlace").hidden;
       if ($("eType")) $("eType").addEventListener("change", function () {
-        if ($("eType").value === "ensayo" && $("ePlaceS").value === "*" && !$("ePlace").value.trim()) { $("ePlaceS").value = PLACES[0]; $("ePlace").hidden = true; }
+        if ($("eType").value === "ensayo" && $("ePlaceS").value === "*" && !$("ePlace").value.trim()) { $("ePlaceS").value = PLACES[0]; $("ePlace").hidden = true; if ($("ePlace").parentNode.classList.contains("dictwrap")) $("ePlace").parentNode.hidden = true; }
       });
       $("eSongsBtn").onclick = function () { pickSongs(songs, function (sel) { songs = sel; showSongs(); }); };
       $("eOk").onclick = function () {
