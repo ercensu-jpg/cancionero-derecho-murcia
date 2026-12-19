@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.0.2";
+  var APPVER = "2.0.3";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -157,6 +157,7 @@
   function autoGroup(id) {
     var s = songOf(id); if (!s) return { group: C.groups.length, fresh: [] };
     var mine = Render.chordIds(s, DB), known = [], others = C.catalog.filter(function (m) { return m.id !== id && !m.retired; });
+    if (!mine.length) return { group: C.groups.length, fresh: [], none: true };   // 2.0.3: sin acordes reconocidos, al último grupo (y se avisa)
     for (var g = 1; g <= C.groups.length; g++) {
       others.filter(function (m) { return m.group === g; }).forEach(function (m) {
         var c = C.songs[m.id] ? Render.chordIds(C.songs[m.id], DB) : (m.v05_chords || []);
@@ -1126,7 +1127,7 @@
             C.songs[id] = { id: id, title: title, source: { file: f ? f.name : "", method: r.method }, revision: 1, status: "importada", validated: false,
               notes: "Importada " + (f ? "de «" + f.name + "» " : "") + "el " + m.added + ". Pendiente de revisar.", rows: parsed.rows };
             buildIndex(); var ag = autoGroup(id); placeSong(m, ag.group, 0);
-            info = "Grupo automático: " + groupName(ag.group) + (ag.fresh.length ? " (acordes que no salen en ninguna otra canción: " + ag.fresh.join(", ") + ")" : "") + ". ";
+            info = (ag.none ? "⚠️ No se ha reconocido ningún acorde: la canción queda en el último grupo; revisa la ficha y elige su grupo. " : "") + "Grupo automático: " + groupName(ag.group) + (ag.fresh.length ? " (acordes que no salen en ninguna otra canción: " + ag.fresh.join(", ") + ")" : "") + ". ";
           }
           close();
           redo(id, "admMsg", info + "Revisa la letra y los acordes con «Vista previa», corrige lo necesario y pulsa «Guardar en borrador»." +

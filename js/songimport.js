@@ -13,13 +13,21 @@
 
   /* ---------------------------------------------------------------- clasificación de líneas */
   function toks(s) { var out = [], re = /\S+/g, m; while ((m = re.exec(s))) out.push({ i: m.index, t: m[0] }); return out; }
-  function isChordTok(t) { return Render.isChord(t) || /^\(?\d+\)?$/.test(t) || /^[-–|/x×]+$/i.test(t) || /^\(?bis\)?$/i.test(t); }
+  /* 2.0.3 · Notación inglesa (G, Am, D7, F#m, Bb, A5dis, D/A, G/C/D): se reconoce en las líneas de acordes y se pasa a la
+     española (Sol, Lam, Re7, Fa#m, Sib, La5dis, Re/La, Sol/Do/Re). Solo cambia el nombre de la nota; el resto del acorde se copia tal cual. */
+  var EN = { A: "La", B: "Si", C: "Do", D: "Re", E: "Mi", F: "Fa", G: "Sol" };
+  var EN_SEG = /^([A-G])(#|b)?([a-z0-9#+\-º°]*)$/;
+  function isEnChord(t) { var p = t.split("/"); return p.length <= 4 && p.every(function (x) { return EN_SEG.test(x); }); }
+  function toES(t) { if (Render.isChord(t) || !isEnChord(t)) return t; return t.split("/").map(function (x) { var m = EN_SEG.exec(x); return EN[m[1]] + (m[2] || "") + m[3]; }).join("/"); }
+  var sawEN = false;
+  function anyChord(t) { return Render.isChord(t) || isEnChord(t); }
+  function isChordTok(t) { return anyChord(t) || /^\(?\d+\)?$/.test(t) || /^[-–|/x×]+$/i.test(t) || /^\(?bis\)?$/i.test(t); }
   /* "acordes", "etiqueta" (Intro: Lam Mi7…) o "letra" */
   function kind(s) {
     var t = toks(s); if (!t.length) return "vacía";
-    var real = t.filter(function (x) { return Render.isChord(x.t); }).length;
-    if (real && t.every(function (x) { return isChordTok(x.t); })) return "acordes";
-    if (t.length > 1 && /[:.]$/.test(t[0].t) && !Render.isChord(t[0].t) && t.slice(1).every(function (x) { return isChordTok(x.t); }) && t.slice(1).some(function (x) { return Render.isChord(x.t); })) return "etiqueta";
+    var real = t.filter(function (x) { return anyChord(x.t); }).length;
+    if (real && t.every(function (x) { return isChordTok(x.t); })) { if (t.some(function (x) { return !Render.isChord(x.t) && isEnChord(x.t); })) sawEN = true; return "acordes"; }
+    if (t.length > 1 && /[:.]$/.test(t[0].t) && !anyChord(t[0].t) && t.slice(1).every(function (x) { return isChordTok(x.t); }) && t.slice(1).some(function (x) { return anyChord(x.t); })) return "etiqueta";
     return "letra";
   }
   /* Texto en columnas (Word, .txt) -> formato del editor */
@@ -29,8 +37,8 @@
       l = l.replace(/\s+$/, "");
       var k = kind(l);
       if (k === "vacía") { if (out.length && out[out.length - 1] !== "") out.push(""); }
-      else if (k === "acordes") out.push("|" + l);
-      else if (k === "etiqueta") out.push("!" + l.trim());
+      else if (k === "acordes") { var cl0 = ""; toks(l).forEach(function (t) { var c = Math.max(t.i, cl0.length ? cl0.length + 1 : 0); cl0 += " ".repeat(c - cl0.length) + toES(t.t); }); out.push("|" + cl0); }
+      else if (k === "etiqueta") out.push("!" + l.trim().replace(/\S+/g, toES));
       else out.push(" " + l);
     });
     while (out.length && out[out.length - 1] === "") out.pop();
@@ -99,7 +107,7 @@
         return best;
       });
       var lead = Math.max(0, -Math.min.apply(null, cols.concat([0]))), cl = "";
-      tk.forEach(function (t, n) { var c = Math.max(cols[n] + lead, cl.length ? cl.length + 1 : 0); cl += " ".repeat(c - cl.length) + t.t; });
+      tk.forEach(function (t, n) { var c = Math.max(cols[n] + lead, cl.length ? cl.length + 1 : 0); cl += " ".repeat(c - cl.length) + toES(t.t); });
       return ["|" + cl, " " + " ".repeat(lead) + ly.str];
     };
     for (var i = 0; i < lines.length; i++) {
@@ -109,10 +117,10 @@
         var nx = lines[i + 1];
         if (nx && kind(nx.str) === "letra" && nx.y - l.y < step * 1.35) { out.push.apply(out, placeOn(l, nx)); i++; continue; }
         var tk = toks(l.str), cl = "";
-        tk.forEach(function (t) { var c = Math.max(col(l, l.xs[t.i]), cl.length ? cl.length + 1 : 0); cl += " ".repeat(c - cl.length) + t.t; });
+        tk.forEach(function (t) { var c = Math.max(col(l, l.xs[t.i]), cl.length ? cl.length + 1 : 0); cl += " ".repeat(c - cl.length) + toES(t.t); });
         out.push("|" + cl); continue;
       }
-      if (k === "etiqueta") { out.push("!" + l.str.trim()); continue; }
+      if (k === "etiqueta") { out.push("!" + l.str.trim().replace(/\S+/g, toES)); continue; }
       out.push(" " + l.str.trim());
     }
     while (out.length && out[out.length - 1] === "") out.pop();
@@ -286,6 +294,7 @@
       }
       r.text = L.join("\n");
       if (!r.title) r.title = name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+      if (sawEN) warns.push("Acordes en notación inglesa (G, Am, D…): se han pasado a la española (Sol, Lam, Re…). Revisa los acordes poco habituales.");
       var unknown = [];
       r.text.split("\n").forEach(function (l) { if (l[0] === "|") toks(l.slice(1)).forEach(function (t) { if (!isChordTok(t.t) && unknown.indexOf(t.t) < 0) unknown.push(t.t); }); });
       if (unknown.length) warns.push("No parecen acordes: " + unknown.slice(0, 8).join(", "));
@@ -302,5 +311,5 @@
     return Promise.reject(new Error("Formato no admitido. Usa PDF, Word (.docx), texto o una foto."));
   }
 
-  window.SongImport = { fromFile: fromFile, _kind: kind, _fromColumns: fromColumns };
+  window.SongImport = { fromFile: function (f, p) { sawEN = false; return fromFile(f, p); }, _kind: kind, _fromColumns: fromColumns, _toES: toES };
 })();
