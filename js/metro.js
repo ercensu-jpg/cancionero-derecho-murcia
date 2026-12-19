@@ -107,6 +107,7 @@
       countLeft = Math.max(2, beats === 6 ? 6 : beats); countCb = cb;
       if (!timer) startTimer(); else { beat = 0; }
     },
+    cancelCountIn: function () { if (!countCb) return; countCb = null; countLeft = 0; if (!on) stopTimer(); },   // 2.1.1: pausa durante la cuenta
     _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null }; }
   };
 })();

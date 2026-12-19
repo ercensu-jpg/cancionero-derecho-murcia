@@ -603,7 +603,11 @@
     };
     if (window.Metro) window.Metro.countIn(go); else go();
   }
-  function pause() { if (audio && !audio.paused) audio.pause(); }
+  /* 2.1.1 · Safari a veces dice que el audio está en pausa aunque esté sonando (tras saltos o cambios de velocidad):
+     la app lleva su propia cuenta y la pausa siempre para, sin preguntar antes al navegador. */
+  var playing = false;
+  function isOn() { return !!audio && (playing || !audio.paused); }
+  function pause() { if (!audio) return; try { audio.pause(); } catch (e) { /* nada */ } playing = false; if (window.Metro && Metro.cancelCountIn) Metro.cancelCountIn(); updTime(); }
   function seek(d) { if (!audio || !audio.duration) return; audio.currentTime = Math.max(0, Math.min(audio.duration - 0.05, audio.currentTime + d)); updTime(); }
   function updTime() {
     if (!audio) return;
@@ -611,8 +615,9 @@
     if (curAudio && d) el("plTime").textContent = fmtT(t) + " / " + fmtT(d);
     else if (!curAudio) el("plTime").textContent = "";
     if (!dragging) el("plSeek").value = d ? String(Math.round(t / d * 1000)) : "0";
-    el("plPlay").textContent = el("plMiniPlay").textContent = audio.paused ? "▶" : "❚❚";
-    el("plPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa"); el("plMiniPlay").setAttribute("aria-label", audio.paused ? "Reproducir" : "Pausa");
+    var on = isOn();
+    el("plPlay").textContent = el("plMiniPlay").textContent = on ? "❚❚" : "▶";
+    el("plPlay").setAttribute("aria-label", on ? "Pausa" : "Reproducir"); el("plMiniPlay").setAttribute("aria-label", on ? "Pausa" : "Reproducir");
     if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && d && isFinite(d)) {
       try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate, position: Math.min(t, d) }); } catch (e) { /* nada */ }
     }
@@ -620,7 +625,7 @@
   function tick() {
     if (loop && A !== null && B !== null && audio.currentTime >= B) audio.currentTime = A;
     updTime();
-    raf = audio.paused ? 0 : requestAnimationFrame(tick);
+    raf = isOn() ? requestAnimationFrame(tick) : 0;
   }
   function updAB() {
     el("plA").textContent = A === null ? "A" : "A " + fmtT(A);
@@ -643,12 +648,14 @@
   var dragging = false;
   function bindPlayer() {
     audio = el("plEl");
-    audio.addEventListener("play", function () { if (!raf) raf = requestAnimationFrame(tick); updTime(); });
-    audio.addEventListener("pause", function () { updTime(); remember(); });
+    audio.addEventListener("play", function () { playing = true; if (!raf) raf = requestAnimationFrame(tick); updTime(); });
+    audio.addEventListener("playing", function () { playing = true; if (!raf) raf = requestAnimationFrame(tick); updTime(); });
+    audio.addEventListener("pause", function () { playing = false; updTime(); remember(); });
+    ["ended", "emptied", "error"].forEach(function (ev) { audio.addEventListener(ev, function () { playing = false; }); });
     audio.addEventListener("ended", function () { if (loop && A !== null) { audio.currentTime = A; play(); } updTime(); });
-    audio.addEventListener("timeupdate", function () { if (loop && A !== null && B !== null && audio.currentTime >= B) audio.currentTime = A; if (audio.paused) updTime(); clearTimeout(saveT); saveT = setTimeout(remember, 2000); });
+    audio.addEventListener("timeupdate", function () { if (loop && A !== null && B !== null && audio.currentTime >= B) audio.currentTime = A; if (!isOn()) updTime(); clearTimeout(saveT); saveT = setTimeout(remember, 2000); });
     audio.addEventListener("error", function () { if (audio.getAttribute("src")) msg("Este dispositivo no puede reproducir este audio.", true); });
-    el("plPlay").onclick = function () { if (audio.paused) play(); else pause(); };
+    el("plPlay").onclick = function () { if (isOn()) pause(); else play(); };
     el("plBack").onclick = function () { seek(-10); };
     el("plFwd").onclick = function () { seek(10); };
     el("plAudio").onchange = function () { selectAudio(el("plAudio").value, 0); };
@@ -689,7 +696,7 @@
     el("plMore").onclick = function () { playerOpen(!el("player").classList.contains("open")); };
     el("plHide").onclick = function () { setMini(true); };
     el("plMiniOpen").onclick = function () { setMini(false); };
-    el("plMiniPlay").onclick = function () { if (audio.paused) play(); else pause(); };
+    el("plMiniPlay").onclick = function () { if (isOn()) pause(); else play(); };
     document.addEventListener("click", function (e) {
       if (phoneLand() && el("player").classList.contains("open") && !el("player").contains(e.target)) playerOpen(false);
     }, true);
@@ -707,7 +714,7 @@
     if (on && (e.key === "PageUp" || e.key === "ArrowUp")) { e.preventDefault(); turn(-1); return true; }
     if (on && e.key === "Escape" && full.on) { full(false); return true; }
     if (!on || !curAudio) return false;
-    if (e.key === " " || e.key === "k") { e.preventDefault(); if (audio.paused) play(); else pause(); return true; }
+    if (e.key === " " || e.key === "k") { e.preventDefault(); if (isOn()) pause(); else play(); return true; }
     if (e.key === "ArrowLeft") { seek(-10); return true; }
     if (e.key === "ArrowRight") { seek(10); return true; }
     if (e.key === "a" || e.key === "A") { el("plA").click(); return true; }
