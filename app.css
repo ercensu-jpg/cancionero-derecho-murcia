@@ -828,3 +828,7 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
   .tabmenu{left:auto;right:0}
 }
 @media (min-width:621px){ .tabs{flex-wrap:wrap;overflow:visible} }
+/* 2.1.2 · Tarjetas de repertorio: el nombre largo pasa a dos líneas dentro del recuadro (antes se salía) */
+.repcard>span:last-child{min-width:0;flex:1}
+.repcard b{white-space:normal;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+.reprow .repcard{width:min(300px,82vw);max-width:none}

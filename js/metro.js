@@ -8,13 +8,35 @@
   var ctx = null, gain = null, on = false, bpm = 90, beats = 4, vol = 0.7, next = 0, beat = 0, timer = 0, song = "", taps = [], countCb = null, countLeft = 0;
   function mem() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
   function save(patch) { try { var m = mem(); Object.keys(patch).forEach(function (k) { m[k] = patch[k]; }); localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* nada */ } }
+  /* 2.1.2 · En el iPhone, el sonido generado (Web Audio) puede quedar mudo o «interrumpido» si no hay otro audio sonando:
+     por eso solo se oía el metrónomo con un audio en marcha. Ahora: sesión de audio de reproducción, reanudar el contexto
+     si no está en marcha (también «interrupted»), y en iPhone/iPad un audio silencioso en bucle mientras suena el metrónomo,
+     que mantiene abierta la salida de sonido (también con el interruptor de silencio). */
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var keep = null;
+  function silentURL() {
+    var sr = 8000, n = sr / 2, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+  }
+  function keepAlive(onoff) {
+    if (!IOS) return;
+    try {
+      if (onoff) {
+        if (!keep) { keep = document.createElement("audio"); keep.id = "mtKeep"; keep.loop = true; keep.setAttribute("playsinline", ""); keep.preload = "auto"; keep.src = silentURL(); keep.volume = 0.01; }
+        var p = keep.play(); if (p && p.catch) p.catch(function () { /* sin gesto: el metrónomo suena igual si ya hay salida */ });
+      } else if (keep) keep.pause();
+    } catch (e) { /* nada */ }
+  }
   function audio() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }   // que suene con el iPhone en silencio
+    if (ctx && ctx.state === "closed") ctx = null;
     if (!ctx) {
-      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }   // que suene con el iPhone en silencio
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       ctx = new AC(); gain = ctx.createGain(); gain.gain.value = vol; gain.connect(ctx.destination);
     }
-    if (ctx.state === "suspended") ctx.resume();
+    if (ctx.state !== "running") { try { ctx.resume(); } catch (e) { /* nada */ } }
     return ctx;
   }
   function click(t, strong, mid) {
@@ -38,8 +60,8 @@
       next += 60 / bpm; beat++;
     }
   }
-  function startTimer() { if (!audio()) return false; next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
-  function stopTimer() { clearInterval(timer); timer = 0; }
+  function startTimer() { if (!audio()) return false; keepAlive(true); next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
+  function stopTimer() { clearInterval(timer); timer = 0; keepAlive(false); }
   function ui() {
     if (!$("metro")) return;
     $("mtPlay").textContent = on ? "♩ ■" : "♩ ▶"; $("mtPlay").setAttribute("aria-label", on ? "Parar metrónomo" : "Arrancar metrónomo");
@@ -108,6 +130,6 @@
       if (!timer) startTimer(); else { beat = 0; }
     },
     cancelCountIn: function () { if (!countCb) return; countCb = null; countLeft = 0; if (!on) stopTimer(); },   // 2.1.1: pausa durante la cuenta
-    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null }; }
+    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null, keep: !!keep && !keep.paused }; }
   };
 })();
