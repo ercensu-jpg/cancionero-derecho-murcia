@@ -8,33 +8,35 @@
   var ctx = null, gain = null, on = false, bpm = 90, beats = 4, vol = 0.7, next = 0, beat = 0, timer = 0, song = "", taps = [], countCb = null, countLeft = 0;
   function mem() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
   function save(patch) { try { var m = mem(); Object.keys(patch).forEach(function (k) { m[k] = patch[k]; }); localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* nada */ } }
-  /* 2.1.2 · En el iPhone, el sonido generado (Web Audio) puede quedar mudo o «interrumpido» si no hay otro audio sonando:
-     por eso solo se oía el metrónomo con un audio en marcha. Ahora: sesión de audio de reproducción, reanudar el contexto
-     si no está en marcha (también «interrupted»), y en iPhone/iPad un audio silencioso en bucle mientras suena el metrónomo,
-     que mantiene abierta la salida de sonido (también con el interruptor de silencio). */
+  /* 2.1.3 · En el iPhone, el sonido generado (Web Audio) queda mudo si no hay otro audio sonando (por eso solo se oía el
+     metrónomo con un audio en marcha). Ahora, en iPhone/iPad, el clic sale por un reproductor de audio propio (como las
+     canciones): el iPhone lo trata como música y suena solo, también con el interruptor de silencio.
+     Si ese reproductor no arranca, se vuelve a la salida normal. En el resto de dispositivos, salida normal. */
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  var keep = null;
-  function silentURL() {
-    var sr = 8000, n = sr / 2, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
-    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
-  }
-  function keepAlive(onoff) {
-    if (!IOS) return;
+  var outEl = null, viaEl = false;
+  function direct() { if (viaEl) { try { gain.disconnect(); } catch (e) { /* nada */ } gain.connect(ctx.destination); viaEl = false; } }
+  function outPlay() {
+    if (!viaEl || !outEl) return;
     try {
-      if (onoff) {
-        if (!keep) { keep = document.createElement("audio"); keep.id = "mtKeep"; keep.loop = true; keep.setAttribute("playsinline", ""); keep.preload = "auto"; keep.src = silentURL(); keep.volume = 0.01; }
-        var p = keep.play(); if (p && p.catch) p.catch(function () { /* sin gesto: el metrónomo suena igual si ya hay salida */ });
-      } else if (keep) keep.pause();
-    } catch (e) { /* nada */ }
+      var p = outEl.play();
+      if (p && p.catch) p.catch(function () { direct(); });   // sin reproductor: salida normal
+    } catch (e) { direct(); }
   }
+  function outStop() { if (outEl) { try { outEl.pause(); } catch (e) { /* nada */ } } }
   function audio() {
-    try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }   // que suene con el iPhone en silencio
+    try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }
     if (ctx && ctx.state === "closed") ctx = null;
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); gain = ctx.createGain(); gain.gain.value = vol; gain.connect(ctx.destination);
+      ctx = new AC(); gain = ctx.createGain(); gain.gain.value = vol;
+      if (IOS && ctx.createMediaStreamDestination) {
+        try {
+          var dest = ctx.createMediaStreamDestination();
+          outEl = document.createElement("audio"); outEl.id = "mtOut"; outEl.setAttribute("playsinline", ""); outEl.autoplay = false;
+          outEl.srcObject = dest.stream; gain.connect(dest); viaEl = true;
+        } catch (e) { viaEl = false; outEl = null; }
+      }
+      if (!viaEl) gain.connect(ctx.destination);
     }
     if (ctx.state !== "running") { try { ctx.resume(); } catch (e) { /* nada */ } }
     return ctx;
@@ -60,8 +62,8 @@
       next += 60 / bpm; beat++;
     }
   }
-  function startTimer() { if (!audio()) return false; keepAlive(true); next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
-  function stopTimer() { clearInterval(timer); timer = 0; keepAlive(false); }
+  function startTimer() { if (!audio()) return false; outPlay(); next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
+  function stopTimer() { clearInterval(timer); timer = 0; outStop(); }
   function ui() {
     if (!$("metro")) return;
     $("mtPlay").textContent = on ? "♩ ■" : "♩ ▶"; $("mtPlay").setAttribute("aria-label", on ? "Parar metrónomo" : "Arrancar metrónomo");
@@ -130,6 +132,7 @@
       if (!timer) startTimer(); else { beat = 0; }
     },
     cancelCountIn: function () { if (!countCb) return; countCb = null; countLeft = 0; if (!on) stopTimer(); },   // 2.1.1: pausa durante la cuenta
-    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null, keep: !!keep && !keep.paused }; }
+    _out: function () { return outEl; },
+    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null, keep: viaEl && !!outEl && !outEl.paused, via: viaEl ? "reproductor" : "directo" }; }
   };
 })();

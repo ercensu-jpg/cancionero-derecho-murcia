@@ -28,14 +28,16 @@ with sync_playwright() as p:
     pg.evaluate("Metro.open()"); pg.wait_for_timeout(300)
     pg.click("#mtPlay"); pg.wait_for_timeout(1500); m=M(); a=A()
     check("metrónomo solo: suena sin poner ningún audio", m["on"] and m["ctx"] == "running" and not a[0], (m, a))
-    check("en iPhone mantiene abierta la salida de sonido mientras suena", m["keep"], m)
+    check("en iPhone el clic sale por un reproductor propio, que está sonando", m["keep"] and m["via"] == "reproductor", m)
+    lv = pg.evaluate("(()=>{const e=Metro._out(); return new Promise(r=>{const ac=new AudioContext(); const src=ac.createMediaStreamSource(e.srcObject); const an=ac.createAnalyser(); an.fftSize=2048; src.connect(an); const d=new Float32Array(2048); let mx=0; const t0=performance.now(); (function f(){an.getFloatTimeDomainData(d); for(const v of d) mx=Math.max(mx,Math.abs(v)); if(performance.now()-t0<1500) requestAnimationFrame(f); else r(mx);})();});})()")
+    check("…y por ese reproductor llegan de verdad los clics", lv > 0.05, lv)
     # 2) los dos a la vez
     pg.click("#plPlay"); pg.wait_for_timeout(2000); m=M(); a=A()
     check("audio y metrónomo a la vez", m["on"] and a[0], (m, a))
     # 3) paro el metrónomo: el audio sigue
     pg.click("#mtPlay"); pg.wait_for_timeout(1200); m=M(); a1=A(); pg.wait_for_timeout(1000); a2=A()
     check("paro el metrónomo y el audio sigue", not m["on"] and a2[0] and a2[1] > a1[1], (m, a1, a2))
-    check("…y se cierra la salida silenciosa del metrónomo", not m["keep"], m)
+    check("…y el reproductor del metrónomo se para", not m["keep"], m)
     # 4) vuelvo a poner el metrónomo y paro el audio: el metrónomo sigue
     pg.click("#mtPlay"); pg.wait_for_timeout(800); pg.click("#plPlay"); pg.wait_for_timeout(1500); m=M(); a=A()
     check("paro el audio y el metrónomo sigue", m["on"] and not a[0] and m["ctx"] == "running", (m, a))
