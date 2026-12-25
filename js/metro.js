@@ -8,35 +8,82 @@
   var ctx = null, gain = null, on = false, bpm = 90, beats = 4, vol = 0.7, next = 0, beat = 0, timer = 0, song = "", taps = [], countCb = null, countLeft = 0;
   function mem() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
   function save(patch) { try { var m = mem(); Object.keys(patch).forEach(function (k) { m[k] = patch[k]; }); localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* nada */ } }
-  /* 2.1.3 · En el iPhone, el sonido generado (Web Audio) queda mudo si no hay otro audio sonando (por eso solo se oía el
-     metrónomo con un audio en marcha). Ahora, en iPhone/iPad, el clic sale por un reproductor de audio propio (como las
-     canciones): el iPhone lo trata como música y suena solo, también con el interruptor de silencio.
-     Si ese reproductor no arranca, se vuelve a la salida normal. En el resto de dispositivos, salida normal. */
-  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  var outEl = null, viaEl = false;
-  function direct() { if (viaEl) { try { gain.disconnect(); } catch (e) { /* nada */ } gain.connect(ctx.destination); viaEl = false; } }
-  function outPlay() {
-    if (!viaEl || !outEl) return;
-    try {
-      var p = outEl.play();
-      if (p && p.catch) p.catch(function () { direct(); });   // sin reproductor: salida normal
-    } catch (e) { direct(); }
+  /* 2.1.4 · En el iPhone el sonido generado al momento (Web Audio) queda mudo si no suena otro audio, y al reactivarse soltaba
+     de golpe los clics atrasados (el «trémolo»). Allí el metrónomo es ahora un AUDIO de verdad: la app fabrica una pista de
+     clics con el tempo, el compás y el volumen elegidos y la reproduce en bucle, como una canción. En el resto, Web Audio. */
+  var TRACK = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var trk = null, trkRaf = 0, trkLast = -1, trkMine = false, trkGen = 0, trkT = 0, SIL = null;
+  function wav(pcm, sr) {   // pcm: Int16Array
+    var n = pcm.length, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+    var w = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    new Int16Array(ab, 44, n).set(pcm);
+    return URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
   }
-  function outStop() { if (outEl) { try { outEl.pause(); } catch (e) { /* nada */ } } }
+  function silent() {
+    if (SIL) return SIL;
+    var sr = 8000, n = 800, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab), w = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    return (SIL = URL.createObjectURL(new Blob([ab], { type: "audio/wav" })));
+  }
+  /* Pista: se fabrica UN compás (o los golpes de la cuenta) con el volumen incluido (el iPhone no deja cambiar el volumen de un audio)
+     y se copia «reps» veces; así es inmediato y todos los compases duran exactamente lo mismo. */
+  function render(n, reps) {
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OAC) return Promise.reject(new Error("sin OfflineAudioContext"));
+    var sr = 22050, step = 60 / bpm, len = Math.round(n * step * sr), oc = new OAC(1, len, sr), g = oc.createGain(); g.gain.value = vol; g.connect(oc.destination);
+    for (var k = 0; k < n; k++) {
+      var t = k * step + 0.002, strong = beats > 1 && k % beats === 0, mid = beats === 6 && k % 6 === 3, o = oc.createOscillator(), e = oc.createGain();
+      o.type = "square"; o.frequency.value = strong ? 1760 : mid ? 1320 : 990;
+      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(strong ? 0.9 : 0.55, t + 0.002); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(e); e.connect(g); o.start(t); o.stop(t + 0.06);
+    }
+    var r = oc.startRendering();
+    return (r && r.then ? r : new Promise(function (res) { oc.oncomplete = function (ev) { res(ev.renderedBuffer); }; })).then(function (buf) {
+      var d = buf.getChannelData(0), one = new Int16Array(d.length), i;
+      for (i = 0; i < d.length; i++) { var x = Math.max(-1, Math.min(1, d[i])); one[i] = x < 0 ? x * 0x8000 : x * 0x7fff; }
+      reps = reps || 1; var all = new Int16Array(one.length * reps);
+      for (i = 0; i < reps; i++) all.set(one, i * one.length);
+      return wav(all, sr);
+    });
+  }
+  function trkEl() {
+    if (trk) return trk;
+    trk = document.createElement("audio"); trk.id = "mtTrack"; trk.setAttribute("playsinline", ""); trk.preload = "auto"; trk.hidden = true;
+    document.body.appendChild(trk);
+    trk.addEventListener("pause", function () { if (on && !trkMine && !trk.ended) { on = false; trkStopFlash(); ui(); } });   // lo ha parado el sistema
+    return trk;
+  }
+  function trkFlash() {
+    if (!trk || trk.paused) { trkRaf = 0; return; }
+    var i = Math.floor(trk.currentTime / (60 / bpm));
+    if (i !== trkLast) { trkLast = i; var el = $("mtDot"); if (el) { el.className = "mtdot " + (beats > 1 && i % beats === 0 ? "on strong" : "on"); setTimeout(function () { if (el) el.className = "mtdot"; }, 110); } }
+    trkRaf = requestAnimationFrame(trkFlash);
+  }
+  function trkStopFlash() { cancelAnimationFrame(trkRaf); trkRaf = 0; trkLast = -1; }
+  /* Arrancar la pista: primero un audio silencioso dentro del toque (el iPhone exige un toque para reproducir) y, ya fabricada, la pista. */
+  function trkStart(n, loop, done, reps) {
+    var el = trkEl(), gen = ++trkGen;
+    trkMine = true; try { el.src = silent(); el.loop = false; var p0 = el.play(); if (p0 && p0.catch) p0.catch(function () {}); } catch (e) { /* nada */ }
+    return render(n, reps).then(function (u) {
+      if (gen !== trkGen) { URL.revokeObjectURL(u); return false; }
+      var old = el.dataset.u; el.dataset.u = u; el.src = u; el.loop = !!loop; el.currentTime = 0; trkLast = -1;
+      if (old) setTimeout(function () { URL.revokeObjectURL(old); }, 2000);
+      if (done) el.onended = function () { el.onended = null; done(); }; else el.onended = null;
+      var p = el.play(); trkMine = false;
+      if (!trkRaf) trkRaf = requestAnimationFrame(trkFlash);
+      return p && p.then ? p.then(function () { return true; }) : true;
+    }).catch(function () { trkMine = false; return false; });
+  }
+  function trkStop() { trkGen++; trkMine = true; if (trk) { try { trk.pause(); } catch (e) { /* nada */ } trk.onended = null; } trkMine = false; trkStopFlash(); }
+  function trkRedo() { if (!TRACK || !on) return; clearTimeout(trkT); trkT = setTimeout(function () { if (on) trkStart(beats, true, null, 32); }, 250); }   // cambio de tempo, compás o volumen
   function audio() {
     try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) { /* no admitido */ }
     if (ctx && ctx.state === "closed") ctx = null;
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); gain = ctx.createGain(); gain.gain.value = vol;
-      if (IOS && ctx.createMediaStreamDestination) {
-        try {
-          var dest = ctx.createMediaStreamDestination();
-          outEl = document.createElement("audio"); outEl.id = "mtOut"; outEl.setAttribute("playsinline", ""); outEl.autoplay = false;
-          outEl.srcObject = dest.stream; gain.connect(dest); viaEl = true;
-        } catch (e) { viaEl = false; outEl = null; }
-      }
-      if (!viaEl) gain.connect(ctx.destination);
+      ctx = new AC(); gain = ctx.createGain(); gain.gain.value = vol; gain.connect(ctx.destination);
     }
     if (ctx.state !== "running") { try { ctx.resume(); } catch (e) { /* nada */ } }
     return ctx;
@@ -52,6 +99,7 @@
     setTimeout(function () { var el = $("mtDot"); if (!el) return; el.className = "mtdot " + (strong ? "on strong" : "on"); setTimeout(function () { el.className = "mtdot"; }, 110); }, d);
   }
   function schedule() {
+    if (next < ctx.currentTime - 0.03) next = ctx.currentTime + 0.05;   // 2.1.4: tras una pausa del sistema no se sueltan de golpe los golpes atrasados
     while (next < ctx.currentTime + 0.12) {
       var strong = beats > 1 && beat % beats === 0, mid = beats === 6 && beat % 6 === 3;
       if (on || countLeft > 0) { click(next, strong, mid); flash(next, strong); }
@@ -62,8 +110,8 @@
       next += 60 / bpm; beat++;
     }
   }
-  function startTimer() { if (!audio()) return false; outPlay(); next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
-  function stopTimer() { clearInterval(timer); timer = 0; outStop(); }
+  function startTimer() { if (!audio()) return false; next = ctx.currentTime + 0.08; beat = 0; clearInterval(timer); timer = setInterval(schedule, 25); schedule(); return true; }
+  function stopTimer() { clearInterval(timer); timer = 0; }
   function ui() {
     if (!$("metro")) return;
     $("mtPlay").textContent = on ? "♩ ■" : "♩ ▶"; $("mtPlay").setAttribute("aria-label", on ? "Parar metrónomo" : "Arrancar metrónomo");
@@ -75,10 +123,15 @@
   function setBpm(v, keep) {
     bpm = Math.max(30, Math.min(240, Math.round(v) || bpm));
     if (song && !keep) { var o = {}; o["t:" + song] = bpm; save(o); }
-    ui();
+    trkRedo(); ui();
   }
   function toggle(v) {
     on = v === undefined ? !on : !!v;
+    if (TRACK) {
+      if (on) trkStart(beats, true, null, 32).then(function (ok) { if (!ok && on && trkGen) { /* sigue intentándolo al tocar de nuevo */ } });
+      else trkStop();
+      ui(); return;
+    }
     if (on) { if (!timer && !startTimer()) on = false; } else if (!countLeft) stopTimer();
     ui();
   }
@@ -93,8 +146,8 @@
     $("mtDown").onclick = function () { setBpm(bpm - 2); };
     $("mtUp").onclick = function () { setBpm(bpm + 2); };
     $("mtBpm").addEventListener("change", function () { setBpm(+$("mtBpm").value); });
-    $("mtBeats").onchange = function () { beats = +$("mtBeats").value; save({ beats: beats }); beat = 0; };
-    $("mtVol").addEventListener("input", function () { vol = $("mtVol").value / 100; if (gain) gain.gain.value = vol; save({ vol: vol }); });
+    $("mtBeats").onchange = function () { beats = +$("mtBeats").value; save({ beats: beats }); beat = 0; trkRedo(); };
+    $("mtVol").addEventListener("input", function () { vol = $("mtVol").value / 100; if (gain) gain.gain.value = vol; save({ vol: vol }); trkRedo(); });
     $("mtCount").onchange = function () { save({ count: $("mtCount").checked }); };
     $("mtClose").onclick = function () { show(false); };
     /* 2.0 · Marcar el tempo tocando: responde al tocar (no al soltar), usa la mediana de los últimos toques y empieza de nuevo tras 2,5 s sin tocar. */
@@ -127,12 +180,19 @@
     /* Cuenta de entrada: un compás (mínimo 2 golpes) y luego cb. Si el metrónomo está cerrado o la cuenta desactivada, cb al momento. */
     countIn: function (cb) {
       if (!this.isOpen() || !mem().count) { cb(); return; }
+      if (TRACK) {   // iPhone: cuenta de entrada como audio de un compás; si el metrónomo ya suena, sin cuenta
+        if (on) { cb(); return; }
+        countCb = cb; countLeft = Math.max(2, beats === 6 ? 6 : beats);
+        trkStart(countLeft, false, function () { var c = countCb; countCb = null; countLeft = 0; trkStopFlash(); if (c) c(); }).then(function (ok) { if (!ok && countCb) { var c = countCb; countCb = null; countLeft = 0; c(); } });
+        return;
+      }
       if (!audio()) { cb(); return; }
       countLeft = Math.max(2, beats === 6 ? 6 : beats); countCb = cb;
       if (!timer) startTimer(); else { beat = 0; }
     },
-    cancelCountIn: function () { if (!countCb) return; countCb = null; countLeft = 0; if (!on) stopTimer(); },   // 2.1.1: pausa durante la cuenta
-    _out: function () { return outEl; },
-    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null, keep: viaEl && !!outEl && !outEl.paused, via: viaEl ? "reproductor" : "directo" }; }
+    cancelCountIn: function () { if (!countCb) return; countCb = null; countLeft = 0; if (TRACK) { if (!on) trkStop(); } else if (!on) stopTimer(); },   // 2.1.1: pausa durante la cuenta
+    _track: function () { return trk; },
+    _ctx: function () { return ctx; },
+    _state: function () { return { on: on, bpm: bpm, beats: beats, vol: vol, open: this.isOpen(), ctx: ctx ? ctx.state : null, keep: TRACK ? !!trk && !trk.paused : null, via: TRACK ? "pista" : "directo" }; }
   };
 })();

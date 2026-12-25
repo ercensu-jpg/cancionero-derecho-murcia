@@ -88,6 +88,7 @@
     { q: "El audio no suena", a: "Sube el volumen y comprueba que no esté conectado a unos auriculares o un altavoz Bluetooth. Los audios necesitan conexión. Si debajo del reproductor pone «No se pudo abrir», tu navegador no admite ese audio: en Android usa la app desde Chrome (con Edge falla) y en el iPhone desde Safari; mientras tanto, «Descargar el audio» lo abre con el reproductor del dispositivo." }
   ];
   var NEWS = [
+    { v: "2.1.4", items: ["Metrónomo en el iPhone: ahora es una pista de audio que la app fabrica con tu tempo, compás y volumen, y suena como una canción, solo o a la vez que un audio. Al cambiar el tempo tarda un instante en rehacerse.", "Arreglado: tras una pausa del sistema el metrónomo soltaba de golpe muchos golpes seguidos («trémolo»)."] },
     { v: "2.1.3", items: ["Metrónomo en el iPhone: el clic sale ahora por un reproductor propio, como las canciones, para que suene solo, sin poner ningún audio.", "Luz del metrónomo más grande y luminosa."] },
     { v: "2.1.2", items: ["Metrónomo independiente en el iPhone: suena solo, sin tener que poner un audio, también con el interruptor de silencio. Audio y metrónomo se pueden usar por separado o a la vez.", "Las tarjetas de los repertorios muestran los nombres largos en dos líneas, dentro del recuadro."] },
     { v: "2.1.1", items: ["Arreglado: en algunos navegadores (Safari), el botón de pausa del modo estudio a veces no paraba el audio y seguía mostrando ▶."] },
