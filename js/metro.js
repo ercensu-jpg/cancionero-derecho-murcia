@@ -57,13 +57,32 @@
     return trk;
   }
   function note(t) { var m = $("mtMsg"); if (!m) return; m.textContent = t || ""; m.hidden = !t; }
+  /* 2.1.6 · Luz en el instante del clic: se enciende de golpe (máximo brillo al sonar) y se apaga suavemente.
+     Con la pista (iPhone) se calcula por adelantado cuándo llega el siguiente golpe, porque la posición del audio
+     solo se lee a saltos; antes la luz salía unas 50 ms tarde. */
+  function lit(strong) {
+    var el = $("mtDot"); if (!el) return;
+    el.className = "mtdot " + (strong ? "on strong" : "on");
+    clearTimeout(lit.t); lit.t = setTimeout(function () { el.className = "mtdot"; }, 70);
+  }
+  var trkCT = -1, trkPerf = 0, trkNext = -1, trkTO = 0;
   function trkFlash() {
     if (!trk || trk.paused) { trkRaf = 0; return; }
-    var i = Math.floor(trk.currentTime / (60 / bpm));
-    if (i !== trkLast) { trkLast = i; var el = $("mtDot"); if (el) { el.className = "mtdot " + (beats > 1 && i % beats === 0 ? "on strong" : "on"); setTimeout(function () { if (el) el.className = "mtdot"; }, 110); } }
+    var now = performance.now(), ct = trk.currentTime, step = 60 / bpm, dur = trk.duration || 0;
+    if (ct !== trkCT) { trkCT = ct; trkPerf = now; }
+    var est = trkCT + (now - trkPerf) / 1000;                       // posición estimada entre lecturas
+    if (dur && est >= dur) est -= dur;
+    var cur = Math.floor(est / step + 1e-6);
+    if (trkLast < 0) { trkLast = cur; trkNext = cur + 1; if (est - cur * step < 0.06) lit(beats > 1 && cur % beats === 0); }
+    var n = Math.floor(est / step) + 1, tb = n * step, wait = tb - est;
+    if (n !== trkNext && wait > 0.02) trkNext = n;                    // tras dar la vuelta al bucle
+    if (wait <= 0.05 && n === trkNext) {                              // el golpe llega en menos de 50 ms: se programa exacto
+      trkNext = n + 1; var strong = beats > 1 && n % beats === 0;
+      clearTimeout(trkTO); trkTO = setTimeout(function () { lit(strong); }, Math.max(0, wait * 1000 - 4));
+    }
     trkRaf = requestAnimationFrame(trkFlash);
   }
-  function trkStopFlash() { cancelAnimationFrame(trkRaf); trkRaf = 0; trkLast = -1; }
+  function trkStopFlash() { cancelAnimationFrame(trkRaf); clearTimeout(trkTO); trkRaf = 0; trkLast = -1; trkCT = -1; trkNext = -1; }
   /* 2.1.5 · Como en el reproductor de canciones: la pista se fabrica ANTES (al abrir el metrónomo y al cambiar tempo, compás o volumen)
      y el toque en ▶ solo la arranca, en el mismo instante del toque (el iPhone bloquea lo que se arranca más tarde). */
   var trkKey = "", trkReady = null;
@@ -75,7 +94,7 @@
     trkReady = render(beats, 16).then(function (u) {
       if (gen !== trkGen) { URL.revokeObjectURL(u); return false; }
       var el = trkEl(), was = on && !el.paused, old = el.dataset.u;
-      trkMine = true; el.dataset.u = u; el.src = u; el.loop = true; try { el.load(); } catch (e) { /* nada */ } trkLast = -1;
+      trkMine = true; el.dataset.u = u; el.src = u; el.loop = true; try { el.load(); } catch (e) { /* nada */ } trkLast = -1; trkCT = -1; trkNext = -1;
       if (old) setTimeout(function () { URL.revokeObjectURL(old); }, 3000);
       if (was) { var p = el.play(); if (p && p.catch) p.catch(function (e) { on = false; ui(); note("El iPhone no ha dejado seguir el metrónomo (" + (e && e.name || "error") + "). Toca ♩ ▶ otra vez."); }); }
       trkMine = false; return true;
@@ -87,7 +106,7 @@
     var el = trkEl(); note("");
     if (!el.dataset.u) { note("Preparando el metrónomo… toca ♩ ▶ otra vez en un momento."); prepare(); return false; }
     try { el.currentTime = 0; } catch (e) { /* nada */ }
-    trkLast = -1;
+    trkLast = -1; trkCT = -1; trkNext = -1;
     var p = el.play();
     if (p && p.catch) p.catch(function (e) { on = false; trkStopFlash(); ui(); note("El iPhone no ha dejado sonar el metrónomo (" + (e && e.name || "error") + "). Prueba a tocar ♩ ▶ otra vez."); });
     if (!trkRaf) trkRaf = requestAnimationFrame(trkFlash);
@@ -111,9 +130,9 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(strong ? 0.9 : 0.55, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     o.connect(g); g.connect(gain); o.start(t); o.stop(t + 0.06);
   }
-  function flash(t, strong) {
-    var d = Math.max(0, (t - ctx.currentTime) * 1000);
-    setTimeout(function () { var el = $("mtDot"); if (!el) return; el.className = "mtdot " + (strong ? "on strong" : "on"); setTimeout(function () { el.className = "mtdot"; }, 110); }, d);
+  function flash(t, strong) {   // el sonido sale con el retardo de salida del dispositivo: la luz, igual
+    var lat = (ctx.outputLatency || ctx.baseLatency || 0), d = Math.max(0, (t + lat - ctx.currentTime) * 1000);
+    setTimeout(function () { lit(strong); }, d);
   }
   function schedule() {
     if (next < ctx.currentTime - 0.03) next = ctx.currentTime + 0.05;   // 2.1.4: tras una pausa del sistema no se sueltan de golpe los golpes atrasados
