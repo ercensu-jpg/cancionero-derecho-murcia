@@ -25,17 +25,23 @@ with sync_playwright() as p:
     M=lambda: pg.evaluate("Metro._state()")
     A=lambda: pg.evaluate("(()=>{const a=document.getElementById('plEl');return [!a.paused, Math.round(a.currentTime*10)/10]})()")
     # 1) metrónomo solo, sin audio
-    pg.evaluate("Metro.open()"); pg.wait_for_timeout(300)
+    pg.evaluate("Metro.open()"); pg.wait_for_timeout(600)
+    check("al abrir el metrónomo la pista ya queda preparada (antes de tocar ▶)", M()["ready"] and not M()["keep"], M())
+    pg.evaluate("""(()=>{window.__sync=null; const b=document.getElementById('mtPlay'); const P=HTMLMediaElement.prototype.play; let inClick=false;
+      b.addEventListener('click',()=>{inClick=true; setTimeout(()=>inClick=false,0)},true);
+      HTMLMediaElement.prototype.play=function(){ if(this.id==='mtTrack' && this.dataset.u && this.src===this.dataset.u && window.__sync===null) window.__sync=inClick; return P.call(this); };})()""")
     pg.click("#mtPlay"); pg.wait_for_timeout(1500); m=M(); a=A()
+    check("el toque en ♩ ▶ arranca la pista en el mismo instante (como exige el iPhone)", pg.evaluate("window.__sync") is True, pg.evaluate("window.__sync"))
     check("metrónomo solo: suena sin poner ningún audio", m["on"] and m["keep"] and not a[0], (m, a))
     check("en iPhone el metrónomo es una pista de audio que está sonando", m["keep"] and m["via"] == "pista", m)
     tr = pg.evaluate("(()=>{const t=Metro._track(); return [t.duration, t.loop, t.src.slice(0,5), !t.paused]})()")
-    check("pista de 32 compases al tempo (4/4 a 90 → 85,3 s), en bucle", abs(tr[0] - 32*4*60/90) < 0.3 and tr[1] and tr[2] == "blob:" and tr[3], tr)
+    pr = pg.evaluate("(()=>{let c=0; const P=HTMLMediaElement.prototype.play; return c})()")
+    check("pista de 16 compases al tempo (4/4 a 90 → 42,7 s), en bucle", abs(tr[0] - 16*4*60/90) < 0.3 and tr[1] and tr[2] == "blob:" and tr[3], tr)
     fl = pg.evaluate("new Promise(r=>{let n=0;const d=document.getElementById('mtDot');const ob=new MutationObserver(()=>{if(d.classList.contains('on'))n++});ob.observe(d,{attributes:true});setTimeout(()=>{ob.disconnect();r(n)},2100)})")
     check("la luz va con la pista (≈3 destellos en 2 s a 90)", 2 <= fl <= 4, fl)
     pg.fill("#mtBpm", "120"); pg.dispatch_event("#mtBpm", "change"); pg.wait_for_timeout(1200)
     d2 = pg.evaluate("Metro._track().duration")
-    check("al cambiar el tempo se rehace la pista (120 → 64 s)", abs(d2 - 64) < 0.3 and M()["keep"], d2)
+    check("al cambiar el tempo se rehace la pista (120 → 32 s)", abs(d2 - 32) < 0.3 and M()["keep"], d2)
     # 2) los dos a la vez
     pg.click("#plPlay"); pg.wait_for_timeout(2000); m=M(); a=A()
     check("audio y metrónomo a la vez", m["on"] and a[0], (m, a))

@@ -837,3 +837,5 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 .mtdot{width:30px;height:30px;border:2px solid #666;background:#222;transition:background .04s,box-shadow .04s,transform .04s}
 .mtdot.on{background:#ffd54a;border-color:#ffe58a;box-shadow:0 0 14px 4px rgba(255,213,74,.85),0 0 30px 8px rgba(255,213,74,.45);transform:scale(1.12)}
 .mtdot.on.strong{background:#ff3b45;border-color:#ff8a90;box-shadow:0 0 16px 5px rgba(255,59,69,.9),0 0 34px 10px rgba(255,59,69,.5);transform:scale(1.18)}
+.mtmsg{flex-basis:100%;color:#ffb3b8;font:600 13px var(--ui);margin-top:4px}
+.mtmsg[hidden]{display:none}
