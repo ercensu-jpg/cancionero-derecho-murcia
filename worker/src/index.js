@@ -13,15 +13,27 @@
  *
  * Objetos en R2:  f/<id> (archivo cifrado)  ·  m/<id>.json (datos)  ·  sys/index.json (índice)  ·  sys/auth.json (hashes)
  *                 sys/agenda.json (agenda cifrada: ensayos y eventos; versión v)  ·  sys/agenda-prev.json (la anterior)
+ *                 sys/avisos.json (tablón: avisos cifrados con caducidad)
+ *                 push/<hash>.json (suscripción de un móvil a las notificaciones: dirección del servicio y claves públicas)
+ *                 sys/rem.json (recordatorios programados: fecha, hora y lugar de los próximos eventos, EN CLARO porque los envía
+ *                 el propio Worker a las 19:00 del día anterior)  ·  sys/rem-sent.json (los ya enviados)
+ *
+ *                 sys/vapid.json (claves de las notificaciones, generadas aquí; la privada no sale de Cloudflare)
+ * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
+ * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
  */
+import { send, keys } from "./webpush.js";
 const MB = 1024 * 1024;
 const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096, s: 1 * MB };   // + margen del cifrado; s = canción (JSON)
 const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo de los 10 GB gratuitos
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "3";
+const VERSION = "5";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
+const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
+// Servicios de notificaciones admitidos (no se envía a otras direcciones)
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9.-]*\.push\.apple\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]*\.notify\.windows\.com|[a-z0-9.-]*\.push\.samsung\.com)$/;
 
 const te = new TextEncoder();
 async function sha(s) {
@@ -47,7 +59,7 @@ function cors(env, req) {
   const ok = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
   return {
     "Access-Control-Allow-Origin": ok.includes(o) ? o : ok[0] || "null",
-    "Access-Control-Allow-Methods": "GET,PUT,PATCH,DELETE,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,PUT,POST,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta,X-Replace",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -120,6 +132,74 @@ function validBox(b, max) {
   return b && typeof b.iv === "string" && typeof b.ct === "string" && b.iv.length < 40 && b.ct.length < (max || 8000);
 }
 
+/* ---------------------------------------------------------------- notificaciones */
+function pushHostOK(env, endpoint) {
+  let u; try { u = new URL(endpoint); } catch (e) { return false; }
+  if (env.PUSH_TEST_HOST && u.host === env.PUSH_TEST_HOST) return true;       // solo en las pruebas locales
+  return u.protocol === "https:" && PUSH_HOSTS.test(u.hostname);
+}
+function validSub(env, s) {
+  return s && typeof s.endpoint === "string" && s.endpoint.length < 1000 && pushHostOK(env, s.endpoint) && s.keys &&
+    typeof s.keys.p256dh === "string" && /^[A-Za-z0-9_-]{80,100}$/.test(s.keys.p256dh) && typeof s.keys.auth === "string" && /^[A-Za-z0-9_-]{16,32}$/.test(s.keys.auth);
+}
+async function subs(env) {
+  const out = []; let cursor;
+  do {
+    const l = await env.BUCKET.list({ prefix: "push/", cursor, limit: 1000 });
+    const got = await Promise.all(l.objects.map((o) => getJSON(env, o.key).then((v) => v && Object.assign(v, { key: o.key }))));
+    got.forEach((v) => v && v.sub && out.push(v));
+    cursor = l.truncated ? l.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+/* Envía a una lista de suscripciones (como mucho BATCH por invocación: el plan gratuito permite 50 conexiones salientes);
+   borra las caducadas. */
+async function sendList(env, list, payload, ttl) {
+  let ok = 0, gone = 0, bad = 0;
+  await Promise.all(list.map(async (s) => {
+    const st = await send(env, s.sub, payload, ttl);
+    if (st >= 200 && st < 300) ok++;
+    else if (st === 404 || st === 410) { gone++; await env.BUCKET.delete(s.key); }
+    else bad++;
+  }));
+  return { ok, gone, bad };
+}
+async function sendAll(env, payload, ttl, only) {
+  let list = await subs(env);
+  if (only) list = list.filter((s) => s.sub.endpoint === only);
+  const tot = { ok: 0, gone: 0, bad: 0, n: list.length };
+  const add = (r) => { tot.ok += r.ok || 0; tot.gone += r.gone || 0; tot.bad += r.bad || 0; };
+  const chunks = []; for (let i = 0; i < list.length; i += BATCH) chunks.push(list.slice(i, i + BATCH));
+  if (!chunks.length) return tot;
+  add(await sendList(env, chunks[0], payload, ttl));
+  // El resto, cada tanda en una invocación nueva del propio Worker (enlace SELF), con su propio cupo de conexiones.
+  for (const c of chunks.slice(1)) {
+    if (!env.SELF) { tot.bad += c.length; continue; }
+    const r = await env.SELF.fetch("https://self/push/_batch", { method: "POST", headers: { "X-Internal": await internal(env), "Content-Type": "application/json" },
+      body: JSON.stringify({ keys: c.map((s) => s.key), payload, ttl }) }).then((x) => x.json()).catch(() => ({ bad: c.length }));
+    add(r);
+  }
+  return tot;
+}
+async function internal(env) { return sha("batch" + JSON.stringify((await keys(env)).jwk)); }
+function madridHour(ms) { return +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)); }
+/* Recordatorios: a las 19:00 (hora de Murcia) se envían los que ya tocan y no se han enviado. Si el Worker estuvo parado,
+   los atrasados de más de 6 h ya no se mandan. */
+async function reminders(env, now) {
+  const rem = await getJSON(env, "sys/rem.json"), sent = (await getJSON(env, "sys/rem-sent.json")) || {};
+  if (!rem || !Array.isArray(rem.items)) return { due: 0 };
+  const due = rem.items.filter((x) => x.at <= now && x.at > now - 6 * 3600000 && !sent[x.id]);
+  const res = { due: due.length, sent: [] };
+  for (const x of due) {
+    const r = await sendAll(env, { title: x.title || "Recordatorio · TunApp", body: x.body, url: x.url || "", tag: "rem-" + x.id }, 20 * 3600);
+    sent[x.id] = now; res.sent.push({ id: x.id, ok: r.ok, n: r.n });
+  }
+  Object.keys(sent).forEach((k) => { if (sent[k] < now - 40 * 86400000) delete sent[k]; });
+  if (due.length) await putJSON(env, "sys/rem-sent.json", sent);
+  return res;
+}
+const str = (v, n) => typeof v === "string" && v.length <= n;
+
 export default {
   async fetch(req, env) {
     const H = cors(env, req);
@@ -128,6 +208,15 @@ export default {
     const p = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (p === "/" || p === "/ping") return json({ ok: true, version: VERSION }, 200, H);
+
+      // Llamada interna (otra tanda de notificaciones): solo la acepta si trae la huella del secreto.
+      if (p === "/push/_batch" && req.method === "POST") {
+        if (req.headers.get("X-Internal") !== (await internal(env))) return fail(403, "permiso", H);
+        const b = await req.json().catch(() => null);
+        if (!b || !Array.isArray(b.keys) || b.keys.length > BATCH) return fail(400, "datos", H);
+        const list = (await Promise.all(b.keys.filter((k) => /^push\/[0-9a-f]{64}\.json$/.test(k)).map((k) => getJSON(env, k).then((v) => v && Object.assign(v, { key: k }))))).filter(Boolean);
+        return json(await sendList(env, list, b.payload, b.ttl), 200, H);
+      }
       const r = await role(env, req);
       if (!r) return fail(401, "credencial", H);
 
@@ -169,6 +258,86 @@ export default {
         return fail(405, "método", H);
       }
 
+
+      // 5 · Tablón de avisos: lo leen todos; publican y borran colaboradores y administradores. El texto va cifrado.
+      if (p === "/avisos") {
+        const cur = (await getJSON(env, "sys/avisos.json")) || { v: 0, items: [] }, now = Date.now();
+        const live = (cur.items || []).filter((a) => a.exp > now);
+        if (req.method === "GET") return json({ v: cur.v || 0, items: live.map((a) => ({ id: a.id, at: a.at, by: a.by, exp: a.exp, box: a.box, pushed: !!a.pushed })) }, 200, H);
+        if (req.method === "POST") {
+          if (can[r] < can.collab) return fail(403, "permiso", H);
+          const b = await req.json().catch(() => null);
+          if (!b || !validBox(b.box, 8000) || typeof b.exp !== "number" || b.exp < now || b.exp > now + AVISO_DAYS * 86400000) return fail(400, "datos", H);
+          if (b.push && (!str(b.push.body, 400) || !b.push.body.trim())) return fail(400, "datos", H);
+          if (b.push && r === "collab" && (cur.items || []).filter((a) => a.pushed && a.by === "c" && a.at > now - 86400000).length >= COLLAB_PUSH_DAY) return fail(429, "límite", H);
+          if (live.length >= AVISOS_MAX) return fail(507, "demasiados avisos", H);
+          // el móvil propone el id (el texto va cifrado ligado a él); si no, lo pone el servidor
+          const id = typeof b.id === "string" && /^[a-z0-9]{6,20}$/.test(b.id) ? b.id : now.toString(36) + Math.random().toString(36).slice(2, 6);
+          if ((cur.items || []).some((a) => a.id === id)) return fail(409, "ya existe", H);
+          const a = { id, at: now, by: r === "admin" ? "a" : "c", exp: b.exp, box: b.box, pushed: !!b.push };
+          await putJSON(env, "sys/avisos.json", { v: (cur.v || 0) + 1, items: live.concat([a]) });
+          let res = null;
+          if (b.push) res = await sendAll(env, { title: "📢 Aviso de la tuna", body: b.push.body.trim().slice(0, 400), url: "#/inicio", tag: "aviso-" + id }, Math.max(3600, Math.min(7 * 86400, Math.floor((b.exp - now) / 1000))));
+          return json({ id, v: (cur.v || 0) + 1, push: res }, 201, H);
+        }
+        return fail(405, "método", H);
+      }
+      let am = /^\/avisos\/([a-z0-9]{6,20})$/.exec(p);
+      if (am && req.method === "DELETE") {
+        if (can[r] < can.collab) return fail(403, "permiso", H);
+        const cur = (await getJSON(env, "sys/avisos.json")) || { v: 0, items: [] };
+        const items = (cur.items || []).filter((a) => a.id !== am[1]);
+        if (items.length === (cur.items || []).length) return fail(404, "no existe", H);
+        await putJSON(env, "sys/avisos.json", { v: (cur.v || 0) + 1, items });
+        return json({ ok: true }, 200, H);
+      }
+
+      // 5 · Notificaciones al móvil
+      if (p === "/push/key" && req.method === "GET") return json({ key: (await keys(env)).pub, on: true }, 200, H);
+      if (p === "/push/sub") {
+        const b = await req.json().catch(() => null);
+        if (req.method === "PUT") {
+          if (!b || !validSub(env, b.sub)) return fail(400, "datos", H);
+          const key = "push/" + (await sha(b.sub.endpoint)) + ".json", old = await getJSON(env, key);
+          if (!old) { const l = await env.BUCKET.list({ prefix: "push/", limit: SUBS_MAX }); if (l.objects.length >= SUBS_MAX) return fail(507, "demasiados", H); }
+          await putJSON(env, key, { sub: { endpoint: b.sub.endpoint, keys: { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } }, at: old ? old.at : Date.now(), seen: Date.now() });
+          return json({ ok: true }, old ? 200 : 201, H);
+        }
+        if (req.method === "DELETE") {
+          if (!b || !str(b.endpoint, 1000)) return fail(400, "datos", H);
+          await env.BUCKET.delete("push/" + (await sha(b.endpoint)) + ".json");
+          return json({ ok: true }, 200, H);
+        }
+        return fail(405, "método", H);
+      }
+      if (p === "/push/test" && req.method === "POST") {        // «Probar en este móvil»: solo a la propia suscripción
+        const b = await req.json().catch(() => null);
+        if (!b || !str(b.endpoint, 1000)) return fail(400, "datos", H);
+        const res = await sendAll(env, { title: "TunApp", body: "✅ Los avisos funcionan en este móvil.", url: "#/inicio", tag: "prueba" }, 3600, b.endpoint);
+        return json(res, res.n ? 200 : 404, H);
+      }
+      if (p === "/push/count" && req.method === "GET") {
+        if (can[r] < can.collab) return fail(403, "permiso", H);
+        const l = await subs(env), rem = (await getJSON(env, "sys/rem.json")) || {};
+        const now = Date.now(), next = (rem.items || []).filter((x) => x.at > now).sort((a, b) => a.at - b.at)[0];
+        return json({ n: l.length, rem: { av: rem.av || 0, until: rem.until || 0, n: (rem.items || []).filter((x) => x.at > now).length, next: next ? { at: next.at, body: next.body } : null } }, 200, H);
+      }
+      if (p === "/push/rem") {
+        if (can[r] < can.collab) return fail(403, "permiso", H);
+        if (req.method === "GET") { const rem = (await getJSON(env, "sys/rem.json")) || {}; return json({ av: rem.av || 0, until: rem.until || 0, updated: rem.updated || 0 }, 200, H); }
+        if (req.method === "PUT") {
+          const b = await req.json().catch(() => null);
+          if (!b || typeof b.av !== "number" || typeof b.until !== "number" || !Array.isArray(b.items) || b.items.length > REM_MAX) return fail(400, "datos", H);
+          const items = [];
+          for (const x of b.items) {
+            if (!x || !str(x.id, 60) || typeof x.at !== "number" || !str(x.body, 300) || (x.title && !str(x.title, 80)) || (x.url && !str(x.url, 120))) return fail(400, "datos", H);
+            items.push({ id: x.id, at: x.at, title: x.title || "", body: x.body, url: x.url || "" });
+          }
+          await putJSON(env, "sys/rem.json", { av: b.av, until: b.until, updated: Date.now(), items });
+          return json({ ok: true, n: items.length }, 200, H);
+        }
+        return fail(405, "método", H);
+      }
       let m = /^\/f\/([a-z0-9]+)$/.exec(p);
       if (m && req.method === "GET") {
         if (!ID.test(m[1])) return fail(400, "id", H);
@@ -247,5 +416,11 @@ export default {
     } catch (e) {
       return fail(500, "error interno", H);
     }
+  },
+  /* Tarea programada (wrangler.toml): a las 17:00 y 18:00 UTC; solo actúa cuando en Murcia son las 19:00 (verano/invierno). */
+  async scheduled(event, env, ctx) {
+    const now = event.scheduledTime || Date.now();
+    if (madridHour(now) !== 19 && !env.REM_ANY_HOUR) return;
+    ctx.waitUntil(reminders(env, now));
   },
 };

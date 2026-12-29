@@ -114,7 +114,7 @@ details.grp[open]>summary::after{content:"−"}
 
 /* ===== Lector ===== */
 #reader{min-height:100vh}
-.rbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:calc(6px + var(--sat)) 8px 6px;background:rgba(8,8,8,.96);border-bottom:1px solid #3b1d20;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.rbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:calc(6px + var(--sat)) 8px 6px;background:#080808;border-bottom:1px solid #3b1d20} /* 2.2: sin «cristal esmerilado»: en el iPhone difuminaba los botones */
 .ib{min-width:44px;min-height:44px;border-radius:10px;border:1px solid #444;background:var(--surf);display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 10px;font-size:16px}
 #back .lbl{font-size:13px}
 #fav[aria-pressed="true"]{color:#ffd24d;border-color:#7a6420}
@@ -843,3 +843,22 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 /* 2.1.6 · La luz se enciende de golpe (máximo en el clic) y se apaga suavemente */
 .mtdot{transition:background .16s ease-out,box-shadow .16s ease-out,transform .16s ease-out}
 .mtdot.on,.mtdot.on.strong{transition:none}
+
+/* 2.2 · Avisos de la tuna (tablón en el inicio y notificaciones) */
+.avisos{max-width:640px;margin:0 auto 10px;padding:0 14px}
+.avisos:empty{display:none}
+.avh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.avnew{min-height:38px;border-radius:9px;border:1px solid var(--red);background:#3a1416;color:#fff;padding:4px 12px;font:600 13px/1 var(--ui)}
+.avcard{background:#1b1b1b;border:1px solid #3a3a3a;border-left:4px solid #f2c14e;border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.avcard.avfresh{border-color:#6b5a22;border-left-color:#f2c14e;box-shadow:0 0 0 1px rgba(242,193,78,.25)}
+.avtext{margin:0 0 6px;font-size:15px;line-height:1.4;color:#fff;overflow-wrap:anywhere}
+.avtext a{color:#9ccfff}
+.avnewtag{display:inline-block;background:#f2c14e;color:#111;font:700 11px/1 var(--ui);border-radius:6px;padding:3px 6px;vertical-align:1px}
+.avmeta{margin:0;font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.avdel{margin-left:auto;min-height:32px;border-radius:8px;border:1px solid #5a2a2d;background:#2a1416;color:#ffb3b6;padding:2px 10px;font-size:12px}
+.avnone{color:var(--mute);font-size:13px;margin:0 0 8px}
+.avbell{margin:4px 0 0}
+.avonbtn{width:100%;min-height:48px;border-radius:12px;border:1px solid #6b5a22;background:#2a2412;color:#ffe08a;font:700 15px/1.2 var(--ui)}
+.avhint{font-size:12px;color:var(--mute);margin:6px 0 0;line-height:1.35}
+.avon{font-size:12px;color:var(--mute);margin:2px 0 0}
+.linkbtn{background:none;border:0;padding:4px 2px;color:#9ccfff;text-decoration:underline;font:inherit;min-height:32px}

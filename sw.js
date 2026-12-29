@@ -3,10 +3,10 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-2.1.6";
+var VERSION = "app-2.2";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
-  "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/dictado.js", "js/app.js",
+  "js/vault.js", "js/render.js", "js/media.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/avisos.js", "js/dictado.js", "js/app.js",
   "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
   "icons/logo-256.webp", "img/capa.webp", "img/ronda.webp", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/roboto-condensed-latin-400-normal.woff2", "fonts/roboto-condensed-latin-500-normal.woff2",
@@ -85,5 +85,26 @@ self.addEventListener("fetch", function (e) {
   }
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
     return hit || fetch(e.request).catch(function () { return caches.match("index.html"); });
+  }));
+});
+
+/* 2.2 · Notificaciones: avisos de la tuna y recordatorios de la víspera. El mensaje llega cifrado para este móvil;
+   el navegador lo descifra y aquí solo se muestra. Al tocarlo se abre TunApp en el evento o en el inicio. */
+self.addEventListener("push", function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "TunApp", {
+    body: d.body || "", tag: d.tag || undefined, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { url: d.url || "" }
+  }));
+});
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  var url = (e.notification.data && e.notification.data.url) || "";
+  if (!/^#\/[\w\/-]*$/.test(url)) url = "#/inicio";
+  var base = self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (cs) {
+    var c = cs.filter(function (x) { return x.url.indexOf(base) === 0; })[0];
+    if (c) { c.postMessage({ type: "open", url: url }); return c.focus ? c.focus() : null; }
+    return self.clients.openWindow(base + url);
   }));
 });

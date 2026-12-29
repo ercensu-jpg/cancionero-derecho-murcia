@@ -8,6 +8,14 @@ workers_dev = true
 OWNER = "ercensu-jpg"
 ALLOWED_ORIGINS = "https://ercensu-jpg.github.io"
 VAULT_URL = "https://ercensu-jpg.github.io/cancionero-derecho-murcia/data/vault.json"
+# Recordatorios: 17:00 y 18:00 UTC; el Worker solo envía cuando en Murcia son las 19:00 (horario de verano o de invierno)
+[triggers]
+crons = ["0 17 * * *", "0 18 * * *"]
+
+# Enlace del Worker consigo mismo: cada tanda de 40 notificaciones va en una invocación aparte (límite del plan gratuito)
+[[services]]
+binding = "SELF"
+service = "cancionero-dm"
 
 [[r2_buckets]]
 binding = "BUCKET"

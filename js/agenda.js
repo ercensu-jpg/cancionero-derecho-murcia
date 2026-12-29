@@ -41,11 +41,11 @@
   function isPast(o) { var end = parse(o.date, o.end || o.time || "23:59"); if (!o.end && o.time) end = new Date(end.getTime() + 3 * 3600000); return end.getTime() < Date.now(); }
 
   /* ---------------------------------------------------------------- lista de ocurrencias (ensayos de la regla + eventos) */
-  function occurrences() {
+  function occurrences(weeks) {
     var out = [], R = rule(), today = new Date(); today.setHours(0, 0, 0, 0);
     if (R.on !== false) {
       var d = new Date(today); while (d.getDay() !== +R.dow) d.setDate(d.getDate() + 1);
-      for (var i = 0; i < WEEKS; i++) {
+      for (var i = 0; i < (weeks || WEEKS); i++) {
         var k = ymd(d), x = (D && D.exc[k]) || {};
         if (x.del) { d.setDate(d.getDate() + 7); continue; }   // 2.1: ensayo borrado de la agenda
         out.push({ key: "r-" + k, rule: true, type: "ensayo", title: x.title || "Ensayo", date: k, time: x.time || R.time, end: x.end || "", place: x.place != null && x.place !== "" ? x.place : R.place,
@@ -366,6 +366,6 @@
       load();
     },
     reset: function () { D = null; V = 0; loaded = false; lastFetch = 0; view = { list: "", key: "", filter: "" }; },
-    reps: reps, find: find, longDate: longDate, _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
+    reps: reps, find: find, upcoming: function (w) { return occurrences(w).filter(function (o) { return !isPast(o); }); }, longDate: longDate, _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
   };
 })();

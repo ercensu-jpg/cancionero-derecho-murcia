@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.1.6";
+  var APPVER = "2.2";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -313,7 +313,8 @@
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
       Agenda.init({ media: Media, toast: toast, overlay: overlay, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, songTitle: function (id) { return BY[id] ? BY[id].title : ""; },
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); },
-        onData: function () { if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } } });
+        onData: function () { if (window.Avisos) Avisos.agendaChanged(); if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } } });
+      Avisos.init({ media: Media, toast: toast, overlay: overlay });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
     restoreDraft();
@@ -321,7 +322,7 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
-    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset();
+    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset();
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -386,6 +387,7 @@
       navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloaded && window.__wantReload) { reloaded = true; location.reload(); } });
       /* 1.9.2 · La versión nueva ya está activa: se recarga sola si no se está haciendo nada; si no, queda el aviso para tocarlo. */
       navigator.serviceWorker.addEventListener("message", function (e) {
+        if (e.data && e.data.type === "open" && typeof e.data.url === "string" && /^#\/[\w\/-]*$/.test(e.data.url)) { location.hash = e.data.url; return; }   // 2.2: toque en una notificación
         if (!e.data || e.data.type !== "sw-updated") return;
         if (e.source && e.source.postMessage) e.source.postMessage("sw-ack");
         if (!hadCtl || reloaded) return;   // primera instalación: nada que actualizar
@@ -824,6 +826,7 @@
       '<p><button type="button" id="admPublish" class="primary">Publicar cambios</button> <button type="button" id="admDiscard">Descartar cambios</button></p>' +
       '<p id="admStatus" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatus" ? LAST.msg : "") + "</p>" +
       '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' + 
+      '<div class="box" id="admAvisos" hidden></div>' +
       '<div class="box" id="admCat"><b>Importar canciones</b>' +
       '<p><button type="button" id="admNew" class="primary">Nueva canción</button></p>' +
       '<p class="count">Desde un PDF, un Word (.docx), un texto o una foto. Luego se revisa y se edita como las demás.</p>' +
@@ -986,6 +989,7 @@
     var at = function (id) { return function () { STATUS_AT = id; }; };
     ["admTokSave", "admTokDel", "admTest"].forEach(function (id) { $(id).addEventListener("click", at("admStatusGh"), true); });
     ["admPublish", "admDiscard", "admSave", "admPrev", "admContact"].forEach(function (id) { $(id).addEventListener("click", at("admStatus"), true); });
+    if (window.Avisos) Avisos.adminInfo($("admAvisos"));
     $("admPublish").onclick = function () {
       if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios pendientes de publicar. Edita una canción y pulsa «Guardar en borrador» primero.", true); return; }
       publish().then(function () { adminPanel(box); });
@@ -1425,7 +1429,7 @@
     if (Tuner.isOpen()) Tuner.close();
     current = ""; $("rmenu").hidden = true;
     screen(which);
-    if (which === "start") { Tuner.embed($("tunerSlot")); Agenda.renderNext($("nextEv")); Agenda.load(); }
+    if (which === "start") { Tuner.embed($("tunerSlot")); Agenda.renderNext($("nextEv")); Agenda.load(); Avisos.show(); }
     window.scrollTo(0, 0); syncAwake();
   }
   function showHome() {
