@@ -23,6 +23,8 @@
  *                 y eventos, EN CLARO, para el calendario suscrito)  ·  sys/cambios.json (cuándo se avisó de cambios: límite diario)
  *                 sync/<huella>/<cosa> (7: «Mi código»: notas, favoritas y repertorios de cada uno, cifrados con SU código; ni la
  *                 huella ni el contenido dicen de quién son, y aquí no se pueden leer)
+ *                 sys/users.json (8: motes, cifrados con la clave del cancionero; la llave de cada uno, solo como huella)
+ *                 asis/<evento>/<tuno> (8: asistencia: s, n o q; se borra a los 200 días)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
  */
@@ -34,7 +36,7 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "7";
+const VERSION = "8";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -65,7 +67,7 @@ function cors(env, req) {
   return {
     "Access-Control-Allow-Origin": ok.includes(o) ? o : ok[0] || "null",
     "Access-Control-Allow-Methods": "GET,PUT,POST,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta,X-Replace",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta,X-Replace,X-User",
     "Access-Control-Expose-Headers": "X-V",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -206,6 +208,30 @@ async function reminders(env, now) {
 }
 /* ---------------------------------------------------------------- calendario suscrito (6) */
 const SYNC_ONE = 2 * MB + 4096, SYNC_ALL = 25 * MB, SYNC_KEYS = 400, SYNC_CODES = 900;   // «Mi código» (7)
+const USERS_MAX = 300, ASIS_DAYS = 200;
+/* Lee, cambia y guarda un JSON sin pisar a otro que escriba a la vez (reintenta si cambió entretanto). fn devuelve el nuevo valor o una Response. */
+async function update(env, key, empty, fn) {
+  for (let i = 0; i < 8; i++) {
+    const o = await env.BUCKET.get(key), cur = o ? await o.json() : empty, nx = await fn(cur);
+    if (nx instanceof Response) return nx;
+    if (await env.BUCKET.put(key, JSON.stringify(nx), { onlyIf: o ? { etagMatches: o.etag } : { etagDoesNotMatch: "*" }, httpMetadata: { contentType: "application/json" } })) return null;
+    await new Promise((r) => setTimeout(r, 40 + Math.random() * 160 * (i + 1)));
+  }
+  throw new Error("ocupado");
+}
+/* Quién llama: la cabecera X-User trae la llave que sale de su código; aquí solo se guarda su huella. */
+async function userOf(env, req) {
+  const t = req.headers.get("X-User") || ""; if (!/^[0-9a-f]{64}$/.test(t)) return null;
+  return { u: (await sha("u" + t)).slice(0, 16), h: await sha("llave" + t) };
+}
+async function known(env, w) { return !!w && ((await getJSON(env, "sys/users.json")) || { items: [] }).items.some((x) => x.u === w.u && x.h === w.h); }
+async function purgeAsis(env, now) {
+  let c; do {
+    const l = await env.BUCKET.list({ prefix: "asis/", cursor: c }), old = l.objects.filter((o) => o.uploaded.getTime() < now - ASIS_DAYS * 86400000).map((o) => o.key);
+    if (old.length) await env.BUCKET.delete(old);
+    c = l.truncated ? l.cursor : undefined;
+  } while (c);
+}
 const CAL_MAX = 600, CHANGE_DAY = 20, YEAR = 366 * 86400000;
 function newToken() { return [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 async function calLink(env) {
@@ -391,6 +417,44 @@ export default {
         }
         return fail(405, "método", H);
       }
+      // 8 · Motes: los lee cualquiera que haya entrado; cada uno pone el suyo con su llave; el administrador corrige y borra.
+      if (p === "/users" && req.method === "GET") {
+        const l = ((await getJSON(env, "sys/users.json")) || { items: [] }).items, w = await userOf(env, req);
+        return json({ items: l.map((x) => ({ u: x.u, box: x.box, at: x.at })), me: w && l.some((x) => x.u === w.u && x.h === w.h) ? w.u : "" }, 200, H);
+      }
+      const um = /^\/users\/(me|[0-9a-f]{16})$/.exec(p);
+      if (um && (req.method === "PUT" || req.method === "DELETE")) {
+        const self = um[1] === "me", w = self ? await userOf(env, req) : { u: um[1] };
+        if (!self && r !== "admin") return fail(403, "permiso", H);
+        if (!w) return fail(400, "datos", H);
+        const b = req.method === "PUT" ? await req.json().catch(() => null) : null;
+        if (req.method === "PUT" && (!b || !validBox(b.box, 400) || typeof b.k !== "string" || !/^[0-9a-f]{64}$/.test(b.k))) return fail(400, "datos", H);
+        const bad = await update(env, "sys/users.json", { items: [] }, (cur) => {
+          const old = cur.items.find((x) => x.u === w.u && (!self || x.h === w.h)), rest = cur.items.filter((x) => x.u !== w.u);
+          if (req.method === "DELETE") return old ? { items: rest } : fail(404, "no existe", H);
+          if (!old && !self) return fail(404, "no existe", H);
+          if (rest.some((x) => x.k === b.k)) return fail(409, "mote en uso", H);
+          if (!old && rest.length >= USERS_MAX) return fail(507, "lleno", H);
+          return { items: rest.concat([{ u: w.u, h: self ? w.h : old.h, k: b.k, box: { iv: b.box.iv, ct: b.box.ct }, at: old ? old.at : Date.now() }]) };
+        });
+        return bad || json({ ok: true, u: w.u }, 200, H);
+      }
+      // 8 · Asistencia: un objeto por tuno y evento (así pueden contestar todos a la vez sin pisarse).
+      if (p === "/asis" && req.method === "GET") {
+        const ks = (url.searchParams.get("k") || "").split(",").filter(Boolean);
+        if (!ks.length || ks.length > 12 || ks.some((k) => !/^[re]-[\w-]{1,50}$/.test(k))) return fail(400, "datos", H);
+        const out = {};
+        await Promise.all(ks.map(async (k) => { const pre = "asis/" + k + "/", l = await env.BUCKET.list({ prefix: pre, include: ["customMetadata"] }); out[k] = {}; l.objects.forEach((o) => { out[k][o.key.slice(pre.length)] = { a: (o.customMetadata || {}).a || "", at: o.uploaded.getTime() }; }); }));
+        return json(out, 200, H);
+      }
+      const as = /^\/asis\/([re]-[\w-]{1,50})$/.exec(p);
+      if (as && req.method === "PUT") {
+        const w = await userOf(env, req), b = await req.json().catch(() => null);
+        if (!w || !b || !["s", "n", "q"].includes(b.a)) return fail(400, "datos", H);
+        if (!(await known(env, w))) return fail(404, "mote", H);
+        await env.BUCKET.put("asis/" + as[1] + "/" + w.u, b.a, { customMetadata: { a: b.a } });
+        return json({ ok: true }, 200, H);
+      }
       // 7 · «Mi código»: cada cosa se guarda con versión (etag); para escribir hay que partir de la última (base) o da 409.
       const sm = /^\/sync\/([0-9a-f]{64})(?:\/(u|n-[A-Za-z0-9]{4,40}))?$/.exec(p);
       if (sm) {
@@ -523,5 +587,6 @@ export default {
     const now = event.scheduledTime || Date.now();
     if (madridHour(now) !== 19 && !env.REM_ANY_HOUR) return;
     ctx.waitUntil(reminders(env, now));
+    ctx.waitUntil(purgeAsis(env, now));
   },
 };

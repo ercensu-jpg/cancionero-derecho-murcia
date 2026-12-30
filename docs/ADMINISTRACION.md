@@ -232,3 +232,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Cuándo:** al abrir la app o volver a ella, al abrir una partitura (como mucho cada 15 s), a los 5 s de un cambio y al recuperar la conexión.
 - **«Borrar mi copia de internet»:** el código deja de valer; cada dispositivo conserva lo suyo.
 - Prueba: `tests/test_v25.py` (36; necesita `DM_FILES` y ffmpeg).
+
+## Versión 2.6 (motes y asistencia)
+
+- **`js/tunos.js`:** tras la contraseña común (que no se vuelve a pedir a quien ya entró) se pregunta el mote una vez por dispositivo; «Ahora no» lo deja para otro día (3 días). Sin aprobación del administrador.
+- **Identidad:** el mote va unido a «Mi código» (si no hay, se crea). Del código sale una llave (cabecera `X-User`); el servidor solo guarda su huella. En otro dispositivo se entra con el código, no con el mote. No puede haber dos motes iguales (sin contar mayúsculas, tildes, espacios ni guiones).
+- **Servidor (Worker 8):** `sys/users.json` (motes cifrados con la clave del cancionero) y `asis/<evento>/<tuno>` (s, n, q; un objeto por respuesta, para que puedan contestar todos a la vez; se borran a los 200 días).
+- **Asistencia:** en las próximas citas del inicio y en la ficha de cada ensayo o evento; toda la tuna ve quién va, quién no, quién duda y quién no ha contestado. En lo pasado se ve, pero no se cambia. No hay respuestas en lo cancelado. Contestar necesita conexión.
+- **Firma:** los avisos (también en la notificación), los avisos de cambios, los archivos y las correcciones llevan el mote.
+- **Administración › Tunos:** corregir o borrar motes. Si alguien pierde su código en todos sus dispositivos: borrar su mote y que se vuelva a apuntar (pierde sus respuestas).
+- Prueba: `tests/test_v26.py` (36, con `DM_MOTE=1`). Las anteriores usan `PYTHONPATH=tests/compat` para dejar el mote en «Ahora no».

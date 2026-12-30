@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.5";
+  var APPVER = "2.6";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -319,16 +319,18 @@
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); },
         onData: function () { if (window.Avisos) Avisos.agendaChanged(); if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } } });
       Avisos.init({ media: Media, toast: toast, overlay: overlay });
+      Tunos.init({ media: Media, toast: toast, overlay: overlay, esc: esc, ready: function () { return !!SESSION && !!C; }, raw: function () { return SESSION.raw; } });
       Sync.init({ media: Media, toast: toast, overlay: overlay, ready: function () { return !!SESSION && !!C; }, user: { get: userData, set: userApply } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
     setTimeout(function () { Sync.run(true); }, 1500);
+    Tunos.start();
     restoreDraft();
     loadExtra(false);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   function lock(msg) {
-    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset();
+    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset(); Tunos.reset();
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -679,7 +681,7 @@
       "<h2>Afinador</h2>" + '<label for="tuNamesSel">Nombres de las notas</label><select id="tuNamesSel">' +
       [["both", "Inglés y español (E · Mi)"], ["es", "Solo español (Mi)"], ["en", "Solo inglés (E)"]].map(function (o) {
         return '<option value="' + o[0] + '"' + (Tuner.names() === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
-      '<h2>Mi código</h2><p>Tus notas en las partituras, favoritas, progreso y repertorios, iguales en el móvil, la tablet y el ordenador.</p><p><button type="button" id="syOpen" class="primary">' + (Sync.on() ? "Ver mi código" : "Crear o usar mi código") + "</button></p>" +
+      Tunos.settingsHTML() + '<h2>Mi código</h2><p>Tus notas en las partituras, favoritas, progreso y repertorios, iguales en el móvil, la tablet y el ordenador.</p><p><button type="button" id="syOpen" class="primary">' + (Sync.on() ? "Ver mi código" : "Crear o usar mi código") + "</button></p>" +
       "<h2>Copia de seguridad</h2><p>Guarda tus ajustes, favoritas, progreso, repertorios y última canción para pasarlos a otro dispositivo.</p>" +
       '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
       '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
@@ -701,7 +703,7 @@
         $("setMsg").textContent = canPersist ? "Guardado." : "Aplicado (este navegador no permite guardar).";
       });
     });
-    $("syOpen").onclick = Sync.panel;
+    $("syOpen").onclick = Sync.panel; Tunos.bindSettings();
     $("tuNamesSel").onchange = function () { Tuner.setNames(this.value); $("setMsg").textContent = "Guardado."; };
     $("resetPrefs").onclick = function () { prefs = Object.assign({}, DEF); store.prefs = prefs; save(); applyGlobal(); renderHome(); $("setMsg").textContent = "Ajustes restablecidos. Favoritas, progreso y repertorios intactos."; };
     var msg = function (t, bad) { $("bkMsg").textContent = t; $("bkMsg").style.color = bad ? "#ff9aa0" : ""; };
@@ -857,7 +859,7 @@
       '<p><button type="button" id="admPublish" class="primary">Publicar cambios</button> <button type="button" id="admDiscard">Descartar cambios</button></p>' +
       '<p id="admStatus" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatus" ? LAST.msg : "") + "</p>" +
       '<p class="count">Publicar sube el cancionero cifrado a GitHub; los móviles lo reciben al abrir la app con conexión.</p></div>' + 
-      '<div class="box" id="admAvisos" hidden></div>' +
+      '<div class="box" id="admAvisos" hidden></div><div class="box" id="admTunos" hidden></div>' +
       '<div class="box" id="admCat"><b>Importar canciones</b>' +
       '<p><button type="button" id="admNew" class="primary">Nueva canción</button></p>' +
       '<p class="count">Desde un PDF, un Word (.docx), un texto o una foto. Luego se revisa y se edita como las demás.</p>' +
@@ -1020,7 +1022,7 @@
     var at = function (id) { return function () { STATUS_AT = id; }; };
     ["admTokSave", "admTokDel", "admTest"].forEach(function (id) { $(id).addEventListener("click", at("admStatusGh"), true); });
     ["admPublish", "admDiscard", "admSave", "admPrev", "admContact"].forEach(function (id) { $(id).addEventListener("click", at("admStatus"), true); });
-    if (window.Avisos) Avisos.adminInfo($("admAvisos"));
+    if (window.Avisos) Avisos.adminInfo($("admAvisos")); Tunos.adminInfo($("admTunos"));
     $("admPublish").onclick = function () {
       if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios pendientes de publicar. Edita una canción y pulsa «Guardar en borrador» primero.", true); return; }
       publish().then(function () { adminPanel(box); });
@@ -1460,7 +1462,7 @@
     if (Tuner.isOpen()) Tuner.close();
     current = ""; $("rmenu").hidden = true;
     screen(which);
-    if (which === "start") { Tuner.embed($("tunerSlot")); Agenda.renderNext($("nextEv")); Agenda.load(); Avisos.show(); }
+    if (which === "start") { Tuner.embed($("tunerSlot")); Agenda.renderNext($("nextEv")); Agenda.load(); Avisos.show(); Tunos.show(); }
     window.scrollTo(0, 0); syncAwake();
   }
   function showHome() {

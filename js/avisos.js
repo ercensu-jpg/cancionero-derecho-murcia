@@ -105,7 +105,7 @@
   function publish(text, expMs, push) {
     var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     return X.media.seal({ text: text, who: X.media.who() || "" }, AD + ":" + id).then(function (box) {
-      return X.media.api("POST", "/avisos", "collab", { id: id, box: box, exp: expMs, push: push ? { body: text } : null });
+      return X.media.api("POST", "/avisos", "collab", { id: id, box: box, exp: expMs, push: push ? { body: text.slice(0, 400 - Tunos.sign().length) + Tunos.sign() } : null });
     }).then(function (r) { return r.json(); });
   }
 

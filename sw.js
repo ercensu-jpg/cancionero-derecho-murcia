@@ -3,10 +3,10 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-2.5";
+var VERSION = "app-2.6";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
-  "js/vault.js", "js/render.js", "js/media.js", "js/notas.js", "js/sync.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/avisos.js", "js/dictado.js", "js/app.js",
+  "js/vault.js", "js/render.js", "js/media.js", "js/notas.js", "js/sync.js", "js/tunos.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/avisos.js", "js/dictado.js", "js/app.js",
   "vendor/qr/qrcode.js", "vendor/qr/jsqr.js",
   "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
   "icons/logo-256.webp", "img/capa.webp", "img/ronda.webp", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",

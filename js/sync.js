@@ -141,7 +141,9 @@
   function later(ms) { if (timer || !code()) return; timer = setTimeout(function () { timer = 0; run(true); }, ms); }
   /* La llaman las notas y las favoritas al cambiar: se envía a los pocos segundos. */
   function changed() { if (!code()) return; state.pending = true; clearTimeout(timer); timer = 0; later(5000); }
-  function forget() { put(CODE, null); put(LAST, null); keys = null; keysFor = ""; state = { ok: 0, err: "", pending: false }; clearTimeout(timer); timer = 0; return clearBases(); }
+  function forget() { if (window.Tunos) Tunos.forget(); put(CODE, null); put(LAST, null); keys = null; keysFor = ""; state = { ok: 0, err: "", pending: false }; clearTimeout(timer); timer = 0; return clearBases(); }
+  /* 2.6 · Llave de usuario: sale del código; el servidor la reconoce, y no se puede volver de ella al código. */
+  function token(c) { return derive(c).then(function (ks) { return crypto.subtle.digest("SHA-256", te.encode("tunapp-usuario:" + ks.id)); }).then(hex); }
   function link(c) { return clearBases().then(function () { if (!put(CODE, c)) throw fail("Este navegador no deja guardar el código"); state.err = ""; return run(true); }); }
 
   /* ---------------------------------------------------------------- ventana «Mi código» */
@@ -165,7 +167,7 @@
         $("syUse").disabled = true;
         derive(c).then(function (ks) { return X.media.registerRead().then(function () { return remote(ks); }); }).then(function (r) {
           if (!Object.keys(r).length) { $("syUse").disabled = false; msg("No hay nada guardado con ese código. Compruébalo en el otro dispositivo y que allí ponga «Sincronizado»."); return; }
-          return link(c).then(function (ok) { close(); X.toast(ok ? "Listo: ya tienes aquí tus notas, favoritas y repertorios" : "Código guardado. " + state.err); });
+          return link(c).then(function (ok) { close(); X.toast(ok ? "Listo: ya tienes aquí tus notas, favoritas y repertorios" : "Código guardado. " + state.err); if (window.Tunos) return Tunos.linked(); });
         }).catch(function (e) { if ($("syUse")) { $("syUse").disabled = false; msg(e.kind === "red" ? "Hace falta conexión para usar un código." : "No se pudo comprobar el código. Prueba otra vez."); } });
       };
       $("syUse").onclick = function () { use($("syIn").value); };
@@ -183,10 +185,12 @@
       qr($("syQR"), c); paint();
       $("syCopy").onclick = function () { navigator.clipboard.writeText(pretty(c)).then(function () { X.toast("Código copiado"); }, function () { window.prompt("Copia tu código:", pretty(c)); }); };
       $("syNow").onclick = function () { run(true); };
-      $("syOff").onclick = function () { if (!window.confirm("¿Quitar tu código de este dispositivo? Tus notas y favoritas se quedan aquí, pero dejan de sincronizarse. Asegúrate de tener el código apuntado.")) return; forget().then(function () { close(); X.toast("Código quitado de este dispositivo"); }); };
+      $("syOff").onclick = function () { if (!window.confirm("¿Quitar tu código de este dispositivo? Tus notas y favoritas se quedan aquí, pero dejan de sincronizarse. Asegúrate de tener el código apuntado.")) return;
+        var m = window.Tunos && Tunos.me(), bye = m && window.confirm("¿El mote «" + m.name + "» se creó por error?\n\nAceptar: borrarlo de la lista de la tuna.\nCancelar: dejarlo (lo normal, si lo usas en otro dispositivo).");
+        (bye ? Tunos.leave().catch(function () { X.toast("No se pudo borrar el mote: pídeselo al administrador"); }) : Promise.resolve()).then(forget).then(function () { close(); X.toast("Código quitado de este dispositivo"); }); };
       $("syDel").onclick = function () {
-        if (!window.confirm("¿Borrar tu copia de internet? Tu código dejará de funcionar en todos tus dispositivos. Lo que hay en cada uno se queda en él.")) return;
-        derive(c).then(function (ks) { return X.media.api("DELETE", "/sync/" + ks.id); }).then(forget).then(function () { close(); X.toast("Copia de internet borrada"); }, function () { X.toast("No se pudo borrar: comprueba la conexión"); });
+        if (!window.confirm("¿Borrar tu copia de internet? Tu código dejará de funcionar en todos tus dispositivos. Lo que hay en cada uno se queda en él." + (window.Tunos && Tunos.me() ? " También se borra tu mote de la lista de la tuna." : ""))) return;
+        derive(c).then(function (ks) { return (window.Tunos && Tunos.me() ? Tunos.leave() : Promise.resolve()).then(function () { return X.media.api("DELETE", "/sync/" + ks.id); }); }).then(forget).then(function () { close(); X.toast("Copia de internet borrada"); }, function () { X.toast("No se pudo borrar: comprueba la conexión"); });
       };
     }, { wide: true });
   }
@@ -220,6 +224,7 @@
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") run(false); else if (state.pending) run(true); });
       window.addEventListener("online", function () { run(true); });
     },
+    code: code, create: create, pretty: pretty, token: token, link: link, join: intro,
     run: run, changed: changed, panel: panel, on: function () { return !!code(); },
     _parse: parse, _create: create, _pretty: pretty, _mergeUser: mergeUser, _mergeNotes: mergeNotes, _state: function () { return { ok: state.ok, err: state.err, pending: state.pending, running: !!running, code: code() }; }
   };

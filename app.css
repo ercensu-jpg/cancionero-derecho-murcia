@@ -907,3 +907,30 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 .syscan{position:fixed;inset:0;z-index:200;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;padding:var(--sat) 12px var(--sab)}
 .syscan video{max-width:100%;max-height:70vh;border-radius:12px}
 .syscan button{min-height:48px;padding:0 24px;border-radius:10px;border:1px solid #fff;background:#222;color:#fff}
+
+/* 2.6 · Mote y asistencia */
+.hola{max-width:640px;margin:0 auto 10px;padding:0 14px}
+.hola:empty{display:none}
+.hola p{margin:0;font:600 17px/1.35 var(--ui);color:#fff;text-shadow:0 1px 4px #000}
+.hola span{display:inline-block;font-size:13px;color:#ffe08a}
+.holabtn{min-height:44px;border-radius:12px;border:1px solid #6b5a22;background:#2a2412;color:#ffe08a;font:700 15px/1.2 var(--ui);padding:6px 16px}
+.evwrap{display:flex;flex-direction:column}
+.evwrap:has(.asis-card) .evcard{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:0}
+.asis-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:4px 10px 9px;border-radius:0 0 14px 14px;background:rgba(12,12,12,.86);border:1px solid rgba(255,255,255,.14);border-top:0}
+.asisb{display:flex;gap:6px}
+.asisb button{min-height:40px;border-radius:10px;border:1px solid #555;background:#222;color:#fff;font:600 13px/1 var(--ui);padding:0 12px;white-space:nowrap}
+.asisb button:disabled{opacity:.6}
+.asisb [data-a="s"][aria-pressed="true"]{background:#14703a;border-color:#4fd07f}
+.asisb [data-a="n"][aria-pressed="true"]{background:#8a1c22;border-color:#ff8a8e}
+.asisb [data-a="q"][aria-pressed="true"]{background:#7a5a00;border-color:#f2c14e}
+.asisc{font-size:12px;color:#cfcfcf}
+.asisn{color:#8fe0ad!important}
+.asisn:empty{display:none!important}
+.asis-full,.asis-past{margin:14px 0;padding:10px 12px;border-radius:12px;background:#161616;border:1px solid #3a3a3a}
+#agenda .asis-full h3,#agenda .asis-past h3{margin:0 0 8px;text-transform:none;letter-spacing:0;font-size:16px;color:#fff}
+.asis-full .asisb button{min-height:46px;font-size:15px}
+.asisl{margin:10px 0 0;font-size:14px;line-height:1.45;color:#ddd;overflow-wrap:anywhere}
+.asisl b{color:#fff}.asisl.s b{color:#7fe0a4}.asisl.n b{color:#ff9a9e}.asisl.q b{color:#f2c14e}.asisl.no{color:#a5a5a5}
+#overlay .ovlink{background:#fff;color:#8a1c22;border:1px solid #c9a3a5}
+#overlay #moIn{font-size:20px;text-align:center;width:100%;max-width:300px;min-height:48px}
+@media (max-width:370px){.asisb button{padding:0 8px;font-size:12px}}

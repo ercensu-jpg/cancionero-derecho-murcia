@@ -135,18 +135,19 @@
       '<span class="evtxt">' + chip(o.type) + (o.cancel ? ' <span class="evcan">Cancelado</span>' : "") + "<b>" + esc(titleOf(o)) + "</b><small>" +
       esc([o.time, o.place].filter(Boolean).join(" · ")) + "</small></span></a>";
   }
+  function withAsis(o) { return '<div class="evwrap">' + card(o) + Tunos.slot(o, "card") + "</div>"; }   // 2.6
   function renderNext(host) {
     if (!host) return;
     if (!loaded) { host.innerHTML = ""; return; }
     var next = occurrences().filter(function (o) { return !isPast(o); }).slice(0, 4);
-    host.innerHTML = (next.length ? '<h2 class="nexth">Próximos</h2>' + next.map(card).join("") : "") + calBtn();
-    bindCal(host);
+    host.innerHTML = (next.length ? '<h2 class="nexth">Próximos</h2>' + next.map(withAsis).join("") : "") + calBtn();
+    bindCal(host); Tunos.hello(); Tunos.paint();
   }
   function row(o) {
     return '<a class="evrow' + (o.cancel ? " cancel" : "") + '" href="#/ev/' + o.key + '" style="--tc:' + (TYPES[o.type] || TYPES.otro).c + '">' +
       '<span class="c1"><b>' + esc(shortDate(o.date).dow + " " + shortDate(o.date).day + " " + shortDate(o.date).mon) + "</b><small>" + esc(o.time || "") + "</small></span>" +
       '<span class="c2">' + (view.list === "eventos" ? chip(o.type) + " " : "") + (o.cancel ? '<span class="evcan">Cancelado</span> ' : "") + "<b>" + esc(titleOf(o)) + "</b>" +
-      "<small>" + esc(view.list === "ensayos" ? [o.place, o.songs.length ? o.songs.length + (o.songs.length === 1 ? " canción" : " canciones") : ""].filter(Boolean).join(" · ") : [o.place, (o.desc || "").slice(0, 80)].filter(Boolean).join(" · ")) + "</small></span></a>";
+      "<small>" + esc(view.list === "ensayos" ? [o.place, o.songs.length ? o.songs.length + (o.songs.length === 1 ? " canción" : " canciones") : ""].filter(Boolean).join(" · ") : [o.place, (o.desc || "").slice(0, 80)].filter(Boolean).join(" · ")) + "</small>" + Tunos.mark(o) + "</span></a>";
   }
   function list(which) {
     view.list = which; view.key = "";
@@ -173,7 +174,7 @@
     h += up.length ? '<div class="evlist">' + up.map(row).join("") + "</div>" : '<p class="empty">' + (which === "ensayos" ? "No hay ensayos previstos." : "No hay eventos previstos.") + "</p>";
     if (past.length) h += '<details class="agpast"><summary>Ver pasados (' + past.length + ")</summary>" + '<div class="evlist">' + past.map(row).join("") + "</div></details>";
     if (!X.media.enabled()) h += '<p class="count">La agenda necesita el servidor de audios activado.</p>';
-    $("agBody").innerHTML = h; bindAdm(); bindCal($("agBody"));
+    $("agBody").innerHTML = h; bindAdm(); bindCal($("agBody")); Tunos.paint();
     Array.prototype.forEach.call(document.querySelectorAll("[data-undel]"), function (b) { b.onclick = function () { var k = b.dataset.undel; save(function (d) { delete d.exc[k]; }, "Ensayo recuperado"); }; });
     Array.prototype.forEach.call(document.querySelectorAll("#agBody [data-f]"), function (b) { b.onclick = function () { view.filter = b.dataset.f; list("eventos"); }; });
     if ($("agRule")) $("agRule").onclick = editRule;
@@ -188,6 +189,7 @@
     var mu = mapURL(o), h = '<div class="evdet">' + chip(o.type) + (o.cancel ? ' <span class="evcan big">Cancelado</span>' : "") +
       '<p class="evwhen"><b>' + esc(longDate(o.date)) + "</b>" + (o.time ? "<br>" + esc(o.time) + (o.end ? " – " + esc(o.end) : "") + " h" : "") + "</p>" +
       (o.place ? '<p class="evwhere">' + esc(o.place) + (mu ? ' <a class="btnlink" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Abrir en Mapas</a>' : "") + "</p>" : "") +
+      Tunos.slot(o, isPast(o) ? "past" : "full") +
       (o.desc ? '<h3>Descripción</h3><p class="evtext">' + esc(o.desc) + "</p>" : "") +
       (o.songs && o.songs.length ? "<h3>" + (o.type === "ensayo" ? "Canciones del ensayo" : o.type === "actuacion" || o.type === "certamen" ? "Repertorio" : "Canciones") + '</h3><div class="evsongs">' + o.songs.map(function (id, i) {
         var t = X.songTitle(id); return t ? '<a class="evsong" href="#/c/' + esc(id) + '"><span>' + (i + 1) + "</span><b>" + esc(t) + "</b><small>Ficha y audios ›</small></a>" : "";
@@ -201,7 +203,7 @@
         (o.rule ? '<button type="button" id="evCancel">' + (o.cancel ? "Recuperar este ensayo" : "Cancelar este ensayo") + "</button>" + (o.edited ? ' <button type="button" id="evReset">Volver al horario habitual</button>' : "") + ' <button type="button" id="evDelR" class="danger">Borrar</button>'
           : '<button type="button" id="evCancelE">' + (o.cancel ? "Recuperar este evento" : "Cancelar este evento") + '</button> <button type="button" id="evDel" class="danger">Borrar</button>') + "</p>" : "") +
       '<p><a class="btnlink" href="#/' + view.list + '">‹ ' + (view.list === "ensayos" ? "Todos los ensayos" : "Todos los eventos") + "</a></p></div>";
-    $("agBody").innerHTML = h;
+    $("agBody").innerHTML = h; Tunos.paint();
     if ($("evEdit")) $("evEdit").onclick = function () { editEvent(o); };
     if ($("evCal")) $("evCal").onclick = function () { calendarOf(o); };
     $("evCopy").onclick = function () { copy(linkOf(o)).then(function () { X.toast("Enlace copiado: pégalo en WhatsApp"); }, function () { window.prompt("Copia el enlace:", linkOf(o)); }); };
@@ -358,6 +360,7 @@
     ask(b.on === false ? "⚠️ Cambio: por ahora no hay ensayo fijo cada semana." : "⚠️ Cambio: los ensayos pasan a ser los " + DOW[b.dow] + (/s$/.test(DOW[b.dow]) ? "" : "s") + " a las " + b.time + ", en " + b.place + ".", "#/ensayos");
   }
   function ask(text, url) {
+    text += Tunos.sign();   // 2.6: firmado con el mote
     X.overlay('<h2 id="ovTitle">¿Avisar a la tuna de este cambio?</h2><p class="chgtext">' + esc(text) + "</p>" +
       '<p class="count">Llega como notificación a los móviles con los avisos activados. El cambio ya está guardado en la agenda.</p>' +
       '<p><button type="button" id="chYes" class="primary">Sí, avisar</button> <button type="button" id="chNo" data-close>No avisar</button></p>', function (o, close) {
