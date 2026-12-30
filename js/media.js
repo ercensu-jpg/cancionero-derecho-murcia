@@ -53,7 +53,8 @@
   }
   function sha256hex(s) { return crypto.subtle.digest("SHA-256", te.encode(s)).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }); }
   function isAdmin() { return X.session().role === "admin"; }
-  function isCollab() { return !!lsGet(COLLAB); }
+  function named() { return !!(window.Tunos && Tunos.collab()); }   // 2.7: colaborador nombrado por el administrador (por su mote)
+  function isCollab() { return named() || !!lsGet(COLLAB); }
   function hasAdmC() { return isAdmin() && !!lsGet(ADMINC); }
   /* El administrador puede todo lo del colaborador y más: le basta el token de GitHub o haber entrado con su contraseña. */
   function adminW() { return isAdmin() && (X.hasToken() || hasAdmC()); }
@@ -63,7 +64,8 @@
     if (isAdmin() && X.hasToken()) return X.getToken().then(function (t) { return "g:" + t; });
     if (hasAdmC()) return Promise.resolve("a:" + lsGet(ADMINC));
     if (need === "admin") return Promise.reject(err("admin"));
-    if (isCollab()) return Promise.resolve("c:" + lsGet(COLLAB));
+    if (need !== "read" && named()) return Sync.token(Sync.code()).then(function (t) { return "u:" + t; });
+    if (need !== "read" && lsGet(COLLAB)) return Promise.resolve("c:" + lsGet(COLLAB));
     if (need === "collab") return Promise.reject(err("collab"));
     return readToken().then(function (t) { return "r:" + t; });
   }
@@ -74,7 +76,7 @@
     if (k === "red") return "Sin conexión. Los audios y partituras necesitan internet.";
     if (k === "admin") return isAdmin() ? "Activa la edición con tu contraseña de administrador (Ajustes › Administrador)." : "Esto solo lo puede hacer un administrador.";
     if (k === "admnot") return "El servidor aún no reconoce la contraseña de administrador (si la acabas de cambiar, espera unos minutos tras publicar).";
-    if (k === "collab") return "Para subir archivos activa el modo colaborador en Ajustes.";
+    if (k === "collab") return "Esto solo lo pueden hacer los colaboradores. Los nombra el administrador.";
     if (s === 401) return isCollab() && !isAdmin() ? "La clave de colaborador ya no es válida: pide la nueva al administrador." : (isAdmin() ? (X.hasToken() ? "GitHub no reconoce el token guardado." : "La contraseña de administrador ha cambiado: vuelve a activar la edición en Ajustes › Administrador.") : "El acceso a los audios aún no está activado: avisa al administrador.");
     if (s === 403) return "No tienes permiso para esto.";
     if (s === 413) return "El archivo es demasiado grande.";
@@ -86,11 +88,19 @@
   }
   function api(method, path, need, body, headers) {
     if (!API) return Promise.reject(err("noapi"));
+    var used = "";
     return cred(need).then(function (c) {
+      used = c.slice(0, 2);
       var h = Object.assign({ Authorization: "Bearer " + c }, headers || {});
       if (body && !(body instanceof Blob) && !(body instanceof Uint8Array)) { body = JSON.stringify(body); h["Content-Type"] = "application/json"; }
       return fetch(API + path, { method: method, headers: h, body: body, cache: "no-store" }).catch(function () { throw err("red"); });
     }).then(function (r) {
+      if (r.status === 401 && (used === "u:" || used === "c:")) {   // 2.7: ya no es colaborador (o la clave común se retiró): se sigue como tuno
+        if (used === "u:") Tunos.demoted(); else lsDel(COLLAB);
+        IDX = null; if (X.roleChanged) X.roleChanged();
+        if (need === "collab") throw err("collab");
+        return api(method, path, need, body, headers);
+      }
       if (!r.ok) throw err("http", r.status);
       return r;
     });
@@ -936,6 +946,7 @@
           busy = false; draw(); badge(); render();
           var bad = files.filter(function (f) { return f.error && !f.done; }).length;
           if (!bad) {
+            Tunos.log("Subió " + (todo.length > 1 ? todo.length + " archivos" : "«" + todo[0].title.trim() + "»") + " a " + X.songTitle(song));
             close(); X.toast(todo.length > 1 ? "Subidos " + todo.length + " archivos" : "Subido: " + todo[0].title.trim());
             if (todo.length === 1 && lastId) { if (lastKind === "a") selectAudio(lastId, 0); else { el("stDoc").value = lastId; showDoc(lastId); } }
           } else { $("upMsg").className = "status bad"; $("upMsg").textContent = (todo.length - bad) + " subidos. " + bad + " con problemas (en rojo): corrígelos y pulsa «Subir» para reintentar, o quítalos de la lista."; }
@@ -1034,12 +1045,12 @@
       (isAdmin() ? "<h2>Administrador</h2>" + (adminW() ? '<p>✅ <b>Edición de administrador activa en este dispositivo.</b> Puedes crear y cambiar ensayos y eventos, subir y borrar audios y partituras, y todo lo que puede hacer un colaborador.</p>' +
         '<p><button type="button" id="coSong">Nueva canción</button></p>' :
         '<p>Para crear eventos, subir audios o editar en este dispositivo, confirma tu contraseña de administrador (solo esta vez).</p><p><button type="button" id="admOn" class="primary">Activar la edición</button></p>') + '<p id="admMsg" class="status" aria-live="polite"></p>' :
-      "<h2>Colaborador</h2>" + (isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
+      "<h2>Colaborador</h2>" + (named() ? '<p>✅ <b>Eres colaborador.</b> Te ha nombrado el administrador. Puedes organizar ensayos y eventos, ver quién va, publicar avisos, subir audios y partituras y corregir acordes.</p><p><button type="button" id="coSong" class="primary">Nueva canción</button></p>' : isCollab() ? '<p>✅ <b>Modo colaborador activo en este dispositivo.</b> Puedes subir audios y documentos a las canciones (botón «Estudio» › «Subir»), pedir que se borre algo y añadir canciones nuevas.</p>' +
       '<p><button type="button" id="coSong" class="primary">Nueva canción</button></p>' +
       '<p><button type="button" id="coOff">Desactivar en este dispositivo</button></p>' :
-      '<p>Si el administrador te ha dado la <b>clave de colaborador</b>, escríbela aquí para poder subir audios y partituras.</p>' +
+      '<p>A los colaboradores los nombra el administrador, por su mote.</p>' + (!Tunos.keyOn() ? "" : '<p>Si te dio la <b>clave de colaborador</b>, escríbela aquí.</p>' +
       '<label for="coKey">Clave de colaborador</label><div class="pwrow"><input id="coKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="coKey" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
-      '<p><button type="button" id="coOn">Activar</button></p>') + '<p id="coMsg" class="status" aria-live="polite"></p>');
+      '<p><button type="button" id="coOn">Activar</button></p>')) + '<p id="coMsg" class="status" aria-live="polite"></p>');
   }
   function bindSettings(rerender) {
     if (!API) return;
@@ -1069,7 +1080,7 @@
       '<p><b>Clave de colaborador</b> (la comparten quienes pueden subir; cámbiala para quitar el permiso a todos).</p>' +
       '<label for="amK1">Nueva clave de colaborador</label><div class="pwrow"><input id="amK1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"><button type="button" class="eye" data-for="amK1" aria-pressed="false" aria-label="Mostrar la clave">Mostrar</button></div>' +
       '<label for="amK2">Repítela</label><input id="amK2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false">' +
-      '<p><button type="button" id="amSet">Guardar clave de colaborador</button> <button type="button" id="amOff" class="danger">Quitar el permiso a todos</button></p>' +
+      '<p><button type="button" id="amSet">Guardar clave de colaborador</button> <button type="button" id="amOff" class="danger">Retirar la clave común</button></p>' +
       '<p id="amMsg" class="status admstatus" aria-live="polite"></p><div id="amLists"></div></div>';
   }
   function bindAdmin(box) {
@@ -1112,8 +1123,8 @@
         .then(function () { $("amK1").value = $("amK2").value = ""; out("Clave de colaborador guardada. Las anteriores dejan de valer. Comunícala a los colaboradores: la escriben en Ajustes › Colaborador."); refresh(); }, function (e) { out(explain(e), true); });
     };
     $("amOff").onclick = function () {
-      if (!window.confirm("¿Quitar el permiso de subida a todos los colaboradores?")) return;
-      api("PUT", "/auth", "admin", { collab: null }).then(function () { out("Nadie salvo el administrador puede subir ahora."); refresh(); }, function (e) { out(explain(e), true); });
+      if (!window.confirm("¿Retirar la clave común de colaborador? Los que has nombrado en «Tunos» siguen siéndolo.")) return;
+      api("PUT", "/auth", "admin", { collab: null }).then(function () { out("Clave común retirada. Siguen siendo colaboradores los que has nombrado en «Tunos»."); refresh(); }, function (e) { out(explain(e), true); });
     };
     refresh();
   }

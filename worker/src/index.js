@@ -24,6 +24,8 @@
  *                 sync/<huella>/<cosa> (7: «Mi código»: notas, favoritas y repertorios de cada uno, cifrados con SU código; ni la
  *                 huella ni el contenido dicen de quién son, y aquí no se pueden leer)
  *                 sys/users.json (8: motes, cifrados con la clave del cancionero; la llave de cada uno, solo como huella)
+ *                 (9: en users.json, c = colaborador nombrado por el administrador; seen = último día que entró, solo el día)
+ *                 sys/log.json (9: últimos cambios de colaboradores y administrador; el texto, cifrado)
  *                 asis/<evento>/<tuno> (8: asistencia: s, n o q; se borra a los 200 días)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
@@ -36,7 +38,7 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "8";
+const VERSION = "9";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -83,7 +85,7 @@ const putJSON = (env, key, v) => env.BUCKET.put(key, JSON.stringify(v), { httpMe
 
 async function role(env, req) {
   const a = req.headers.get("Authorization") || "";
-  const m = /^Bearer ([rcga]):(.{16,400})$/.exec(a);
+  const m = /^Bearer ([rcgau]):(.{16,400})$/.exec(a);
   if (!m) return null;
   const [, kind, val] = m;
   if (kind === "g") {
@@ -103,6 +105,11 @@ async function role(env, req) {
     let adm = await admHash(env, false);
     if (adm !== h) adm = await admHash(env, true);
     return adm && adm === h ? "admin" : null;
+  }
+  if (kind === "u") {          // 9: tuno nombrado colaborador: entra con la llave de su mote; si deja de serlo, deja de valer al momento
+    if (!/^[0-9a-f]{64}$/.test(val)) return null;
+    const h = await sha("llave" + val), l = ((await getJSON(env, "sys/users.json")) || { items: [] }).items;
+    return l.some((x) => x.h === h && x.c) ? "collab" : null;
   }
   const auth = (await getJSON(env, "sys/auth.json")) || {};
   const h = await sha(val);
@@ -208,7 +215,7 @@ async function reminders(env, now) {
 }
 /* ---------------------------------------------------------------- calendario suscrito (6) */
 const SYNC_ONE = 2 * MB + 4096, SYNC_ALL = 25 * MB, SYNC_KEYS = 400, SYNC_CODES = 900;   // «Mi código» (7)
-const USERS_MAX = 300, ASIS_DAYS = 200;
+const LOG_MAX = 200, USERS_MAX = 300, ASIS_DAYS = 200;
 /* Lee, cambia y guarda un JSON sin pisar a otro que escriba a la vez (reintenta si cambió entretanto). fn devuelve el nuevo valor o una Response. */
 async function update(env, key, empty, fn) {
   for (let i = 0; i < 8; i++) {
@@ -247,7 +254,7 @@ function calItem(x) {
   const t = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!x || typeof x.id !== "string" || !/^[re]-[\w-]{1,50}$/.test(x.id) || typeof x.date !== "string" || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x.date) || !str(x.title, 120) || !x.title) return null;
   if ((x.time && !t.test(x.time)) || (x.end && !t.test(x.end)) || (x.place && !str(x.place, 200))) return null;
-  return { id: x.id, date: x.date, time: x.time || "", end: x.end || "", title: x.title, place: x.place || "", cancel: !!x.cancel };
+  return { id: x.id, date: x.date, time: x.time || "", end: x.end || "", title: x.title, place: x.place || "", cancel: !!x.cancel, ens: x.ens === undefined ? null : !!x.ens };
 }
 async function calendar(env, req, token, one) {
   const no = () => new Response("Este enlace ya no es válido. Pide el nuevo en TunApp.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
@@ -390,7 +397,7 @@ export default {
       }
       if (p === "/push/rem") {
         if (can[r] < can.collab) return fail(403, "permiso", H);
-        if (req.method === "GET") { const rem = (await getJSON(env, "sys/rem.json")) || {}; const cal = (await getJSON(env, "sys/cal-data.json")) || {}; return json({ av: rem.av || 0, until: rem.until || 0, updated: rem.updated || 0, cv: cal.av || 0 }, 200, H); }
+        if (req.method === "GET") { const rem = (await getJSON(env, "sys/rem.json")) || {}; const cal = (await getJSON(env, "sys/cal-data.json")) || {}; return json({ av: rem.av || 0, until: rem.until || 0, updated: rem.updated || 0, cv: cal.av || 0, cf: cal.cf || 1 }, 200, H); }
         if (req.method === "PUT") {
           const b = await req.json().catch(() => null);
           if (!b || typeof b.av !== "number" || typeof b.until !== "number" || !Array.isArray(b.items) || b.items.length > REM_MAX) return fail(400, "datos", H);
@@ -411,7 +418,7 @@ export default {
             const today = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - YEAR).toISOString().slice(0, 10);
             const old = ((await getJSON(env, "sys/cal-data.json")) || {}).items || [], ids = new Set(cal.map((x) => x.id));
             const keep = old.filter((x) => x.id.startsWith("r-") && x.date < today && x.date >= from && !ids.has(x.id));
-            await putJSON(env, "sys/cal-data.json", { av: b.av, updated: Date.now(), items: keep.concat(cal) });
+            await putJSON(env, "sys/cal-data.json", { av: b.av, cf: cal.every((x) => x.ens !== null) ? 2 : 1, updated: Date.now(), items: keep.concat(cal) });
           }
           return json({ ok: true, n: items.length }, 200, H);
         }
@@ -419,8 +426,30 @@ export default {
       }
       // 8 · Motes: los lee cualquiera que haya entrado; cada uno pone el suyo con su llave; el administrador corrige y borra.
       if (p === "/users" && req.method === "GET") {
-        const l = ((await getJSON(env, "sys/users.json")) || { items: [] }).items, w = await userOf(env, req);
-        return json({ items: l.map((x) => ({ u: x.u, box: x.box, at: x.at })), me: w && l.some((x) => x.u === w.u && x.h === w.h) ? w.u : "" }, 200, H);
+        const l = ((await getJSON(env, "sys/users.json")) || { items: [] }).items, w = await userOf(env, req), mine = w && l.find((x) => x.u === w.u && x.h === w.h);
+        const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+        // 9: último día que entró (una escritura al día por tuno, como mucho). Solo lo ve el administrador.
+        if (mine && mine.seen !== day) { mine.seen = day; await update(env, "sys/users.json", { items: [] }, (cur) => ({ items: cur.items.map((x) => (x.u === mine.u ? Object.assign({}, x, { seen: day }) : x)) })).catch(() => null); }
+        const adm = r === "admin";
+        return json({ items: l.map((x) => Object.assign({ u: x.u, box: x.box, at: x.at }, adm ? { c: !!x.c, seen: x.seen || "" } : {})), me: mine ? mine.u : "", c: !!(mine && mine.c), key: !!((await getJSON(env, "sys/auth.json")) || {}).collab }, 200, H);
+      }
+      const rm = /^\/users\/([0-9a-f]{16})\/rol$/.exec(p);          // 9: nombrar o quitar colaborador
+      if (rm && req.method === "PUT") {
+        if (r !== "admin") return fail(403, "permiso", H);
+        const b = await req.json().catch(() => null); if (!b || typeof b.c !== "boolean") return fail(400, "datos", H);
+        const bad = await update(env, "sys/users.json", { items: [] }, (cur) => (cur.items.some((x) => x.u === rm[1]) ? { items: cur.items.map((x) => (x.u === rm[1] ? Object.assign({}, x, { c: b.c }) : x)) } : fail(404, "no existe", H)));
+        return bad || json({ ok: true }, 200, H);
+      }
+      if (p === "/log") {                                          // 9: registro de cambios: escriben colaboradores y administrador; lo lee el administrador
+        if (can[r] < can.collab || (req.method === "GET" && r !== "admin")) return fail(403, "permiso", H);
+        if (req.method === "GET") return json((await getJSON(env, "sys/log.json")) || { items: [] }, 200, H);
+        if (req.method === "POST") {
+          const b = await req.json().catch(() => null), w = await userOf(env, req); if (!b || !validBox(b.box, 1200)) return fail(400, "datos", H);
+          const u = (await known(env, w)) ? w.u : "";
+          await update(env, "sys/log.json", { items: [] }, (cur) => ({ items: [{ at: Date.now(), u, r: r === "admin" ? "a" : "c", box: { iv: b.box.iv, ct: b.box.ct } }].concat(cur.items).slice(0, LOG_MAX) }));
+          return json({ ok: true }, 200, H);
+        }
+        return fail(405, "método", H);
       }
       const um = /^\/users\/(me|[0-9a-f]{16})$/.exec(p);
       if (um && (req.method === "PUT" || req.method === "DELETE")) {
@@ -435,7 +464,7 @@ export default {
           if (!old && !self) return fail(404, "no existe", H);
           if (rest.some((x) => x.k === b.k)) return fail(409, "mote en uso", H);
           if (!old && rest.length >= USERS_MAX) return fail(507, "lleno", H);
-          return { items: rest.concat([{ u: w.u, h: self ? w.h : old.h, k: b.k, box: { iv: b.box.iv, ct: b.box.ct }, at: old ? old.at : Date.now() }]) };
+          return { items: rest.concat([{ u: w.u, h: self ? w.h : old.h, k: b.k, box: { iv: b.box.iv, ct: b.box.ct }, at: old ? old.at : Date.now(), c: !!(old && old.c), seen: (old && old.seen) || "" }]) };
         });
         return bad || json({ ok: true, u: w.u }, 200, H);
       }
@@ -443,9 +472,13 @@ export default {
       if (p === "/asis" && req.method === "GET") {
         const ks = (url.searchParams.get("k") || "").split(",").filter(Boolean);
         if (!ks.length || ks.length > 12 || ks.some((k) => !/^[re]-[\w-]{1,50}$/.test(k))) return fail(400, "datos", H);
-        const out = {};
-        await Promise.all(ks.map(async (k) => { const pre = "asis/" + k + "/", l = await env.BUCKET.list({ prefix: pre, include: ["customMetadata"] }); out[k] = {}; l.objects.forEach((o) => { out[k][o.key.slice(pre.length)] = { a: (o.customMetadata || {}).a || "", at: o.uploaded.getTime() }; }); }));
-        return json(out, 200, H);
+        /* 9 · Quién va a un ENSAYO solo lo ven colaboradores y administrador; a los demás se les manda únicamente su respuesta. En los demás
+           eventos lo ve toda la tuna. Si no consta que un evento no es un ensayo, se trata como privado. */
+        const w = await userOf(env, req), all = can[r] >= can.collab, pub = new Set(all ? [] : (((await getJSON(env, "sys/cal-data.json")) || {}).items || []).filter((x) => x.ens === false).map((x) => x.id));
+        const out = {}, priv = [];
+        await Promise.all(ks.map(async (k) => { const pre = "asis/" + k + "/", l = await env.BUCKET.list({ prefix: pre, include: ["customMetadata"] }); out[k] = {}; l.objects.forEach((o) => { out[k][o.key.slice(pre.length)] = { a: (o.customMetadata || {}).a || "", at: o.uploaded.getTime() }; });
+          if (!all && !pub.has(k)) { priv.push(k); out[k] = w && out[k][w.u] ? { [w.u]: out[k][w.u] } : {}; } }));
+        return json(Object.assign(out, { _priv: priv }), 200, H);
       }
       const as = /^\/asis\/([re]-[\w-]{1,50})$/.exec(p);
       if (as && req.method === "PUT") {

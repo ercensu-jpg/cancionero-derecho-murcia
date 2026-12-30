@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.6.1";
+  var APPVER = "2.7";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -311,7 +311,7 @@
     document.body.classList.remove("locked"); $("app").hidden = false;
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
-      overlay: overlay, toast: toast, esc: esc, download: download, printNow: printNow, askPassword: askPassword,
+      overlay: overlay, toast: toast, esc: esc, roleChanged: roleChanged, download: download, printNow: printNow, askPassword: askPassword,
       checkAdmin: function (pw) { return Vault.unlock(VAULT, pw).then(function (u) { return u.role === "admin"; }, function () { return false; }); }, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
@@ -319,7 +319,7 @@
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); },
         onData: function () { if (window.Avisos) Avisos.agendaChanged(); if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } } });
       Avisos.init({ media: Media, toast: toast, overlay: overlay });
-      Tunos.init({ media: Media, toast: toast, overlay: overlay, esc: esc, ready: function () { return !!SESSION && !!C; }, raw: function () { return SESSION.raw; } });
+      Tunos.init({ media: Media, toast: toast, overlay: overlay, esc: esc, ready: function () { return !!SESSION && !!C; }, raw: function () { return SESSION.raw; }, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, roleChanged: roleChanged });
       Sync.init({ media: Media, toast: toast, overlay: overlay, ready: function () { return !!SESSION && !!C; }, user: { get: userData, set: userApply } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
@@ -328,6 +328,13 @@
     restoreDraft();
     loadExtra(false);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
+  }
+  /* 2.7 · El administrador nombró o quitó a este tuno como colaborador: se repinta lo que depende de ello, sin recargar. */
+  function roleChanged() {
+    if (!SESSION || !C) return;
+    Agenda.refresh(); Avisos.show(); if (Media.canUpload()) Avisos.agendaChanged(); loadExtra(false);
+    if (current) Media.setSong(current);
+    if (!$("home").hidden && tab === "settings") renderHome();
   }
   function lock(msg) {
     Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset(); Tunos.reset();

@@ -50,7 +50,7 @@ with sync_playwright() as p:
     pa.wait_for_selector("#moIn"); check("espera a que se vaya la portada de carga", pa.locator(".booting").count() == 0); check("al entrar por primera vez pide el mote", "¿Cuál es tu mote?" in pa.inner_text("#overlay")); pa.screenshot(path=OUT + "/v26_mote.png")
     pa.fill("#moIn", "<b>x"); pa.click("#moOk"); pa.wait_for_timeout(200); check("mote con símbolos raros: no", "de 2 a 24" in pa.inner_text("#moMsg"))
     mote(pa, "Jefe"); t = pa.inner_text("#overlay")
-    check("bienvenida por el mote y con su código", "¡Aúpa, Jefe!" in t and re.search(r"([0-9A-Z]{4}-){3}[0-9A-Z]{4}", t), t[:120]); pa.screenshot(path=OUT + "/v26_hola.png"); code_a = re.search(r"([0-9A-Z]{4}-){3}[0-9A-Z]{4}", t).group(0); pa.click("[data-close]")
+    check("bienvenida por el mote y con su código", "¡Hola, Jefe!" in t and re.search(r"([0-9A-Z]{4}-){3}[0-9A-Z]{4}", t), t[:120]); pa.screenshot(path=OUT + "/v26_hola.png"); code_a = re.search(r"([0-9A-Z]{4}-){3}[0-9A-Z]{4}", t).group(0); pa.click("[data-close]")
     go(pa, "#/eventos"); pa.click("#agNew"); pa.wait_for_timeout(400); d3 = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
     pa.select_option("#eType", "ronda"); pa.fill("#eTitle", "Ronda de prueba"); pa.fill("#eDate", d3); pa.fill("#eTime", "22:00"); pa.click("#eOk"); pa.wait_for_timeout(2500); ev = pa.evaluate("location.hash").split("/")[-1]
 
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     pp.wait_for_selector("#moIn"); pp.fill("#moIn", "  jéfe "); pp.click("#moOk"); pp.wait_for_timeout(2000)
     check("mote ya cogido (aunque cambien mayúsculas o tildes): lo dice y no deja rastro", "ya está cogido" in pp.inner_text("#moMsg") and not pp.evaluate("Sync.on()"), pp.inner_text("#moMsg"))
     mote(pp, "Pelusa"); pp.click("[data-close]"); go(pp, P26, 2500)
-    check("saludo en el inicio, con lo que falta por contestar", "¡Aúpa, Pelusa!" in pp.inner_text("#hola") and "Te falta decir si vienes a 4 citas" in pp.inner_text("#hola"), pp.inner_text("#hola"))
+    check("saludo en el inicio, con lo que falta por contestar", "¡Hola, Pelusa!" in pp.inner_text("#hola") and "Te falta decir si vienes a 4 citas" in pp.inner_text("#hola"), pp.inner_text("#hola"))
     check("«Voy / No voy / No lo sé» en las próximas citas", pp.locator("#nextEv .asis-card").count() == 4 and pp.locator("#nextEv .asis-card").first.locator("button").count() == 3)
     card = pp.locator('.asis-card[data-ev="%s"]' % ev); card.locator('[data-a="s"]').click(); pp.wait_for_timeout(1500)
     check("contesta «Voy» desde el inicio", card.locator('[data-a="s"]').get_attribute("aria-pressed") == "true" and "1 va" in card.inner_text() and "Pelusa" in pp.inner_text("#toast") and "3 citas" in pp.inner_text("#hola"), (card.inner_text(), pp.inner_text("#hola")))
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     # segundo dispositivo con el código
     ct, pt = dev(b, "tablet", UPW, viewport={"width": 900, "height": 1200}); pt.wait_for_selector("#moIn"); pt.click("#moOther"); pt.wait_for_timeout(300)
     pt.fill("#syIn", pp.evaluate("Sync.pretty(Sync.code())")); pt.click("#syUse"); pt.wait_for_timeout(4000)
-    check("en la tablet, con su código, es Pelusa sin escribir el mote", "¡Aúpa, Pelusa!" in pt.inner_text("#overlay"), pt.inner_text("#overlay")[:80]); pt.click("[data-close]")
+    check("en la tablet, con su código, es Pelusa sin escribir el mote", "¡Hola, Pelusa!" in pt.inner_text("#overlay"), pt.inner_text("#overlay")[:80]); pt.click("[data-close]")
     go(pt, "#/ev/" + ev, 2000); check("y ve su respuesta", pt.get_attribute('.asis-full [data-a="s"]', "aria-pressed") == "true"); pt.click('.asis-full [data-a="n"]'); pt.wait_for_timeout(1200)
     refresh(pp, "#/ev/" + ev); check("si la cambia en la tablet, cambia en el móvil", "No van (1) Pelusa" in det(pp), det(pp))
 
@@ -107,12 +107,12 @@ with sync_playwright() as p:
 
     # cambiar mote; administrador
     more(pp, "settings"); pp.click("#moEdit"); pp.wait_for_timeout(300); pp.fill("#moIn", "Corcho"); pp.click("#moOk"); pp.wait_for_timeout(1500); check("cambiarlo por uno cogido: no", "ya lo tiene otro" in pp.inner_text("#moMsg"))
-    pp.fill("#moIn", "Pelusilla"); pp.click("#moOk"); pp.wait_for_timeout(2500); go(pp, P26, 1000); check("cambiar mi mote", "¡Aúpa, Pelusilla!" in pp.inner_text("#hola"))
+    pp.fill("#moIn", "Pelusilla"); pp.click("#moOk"); pp.wait_for_timeout(2500); go(pp, P26, 1000); check("cambiar mi mote", "¡Hola, Pelusilla!" in pp.inner_text("#hola"))
     more(pa, "admin"); pa.wait_for_timeout(2500); t = pa.inner_text("#admTunos"); check("Administración: lista de tunos", "Tunos (3)" in t and all(x in t for x in ("Corcho", "Jefe", "Pelusilla")), t[:200]); pa.locator("#admTunos").screenshot(path=OUT + "/v26_admin.png")
     pa.locator("#admTunos .xrow", has_text="Pelusilla").locator("[data-ren]").click(); pa.wait_for_timeout(300); pa.fill("#moIn", "Pelusa"); pa.click("#moOk"); pa.wait_for_timeout(2500)
-    refresh(pt, P26); check("el administrador corrige un mote y le llega al tuno", "¡Aúpa, Pelusa!" in pt.inner_text("#hola"), pt.inner_text("#hola"))
+    refresh(pt, P26); check("el administrador corrige un mote y le llega al tuno", "¡Hola, Pelusa!" in pt.inner_text("#hola"), pt.inner_text("#hola"))
     pa.locator("#admTunos .xrow", has_text="Corcho").locator("[data-rm]").click(); pa.wait_for_timeout(2500); check("y borra a otro", "Tunos (2)" in pa.inner_text("#admTunos"))
-    pc.reload(); pc.wait_for_timeout(4500); check("al borrado se le vuelve a pedir el mote (conserva su código)", pc.is_visible("#moIn") and pc.evaluate("Sync.on()")); mote(pc, "Corcho"); check("y puede volver a apuntarse", "¡Aúpa, Corcho!" in pc.inner_text("#overlay") or "¡Aúpa, Corcho!" in pc.inner_text("#hola"), pc.inner_text("#overlay")[:80])
+    pc.reload(); pc.wait_for_timeout(4500); check("al borrado se le vuelve a pedir el mote (conserva su código)", pc.is_visible("#moIn") and pc.evaluate("Sync.on()")); mote(pc, "Corcho"); check("y puede volver a apuntarse", "¡Hola, Corcho!" in pc.inner_text("#overlay") or "¡Hola, Corcho!" in pc.inner_text("#hola"), pc.inner_text("#overlay")[:80])
     pc.click("[data-close]"); pc.evaluate("Sync.panel()"); pc.wait_for_timeout(300); pc.click("#syOff"); pc.wait_for_timeout(2500); check("quitar el código pregunta si el mote era un error, y lo borra", any("por error" in m for m in pc._dlg) and pc.evaluate("Tunos.me()") is None and len(pa.evaluate("Media.api('GET','/users').then(r=>r.json())")["items"]) == 2)
     check("sin errores de JavaScript", not errs, errs[:4]); b.close()
 srv.shutdown(); print("\n2.6: %d de %d correctas" % (sum(1 for _, o in RES if o), len(RES)))

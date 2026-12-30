@@ -248,3 +248,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Avisos y calendario:** en el inicio (y el calendario en Ensayos y Eventos) solo se ofrecen hasta usarlos. Después, y con «Ahora no» / «Ya estoy suscrito», quedan en ⋯ Más › Ajustes. La app no puede saber si alguien está suscrito de verdad: lo da por hecho al tocar «Suscribirme» en el iPhone.
 - **Actualización:** (1) también se busca versión nueva al volver a la app (cada 10 s como mucho), no solo al arrancar; (2) el service worker descarga los archivos con `cache: "reload"`: antes, si se publicaba a los pocos minutos de otra actualización, podía guardar archivos viejos con el número de versión nuevo. Ajustes › «Buscar actualización». Prueba: `tests/test_v261_act.py` (con un commit como argumento prueba esa versión; la 2.6 falla las dos).
 - **Difuminado de arriba en el iPhone:** es un efecto de iOS 26 y posteriores sobre las apps instaladas con la barra de estado «black-translucent»; la causa apuntada en la 2.2 (`backdrop-filter`) no era la buena. Se cambia a «default», pero iOS solo lo lee al añadir la app a la pantalla de inicio: las instalaciones de antes lo conservan hasta reinstalar. En ellas, el inicio y la agenda bajan un poco lo de arriba. Sin comprobar en un iPhone.
+
+## Versión 2.7 (colaboradores por mote y asistencia privada en los ensayos)
+
+- **Colaboradores:** los nombra el administrador en Administración › Tunos («Hacer colaborador» / «Quitar colaborador»). El tuno entra con la llave de su mote (credencial `u:`), sin clave. Al quitarlo, el servidor deja de aceptarlo al momento.
+- **Clave común de colaborador:** sigue valiendo hasta que se retire (botón en Tunos). Quien solo tenga la clave pasa a ser tuno y la app le sigue funcionando.
+- **Permisos:** tuno: cancionero, audios, sus notas, contestar. Colaborador: además agenda, avisos, ver quién va a los ensayos, subir archivos, correcciones. Administrador: además publicar el cancionero, nombrar colaboradores, motes, última entrada y registro.
+- **Asistencia:** en los ensayos (fijos y extra), el servidor manda a cada tuno solo su respuesta; todas, a colaboradores y administrador. En los demás eventos, a todos. Para distinguirlos, la lista del calendario lleva `ens`; si no consta, se trata como privado hasta que un colaborador o el administrador abra la app.
+- **Última entrada** (`seen` en `sys/users.json`): solo el día, y solo la ve el administrador. Se explica en la Ayuda.
+- **Registro de cambios** (`sys/log.json`): los últimos 200 cambios de agenda, avisos, subidas y cargos, con mote y texto cifrado. Lo apunta la app de quien hace el cambio; sirve para saber quién hizo qué, no como prueba.
+- Prueba: `tests/test_v27.py` (38, con `DM_MOTE=1`).

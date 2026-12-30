@@ -70,7 +70,7 @@
       b.onclick = function () {
         if (!window.confirm("¿Borrar este aviso del tablón?")) return;
         b.disabled = true;
-        X.media.api("DELETE", "/avisos/" + b.dataset.del, "collab").then(function () { X.toast("Aviso borrado"); return fetchNow(); }, function (e) { b.disabled = false; X.toast("No se pudo borrar: " + X.media.explain(e)); });
+        X.media.api("DELETE", "/avisos/" + b.dataset.del, "collab").then(function () { var a0 = (A || []).filter(function (a) { return a.id === b.dataset.del; })[0]; Tunos.log("Aviso borrado" + (a0 ? ": " + a0.text.slice(0, 100) : "")); X.toast("Aviso borrado"); return fetchNow(); }, function (e) { b.disabled = false; X.toast("No se pudo borrar: " + X.media.explain(e)); });
       };
     });
     bell();
@@ -96,6 +96,7 @@
         if (push && !window.confirm("¿Enviar este aviso como notificación a los móviles de la tuna?")) return;
         $("avOk").disabled = true;
         publish(text, expMs, push).then(function (res) {
+          Tunos.log("Aviso publicado" + (push ? " y notificado" : "") + ": " + text.slice(0, 100));
           X.toast(push ? (res && res.push ? "Aviso publicado y enviado a " + res.push.ok + (res.push.ok === 1 ? " móvil" : " móviles") : "Aviso publicado") : "Aviso publicado en el tablón");
           close(); fetchNow();
         }, function (e) { $("avOk").disabled = false; X.toast("No se pudo publicar: " + X.media.explain(e)); });
@@ -222,7 +223,7 @@
     var tag = st.v + "|" + ymd(new Date()); if (remDone === tag) return;
     remBusy = true;
     X.media.api("GET", "/push/rem", "collab").then(function (r) { return r.json(); }).then(function (j) {
-      if (j.av === st.v && j.cv === st.v && j.until > Date.now() + 60 * 86400000) return null;
+      if (j.av === st.v && j.cv === st.v && j.cf === 2 && j.until > Date.now() + 60 * 86400000) return null;
       var l = remList();
       return X.media.api("PUT", "/push/rem", "collab", { av: st.v, until: l.until, items: l.items, cal: l.cal });
     }).then(function () { remDone = tag; }, function () { /* se reintenta en la próxima carga */ }).then(function () { remBusy = false; if (remAgain) { remAgain = false; agendaChanged(); } });
