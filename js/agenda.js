@@ -139,7 +139,8 @@
     if (!host) return;
     if (!loaded) { host.innerHTML = ""; return; }
     var next = occurrences().filter(function (o) { return !isPast(o); }).slice(0, 4);
-    host.innerHTML = next.length ? '<h2 class="nexth">Próximos</h2>' + next.map(card).join("") : "";
+    host.innerHTML = (next.length ? '<h2 class="nexth">Próximos</h2>' + next.map(card).join("") : "") + calBtn();
+    bindCal(host);
   }
   function row(o) {
     return '<a class="evrow' + (o.cancel ? " cancel" : "") + '" href="#/ev/' + o.key + '" style="--tc:' + (TYPES[o.type] || TYPES.otro).c + '">' +
@@ -168,10 +169,11 @@
       if (canEdit()) h += '<p class="agacts"><button type="button" id="agNew" class="primary">+ Nuevo evento</button></p>';
       else h += admHint();
     }
+    h += calBtn();
     h += up.length ? '<div class="evlist">' + up.map(row).join("") + "</div>" : '<p class="empty">' + (which === "ensayos" ? "No hay ensayos previstos." : "No hay eventos previstos.") + "</p>";
     if (past.length) h += '<details class="agpast"><summary>Ver pasados (' + past.length + ")</summary>" + '<div class="evlist">' + past.map(row).join("") + "</div></details>";
     if (!X.media.enabled()) h += '<p class="count">La agenda necesita el servidor de audios activado.</p>';
-    $("agBody").innerHTML = h; bindAdm();
+    $("agBody").innerHTML = h; bindAdm(); bindCal($("agBody"));
     Array.prototype.forEach.call(document.querySelectorAll("[data-undel]"), function (b) { b.onclick = function () { var k = b.dataset.undel; save(function (d) { delete d.exc[k]; }, "Ensayo recuperado"); }; });
     Array.prototype.forEach.call(document.querySelectorAll("#agBody [data-f]"), function (b) { b.onclick = function () { view.filter = b.dataset.f; list("eventos"); }; });
     if ($("agRule")) $("agRule").onclick = editRule;
@@ -194,22 +196,28 @@
       '<p class="agshare"><a id="evWa" class="btnlink wa" href="https://wa.me/?text=' + encodeURIComponent(shareText(o)) + '" target="_blank" rel="noopener noreferrer">' +
         '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.2.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"/></svg> Compartir por WhatsApp</a> ' +
         '<button type="button" id="evCopy">Copiar enlace</button></p>' +
+      (X.media.enabled() && !isPast(o) && !o.cancel ? '<p class="agcal"><button type="button" id="evCal" class="linkbtn">📅 Guardar en mi calendario</button></p>' : "") +
       (canEdit() ? '<p class="agacts"><button type="button" id="evEdit" class="primary">Editar</button> ' +
         (o.rule ? '<button type="button" id="evCancel">' + (o.cancel ? "Recuperar este ensayo" : "Cancelar este ensayo") + "</button>" + (o.edited ? ' <button type="button" id="evReset">Volver al horario habitual</button>' : "") + ' <button type="button" id="evDelR" class="danger">Borrar</button>'
-          : '<button type="button" id="evDel" class="danger">Borrar</button>') + "</p>" : "") +
+          : '<button type="button" id="evCancelE">' + (o.cancel ? "Recuperar este evento" : "Cancelar este evento") + '</button> <button type="button" id="evDel" class="danger">Borrar</button>') + "</p>" : "") +
       '<p><a class="btnlink" href="#/' + view.list + '">‹ ' + (view.list === "ensayos" ? "Todos los ensayos" : "Todos los eventos") + "</a></p></div>";
     $("agBody").innerHTML = h;
     if ($("evEdit")) $("evEdit").onclick = function () { editEvent(o); };
+    if ($("evCal")) $("evCal").onclick = function () { calendarOf(o); };
     $("evCopy").onclick = function () { copy(linkOf(o)).then(function () { X.toast("Enlace copiado: pégalo en WhatsApp"); }, function () { window.prompt("Copia el enlace:", linkOf(o)); }); };
-    if ($("evCancel")) $("evCancel").onclick = function () { var k = o.date; save(function (d) { d.exc[k] = Object.assign({}, d.exc[k] || {}, { cancel: !o.cancel }); }, o.cancel ? "Ensayo recuperado" : "Ensayo cancelado"); };
-    if ($("evReset")) $("evReset").onclick = function () { if (!window.confirm("¿Quitar los cambios de este ensayo (canciones, comentarios, hora…) y dejarlo como el horario habitual?")) return; var k = o.date; save(function (d) { delete d.exc[k]; }, "Ensayo restablecido"); };
+    if ($("evCancel")) $("evCancel").onclick = function () { var k = o.date; save(function (d) { d.exc[k] = Object.assign({}, d.exc[k] || {}, { cancel: !o.cancel }); }, o.cancel ? "Ensayo recuperado" : "Ensayo cancelado").then(function () { askNotify(o, Object.assign({}, o, { cancel: !o.cancel })); }, nada); };
+    if ($("evCancelE")) $("evCancelE").onclick = function () {
+      var id = o.id; save(function (d) { d.events = d.events.map(function (e) { return e.id === id ? Object.assign({}, e, { cancel: !o.cancel }) : e; }); }, o.cancel ? "Evento recuperado" : "Evento cancelado")
+        .then(function () { askNotify(o, Object.assign({}, o, { cancel: !o.cancel })); }, nada);
+    };
+    if ($("evReset")) $("evReset").onclick = function () { if (!window.confirm("¿Quitar los cambios de este ensayo (canciones, comentarios, hora…) y dejarlo como el horario habitual?")) return; var k = o.date; save(function (d) { delete d.exc[k]; }, "Ensayo restablecido").then(function () { askNotify(o, find(o.key)); }, nada); };
     if ($("evDelR")) $("evDelR").onclick = function () {
       if (!window.confirm("¿Borrar el ensayo del " + longDate(o.date) + " de la agenda? No saldrá en la lista. Si solo no hay ensayo ese día, mejor «Cancelar este ensayo», que avisa a la tuna.")) return;
-      var k = o.date; save(function (d) { d.exc[k] = { del: true }; }, "Ensayo borrado").then(function () { location.hash = "#/ensayos"; });
+      var k = o.date; save(function (d) { d.exc[k] = { del: true }; }, "Ensayo borrado").then(function () { location.hash = "#/ensayos"; askNotify(o, null); }, nada);
     };
     if ($("evDel")) $("evDel").onclick = function () {
       if (!window.confirm("¿Borrar «" + titleOf(o) + "» de la agenda?")) return;
-      var id = o.id; save(function (d) { d.events = d.events.filter(function (e) { return e.id !== id; }); }, "Borrado").then(function () { location.hash = "#/" + view.list; });
+      var id = o.id; save(function (d) { d.events = d.events.filter(function (e) { return e.id !== id; }); }, "Borrado").then(function () { location.hash = "#/" + view.list; askNotify(o, null); }, nada);
     };
   }
   /* 2.1 · Repertorios de los próximos eventos (actuaciones, certámenes, rondas…) con canciones elegidas. */
@@ -256,7 +264,7 @@
       $("rOk").onclick = function () {
         var nr = { dow: +$("rDow").value, time: $("rTime").value || "21:15", place: placeVal("rPlace") || DEF_RULE.place, map: $("rMap").value.trim(), on: $("rOn").checked };
         $("rOk").disabled = true;
-        save(function (d) { d.rule = nr; }, "Horario guardado").then(close, function () { $("rOk").disabled = false; });
+        save(function (d) { d.rule = nr; }, "Horario guardado").then(function () { close(); askRule(R, nr); }, function () { $("rOk").disabled = false; });
       };
     }, { wide: true, sticky: true });
   }
@@ -319,9 +327,99 @@
         } else {
           p = save(function (d) { d.events = d.events.map(function (e) { return e.id === o.id ? Object.assign({}, e, ne, { id: e.id, cancel: e.cancel }) : e; }); }, "Evento guardado");
         }
-        p.then(close, function () { $("eOk").disabled = false; });
+        p.then(function () { close(); if (!isNew) askNotify(o, find(o.key)); }, function () { $("eOk").disabled = false; });
       };
     }, { wide: true, sticky: true });
+  }
+  /* ---------------------------------------------------------------- 2.3 · avisar de un cambio
+     Tras guardar, si ha cambiado algo que afecta a la asistencia (fecha, hora, lugar o cancelación), se pregunta si se avisa. */
+  function nada() { /* save() ya ha mostrado el error */ }
+  function dayName(date) { var d = parse(date); return DOW[d.getDay()] + " " + d.getDate() + " de " + MES[d.getMonth()]; }
+  function whatOf(o) { return o.type === "ensayo" && (!o.title || o.title === "Ensayo") ? "ensayo" : "«" + titleOf(o) + "»"; }
+  function changeText(a, b) {
+    var ens = whatOf(a) === "ensayo", what = (ens ? "el ensayo del " + dayName(a.date) : whatOf(a) + " (" + dayName(a.date) + ")"), cap = what.charAt(0).toUpperCase() + what.slice(1);
+    var own = " Si lo guardaste a mano en tu calendario, cámbialo.";
+    if (!b || (b.cancel && !a.cancel)) return a.cancel && !b ? "" : "❌ Cancelado: " + (ens ? "ensayo del " + dayName(a.date) : what) + (a.time ? ", " + a.time : "") + "." + own.replace("cámbialo", "bórralo");
+    if (b.cancel) return "";
+    if (a.cancel) return "✅ Se mantiene: " + what + (b.time ? " a las " + b.time : "") + (b.place ? ", en " + b.place : "") + ".";
+    var c = [];
+    if (a.date !== b.date) c.push("pasa al " + dayName(b.date) + (b.time ? " a las " + b.time : ""));
+    else if ((a.time || "") !== (b.time || "")) c.push(b.time ? "pasa a las " + b.time : "queda sin hora por ahora");
+    if ((a.end || "") !== (b.end || "") && b.end) c.push("acaba a las " + b.end);
+    if ((a.place || "") !== (b.place || "")) c.push(b.place ? "será en " + b.place : "queda sin lugar por ahora");
+    return c.length ? "⚠️ Cambio: " + (ens ? what : cap) + " " + c.join(" y ") + "." + own : "";
+  }
+  function askNotify(a, b) {
+    var gone = isPast(a) && (!b || isPast(b)), text = gone ? "" : changeText(a, b);
+    if (text) ask(text, b ? "#/ev/" + a.key : "#/" + (a.type === "ensayo" ? "ensayos" : "eventos"));
+  }
+  function askRule(a, b) {
+    var same = +a.dow === +b.dow && a.time === b.time && a.place === b.place && (a.on !== false) === (b.on !== false); if (same) return;
+    ask(b.on === false ? "⚠️ Cambio: por ahora no hay ensayo fijo cada semana." : "⚠️ Cambio: los ensayos pasan a ser los " + DOW[b.dow] + (/s$/.test(DOW[b.dow]) ? "" : "s") + " a las " + b.time + ", en " + b.place + ".", "#/ensayos");
+  }
+  function ask(text, url) {
+    X.overlay('<h2 id="ovTitle">¿Avisar a la tuna de este cambio?</h2><p class="chgtext">' + esc(text) + "</p>" +
+      '<p class="count">Llega como notificación a los móviles con los avisos activados. El cambio ya está guardado en la agenda.</p>' +
+      '<p><button type="button" id="chYes" class="primary">Sí, avisar</button> <button type="button" id="chNo" data-close>No avisar</button></p>', function (o, close) {
+      $("chYes").onclick = function () {
+        $("chYes").disabled = true;
+        X.media.api("POST", "/push/change", "collab", { body: text, url: url }).then(function (r) { return r.json(); }).then(function (j) {
+          close(); X.toast(j.ok ? "Aviso enviado a " + j.ok + (j.ok === 1 ? " móvil" : " móviles") : j.n ? "No se ha podido entregar el aviso a ningún móvil" : "Nadie tiene todavía los avisos activados");
+        }, function (e) { $("chYes").disabled = false; X.toast("No se pudo avisar: " + X.media.explain(e)); });
+      };
+    }, { sticky: true });
+  }
+
+  /* ---------------------------------------------------------------- 2.3 · calendario del móvil */
+  function calBtn() { return X.media.enabled() ? '<p class="agcal"><button type="button" class="linkbtn" data-cal="1">📅 Suscribirme al calendario de la tuna</button></p>' : ""; }
+  function bindCal(host) { var b = host.querySelector("[data-cal]"); if (b) b.onclick = subscribe; }
+  /* Lo que va al calendario suscrito (lo sube avisos.js): fecha, hora, lugar y nombre; ni descripción, ni comentarios, ni canciones. */
+  function calendar(weeks) {
+    var from = new Date(); from.setFullYear(from.getFullYear() - 1);
+    var hm = function (t) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(t || "") ? t : ""; };
+    return occurrences(weeks).filter(function (o) { return /^\d{4}-\d\d-\d\d$/.test(o.date || "") && parse(o.date) >= from; }).map(function (o) {
+      return { id: o.key, date: o.date, time: hm(o.time), end: hm(o.end), title: calTitle(o).slice(0, 120), place: (o.place || "").slice(0, 200), cancel: !!o.cancel };
+    });
+  }
+  function calTitle(o) { return whatOf(o) === "ensayo" ? "Ensayo de la tuna" : titleOf(o); }
+  function calURL() { return X.media.registerRead().then(function () { return X.media.api("GET", "/cal/link"); }).then(function (r) { return r.json(); }).then(function (j) { return X.media.base() + j.path; }); }
+  function calErr(e) { X.toast("No se pudo abrir el calendario: " + X.media.explain(e)); }
+  function subscribe() {
+    calURL().then(function (u) {
+      var web = u.replace(/^https?:/, "webcal:");
+      X.overlay('<h2 id="ovTitle">Calendario de la tuna</h2><p>Te suscribes <b>una sola vez</b> y los ensayos y eventos salen en tu calendario. Los cambios y cancelaciones se actualizan solos.</p>' +
+        '<h3>iPhone, iPad y Mac</h3><p><a id="calApple" class="btnlink" href="' + esc(web) + '">Suscribirme</a></p><p class="count">Se abre el Calendario: toca «Suscribirse» y luego «Añadir».</p>' +
+        '<h3>Google Calendar (Android)</h3><p class="count">Google solo deja suscribirse desde su web, mejor en un ordenador; después sale también en el móvil. Entra en Google Calendar › «Otros calendarios» › + › «Desde URL» y pega el enlace.</p>' +
+        '<p class="agshare"><button type="button" id="calCopy">Copiar el enlace</button> <a id="calGoogle" class="btnlink" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener noreferrer">Abrir Google Calendar</a></p>' +
+        '<p class="count">Los calendarios se actualizan a su ritmo: el de Apple suele tardar horas y el de Google, un día o más. Para los cambios de última hora, activa los avisos en el inicio.</p>' +
+        '<p class="count">El enlace es solo para la tuna: quien lo tenga ve fechas, horas, lugares y nombres de los eventos.</p>' +
+        '<p><button type="button" data-close>Cerrar</button></p>', function () {
+        $("calCopy").onclick = function () { copy(u).then(function () { X.toast("Enlace copiado"); }, function () { window.prompt("Copia el enlace:", u); }); };
+      }, { wide: true });
+    }).catch(calErr);
+  }
+  /* Un evento suelto: la copia no se actualiza sola (se dice en la ventana). */
+  function googleURL(o) {
+    var z = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); }, hms = function (d) { return z(d) + "T" + pad(d.getHours()) + pad(d.getMinutes()) + "00"; };
+    var a = parse(o.date, o.time), b, dates;
+    if (o.time) {
+      b = o.end ? parse(o.date, o.end) : new Date(a.getFullYear(), a.getMonth(), a.getDate(), a.getHours() + 2, a.getMinutes());
+      if (o.end && b <= a) b.setDate(b.getDate() + 1);
+      dates = hms(a) + "/" + hms(b);
+    } else { b = parse(o.date); b.setDate(b.getDate() + 1); dates = z(a) + "/" + z(b); }
+    return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(calTitle(o)) + "&dates=" + dates + "&ctz=Europe/Madrid" +
+      (o.place ? "&location=" + encodeURIComponent(o.place) : "") + "&details=" + encodeURIComponent("Detalles en TunApp: " + linkOf(o));
+  }
+  function calendarOf(o) {
+    calURL().then(function (u) {
+      X.overlay('<h2 id="ovTitle">Guardar en mi calendario</h2><p><b>' + esc(calTitle(o)) + "</b><br>" + esc(longDate(o.date)) + (o.time ? ", " + esc(o.time) : "") + "</p>" +
+        '<p class="agshare"><a id="calOne" class="btnlink" href="' + esc(u.replace(/\.ics$/, "/" + o.key + ".ics")) + '" target="_blank" rel="noopener noreferrer">Calendario de Apple u Outlook</a> ' +
+        '<a id="calOneG" class="btnlink" href="' + esc(googleURL(o)) + '" target="_blank" rel="noopener noreferrer">Google Calendar</a></p>' +
+        '<p class="chgtext">Esta copia <b>no se actualiza sola</b> si cambia la hora o se cancela.</p>' +
+        '<p><button type="button" id="calAll" class="linkbtn">📅 Mejor suscribirme a todo el calendario</button></p><p><button type="button" data-close>Cerrar</button></p>', function () {
+        $("calAll").onclick = subscribe;
+      }, { wide: true });
+    }).catch(calErr);
   }
   /* Selector de canciones: todas por orden alfabético, con buscador; se marcan las del ensayo o del evento. */
   /* 2.1 · Copiar el repertorio de otro evento (próximos y pasados), para no elegir las canciones dos veces. */
@@ -366,6 +464,6 @@
       load();
     },
     reset: function () { D = null; V = 0; loaded = false; lastFetch = 0; view = { list: "", key: "", filter: "" }; },
-    reps: reps, find: find, upcoming: function (w) { return occurrences(w).filter(function (o) { return !isPast(o); }); }, longDate: longDate, _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
+    reps: reps, find: find, upcoming: function (w) { return occurrences(w).filter(function (o) { return !isPast(o); }); }, longDate: longDate, calendar: calendar, _change: changeText, _google: googleURL, _state: function () { return { v: V, data: D, loaded: loaded }; }, _share: function (k) { var o = find(k); return o ? shareText(o) : null; }, _occ: occurrences, TYPES: TYPES
   };
 })();

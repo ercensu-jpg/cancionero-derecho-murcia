@@ -46,6 +46,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pg = ctx.new_page(); errs = []
+    pg.add_locator_handler(pg.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text and "favicon" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
@@ -130,6 +131,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ colaborador corrige acordes
     c2 = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True); p2 = c2.new_page()
+    p2.add_locator_handler(p2.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     p2.on("dialog", lambda d: d.accept())
     login(p2, UPW); go(p2, "#/"); more(p2, "settings"); p2.fill("#coKey", "colab-prueba-2026"); p2.click("#coOn"); p2.wait_for_timeout(1500)
     go(p2, "#/c/adelita", 2500)
@@ -146,6 +148,7 @@ with sync_playwright() as p:
     check("enviada: la ficha se ve con la corrección y la marca «sin revisar»", "Acordes corregidos por Pepe · sin revisar" in p2.inner_text("#rinfo"), p2.inner_text("#rinfo"))
     c2.close()
     c3 = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); p3 = c3.new_page()
+    p3.add_locator_handler(p3.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     login(p3, UPW); go(p3, "#/c/adelita", 3000)
     check("un usuario ve la corrección al momento, marcada «sin revisar»", "Acordes corregidos por Pepe" in p3.inner_text("#rinfo") and not p3.is_visible("#fixEdit") and not p3.is_visible("#fixOk"))
     hc = p3.inner_html("#host")

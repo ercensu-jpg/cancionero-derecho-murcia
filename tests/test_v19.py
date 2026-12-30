@@ -33,6 +33,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ca = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pg = ca.new_page(); errs = []
+    pg.add_locator_handler(pg.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text and "status of 409" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
@@ -121,6 +122,7 @@ with sync_playwright() as p:
     # ------------------------------------------------------------ otro tuno (usuario): lo ve, sin editar, y sin conexión
     cb = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     pu = cb.new_page(); pu.on("pageerror", lambda e: errs.append(str(e)))
+    pu.add_locator_handler(pu.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     login(pu, UPW); go(pu, "#/inicio", 2500)
     nu = pu.locator("#nextEv .evcard").all_inner_texts()
     check("usuario: ve los mismos próximos", nu == nx, (nu, nx))

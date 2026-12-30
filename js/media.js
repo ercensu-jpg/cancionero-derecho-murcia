@@ -1100,7 +1100,7 @@
   }
 
   window.Media = { printDoc: printDoc,
-    enabled: function () { return !!API; },
+    enabled: function () { return !!API; }, base: function () { return API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
     adminOn: adminOn, adminPrompt: adminPrompt, adminReady: adminW, setAliases: function (a) { ALIAS = a || {}; },
     adminSet: function (pw) { return Vault.adminCred(pw).then(function (c) { lsSet(ADMINC, c); IDX = null; }); },

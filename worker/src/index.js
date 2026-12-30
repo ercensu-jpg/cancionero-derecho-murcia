@@ -19,17 +19,20 @@
  *                 el propio Worker a las 19:00 del día anterior)  ·  sys/rem-sent.json (los ya enviados)
  *
  *                 sys/vapid.json (claves de las notificaciones, generadas aquí; la privada no sale de Cloudflare)
+ *                 sys/cal.json (enlace secreto del calendario)  ·  sys/cal-data.json (6: fecha, hora, lugar y nombre de los ensayos
+ *                 y eventos, EN CLARO, para el calendario suscrito)  ·  sys/cambios.json (cuándo se avisó de cambios: límite diario)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
  */
 import { send, keys } from "./webpush.js";
+import { ics } from "./ical.js";
 const MB = 1024 * 1024;
 const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096, s: 1 * MB };   // + margen del cifrado; s = canción (JSON)
 const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo de los 10 GB gratuitos
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "5";
+const VERSION = "6";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -198,6 +201,35 @@ async function reminders(env, now) {
   if (due.length) await putJSON(env, "sys/rem-sent.json", sent);
   return res;
 }
+/* ---------------------------------------------------------------- calendario suscrito (6) */
+const CAL_MAX = 600, CHANGE_DAY = 20, YEAR = 366 * 86400000;
+function newToken() { return [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+async function calLink(env) {
+  let c = await getJSON(env, "sys/cal.json");
+  if (!c) {
+    c = { token: newToken(), at: Date.now() };
+    const put = await env.BUCKET.put("sys/cal.json", JSON.stringify(c), { onlyIf: { etagDoesNotMatch: "*" }, httpMetadata: { contentType: "application/json" } });
+    if (!put) c = await getJSON(env, "sys/cal.json");
+  }
+  return c;
+}
+function calItem(x) {
+  const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!x || typeof x.id !== "string" || !/^[re]-[\w-]{1,50}$/.test(x.id) || typeof x.date !== "string" || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x.date) || !str(x.title, 120) || !x.title) return null;
+  if ((x.time && !t.test(x.time)) || (x.end && !t.test(x.end)) || (x.place && !str(x.place, 200))) return null;
+  return { id: x.id, date: x.date, time: x.time || "", end: x.end || "", title: x.title, place: x.place || "", cancel: !!x.cancel };
+}
+async function calendar(env, req, token, one) {
+  const no = () => new Response("Este enlace ya no es válido. Pide el nuevo en TunApp.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  const c = await getJSON(env, "sys/cal.json");
+  if (!c || c.token !== token) return no();
+  const d = (await getJSON(env, "sys/cal-data.json")) || { items: [], updated: c.at };
+  const items = one ? d.items.filter((x) => x.id === one) : d.items;
+  if (one && !items.length) return no();
+  const app = (env.ALLOWED_ORIGINS || "").split(",")[0].trim() + "/cancionero-derecho-murcia/";
+  const body = ics(items, d.updated, app, !one);
+  return new Response(req.method === "HEAD" ? null : body, { headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'inline; filename="' + (one ? "evento" : "tuna-derecho-murcia") + '.ics"', "Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex" } });
+}
 const str = (v, n) => typeof v === "string" && v.length <= n;
 
 export default {
@@ -217,6 +249,10 @@ export default {
         const list = (await Promise.all(b.keys.filter((k) => /^push\/[0-9a-f]{64}\.json$/.test(k)).map((k) => getJSON(env, k).then((v) => v && Object.assign(v, { key: k }))))).filter(Boolean);
         return json(await sendList(env, list, b.payload, b.ttl), 200, H);
       }
+      // 6 · Calendario suscrito: sin contraseña (Apple y Google no pueden mandarla); la llave es el propio enlace secreto.
+      const cm = /^\/cal\/([0-9a-f]{40})(?:\/([re]-[\w-]{1,50}))?\.ics$/.exec(p);
+      if (cm && (req.method === "GET" || req.method === "HEAD")) return calendar(env, req, cm[1], cm[2]);
+
       const r = await role(env, req);
       if (!r) return fail(401, "credencial", H);
 
@@ -324,7 +360,7 @@ export default {
       }
       if (p === "/push/rem") {
         if (can[r] < can.collab) return fail(403, "permiso", H);
-        if (req.method === "GET") { const rem = (await getJSON(env, "sys/rem.json")) || {}; return json({ av: rem.av || 0, until: rem.until || 0, updated: rem.updated || 0 }, 200, H); }
+        if (req.method === "GET") { const rem = (await getJSON(env, "sys/rem.json")) || {}; const cal = (await getJSON(env, "sys/cal-data.json")) || {}; return json({ av: rem.av || 0, until: rem.until || 0, updated: rem.updated || 0, cv: cal.av || 0 }, 200, H); }
         if (req.method === "PUT") {
           const b = await req.json().catch(() => null);
           if (!b || typeof b.av !== "number" || typeof b.until !== "number" || !Array.isArray(b.items) || b.items.length > REM_MAX) return fail(400, "datos", H);
@@ -333,10 +369,42 @@ export default {
             if (!x || !str(x.id, 60) || typeof x.at !== "number" || !str(x.body, 300) || (x.title && !str(x.title, 80)) || (x.url && !str(x.url, 120))) return fail(400, "datos", H);
             items.push({ id: x.id, at: x.at, title: x.title || "", body: x.body, url: x.url || "" });
           }
+          let cal = null;
+          if (b.cal !== undefined) {
+            if (!Array.isArray(b.cal) || b.cal.length > CAL_MAX) return fail(400, "datos", H);
+            cal = b.cal.map(calItem);
+            if (cal.some((x) => !x)) return fail(400, "datos", H);
+          }
           await putJSON(env, "sys/rem.json", { av: b.av, until: b.until, updated: Date.now(), items });
+          if (cal) {
+            // los ensayos semanales ya pasados no vienen en la lista: se conservan un año para que no desaparezcan del calendario
+            const today = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - YEAR).toISOString().slice(0, 10);
+            const old = ((await getJSON(env, "sys/cal-data.json")) || {}).items || [], ids = new Set(cal.map((x) => x.id));
+            const keep = old.filter((x) => x.id.startsWith("r-") && x.date < today && x.date >= from && !ids.has(x.id));
+            await putJSON(env, "sys/cal-data.json", { av: b.av, updated: Date.now(), items: keep.concat(cal) });
+          }
           return json({ ok: true, n: items.length }, 200, H);
         }
         return fail(405, "método", H);
+      }
+      // 6 · Aviso de un cambio en la agenda (hora, fecha, lugar, cancelación): solo se envía; no queda guardado.
+      if (p === "/push/change" && req.method === "POST") {
+        if (can[r] < can.collab) return fail(403, "permiso", H);
+        const b = await req.json().catch(() => null);
+        if (!b || !str(b.body, 400) || !b.body.trim() || !str(b.url, 120) || !/^#\/[\w\/-]*$/.test(b.url)) return fail(400, "datos", H);
+        const now = Date.now(), log = ((await getJSON(env, "sys/cambios.json")) || []).filter((t) => t > now - 86400000);
+        if (r === "collab" && log.length >= CHANGE_DAY) return fail(429, "límite", H);
+        await putJSON(env, "sys/cambios.json", log.concat([now]));
+        const res = await sendAll(env, { title: "Cambio en la agenda · TunApp", body: b.body.trim(), url: b.url, tag: "cambio-" + b.url.replace(/[^\w-]/g, "") }, 2 * 86400);
+        return json(res, 200, H);
+      }
+      // 6 · Enlace del calendario: lo ve cualquiera que haya entrado; solo el administrador lo cambia (el anterior deja de funcionar).
+      if (p === "/cal/link" && req.method === "GET") return json({ path: "/cal/" + (await calLink(env)).token + ".ics" }, 200, H);
+      if (p === "/cal/link" && req.method === "POST") {
+        if (r !== "admin") return fail(403, "permiso", H);
+        const c = { token: newToken(), at: Date.now() };
+        await putJSON(env, "sys/cal.json", c);
+        return json({ path: "/cal/" + c.token + ".ics" }, 200, H);
       }
       let m = /^\/f\/([a-z0-9]+)$/.exec(p);
       if (m && req.method === "GET") {

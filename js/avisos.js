@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   var KEY = "derechoMurcia.avisos", SEEN = "derechoMurcia.avisosVistos", PKEY = "derechoMurcia.pushKey", PSUB = "derechoMurcia.pushSub", AD = "aviso";
-  var X = null, A = null, loading = null, lastFetch = 0, remBusy = false, remDone = "", HORIZON_W = 16;
+  var X = null, A = null, loading = null, lastFetch = 0, remBusy = false, remAgain = false, remDone = "", HORIZON_W = 16;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -200,21 +200,24 @@
       if (at <= now - 3600000) return;
       items.push({ id: o.key + "@" + o.date, at: at, title: "Recordatorio · TunApp", body: remText(o).slice(0, 290), url: "#/ev/" + o.key });
     });
+    /* 2.3 · Calendario suscrito: fecha, hora, lugar y nombre (nada más) de los ensayos y eventos, también los cancelados. */
+    var cal = Agenda.calendar(HORIZON_W).slice(0, 590);
     var until = new Date(); until.setDate(until.getDate() + HORIZON_W * 7);
-    return { items: items.slice(0, 380), until: until.getTime() };
+    return { items: items.slice(0, 380), until: until.getTime(), cal: cal };
   }
   /* Lo llama la agenda al cargar o cambiar: si este móvil puede (colaborador o administrador) y la lista del servidor es de
      otra versión de la agenda o se está quedando corta, la rehace. */
   function agendaChanged() {
-    if (!X || !canEdit() || remBusy || !window.Agenda) return;
+    if (!X || !canEdit() || !window.Agenda) return;
+    if (remBusy) { remAgain = true; return; }   // cambió otra vez mientras se enviaba: se repite al acabar
     var st = Agenda._state(); if (!st.loaded || !st.v) return;
     var tag = st.v + "|" + ymd(new Date()); if (remDone === tag) return;
     remBusy = true;
     X.media.api("GET", "/push/rem", "collab").then(function (r) { return r.json(); }).then(function (j) {
-      if (j.av === st.v && j.until > Date.now() + 60 * 86400000) return null;
+      if (j.av === st.v && j.cv === st.v && j.until > Date.now() + 60 * 86400000) return null;
       var l = remList();
-      return X.media.api("PUT", "/push/rem", "collab", { av: st.v, until: l.until, items: l.items });
-    }).then(function () { remDone = tag; }, function () { /* se reintenta en la próxima carga */ }).then(function () { remBusy = false; });
+      return X.media.api("PUT", "/push/rem", "collab", { av: st.v, until: l.until, items: l.items, cal: l.cal });
+    }).then(function () { remDone = tag; }, function () { /* se reintenta en la próxima carga */ }).then(function () { remBusy = false; if (remAgain) { remAgain = false; agendaChanged(); } });
   }
 
   /* ---------------------------------------------------------------- administración: cuántos móviles y próximo recordatorio */
@@ -224,7 +227,12 @@
       var n = j.rem && j.rem.next;
       host.innerHTML = "<b>Avisos</b><p>Móviles con los avisos activados: <b>" + j.n + "</b>.</p>" +
         "<p>" + (n ? "Próximo recordatorio: " + esc(new Date(n.at).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) + " · «" + esc(n.body) + "»" : "No hay recordatorios programados.") +
-        (j.rem && j.rem.n ? " (" + j.rem.n + " en total)" : "") + "</p>";
+        (j.rem && j.rem.n ? " (" + j.rem.n + " en total)" : "") + "</p>" +
+        '<p class="count">Si el enlace del calendario de la tuna ha llegado a quien no debía, puedes cambiarlo. El anterior deja de funcionar y todos tienen que volver a suscribirse.</p><p><button type="button" id="calRenew">Cambiar el enlace del calendario</button></p>';
+      $("calRenew").onclick = function () {
+        if (!window.confirm("¿Cambiar el enlace del calendario? Todos los que ya estén suscritos tendrán que volver a suscribirse.")) return;
+        X.media.api("POST", "/cal/link", "admin").then(function () { X.toast("Enlace del calendario cambiado"); }, function (e) { X.toast("No se pudo cambiar: " + X.media.explain(e)); });
+      };
       host.hidden = false;
     }, function () { /* sin conexión */ });
   }

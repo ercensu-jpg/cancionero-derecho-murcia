@@ -204,3 +204,12 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Límite del plan gratuito:** 50 conexiones salientes por petición; las notificaciones se envían en tandas de 40, cada una en una invocación aparte del Worker (enlace `SELF` en `wrangler.toml`).
 - **Barra superior de la canción:** sin efecto de desenfoque (en el iPhone difuminaba los botones).
 - Pruebas: `tests/test_push.mjs` (Worker, 40) y `tests/test_v22.py` (app, 39).
+
+## Versión 2.3 (calendario de la tuna y aviso de cambios)
+
+- **Calendario suscrito:** `https://<worker>/cal/<llave>.ics` (`worker/src/ical.js`). Sin contraseña: la llave del enlace (160 bits, `sys/cal.json`) es lo que lo protege. La app lo pide con `GET /cal/link` (cualquiera que haya entrado); el administrador lo renueva en Administración › Estado («Cambiar el enlace del calendario»): el anterior deja de funcionar.
+- **Datos:** el móvil de un colaborador o administrador sube, junto con los recordatorios (`PUT /push/rem`, campo `cal`), fecha, hora, lugar y nombre de los ensayos (16 semanas) y eventos (desde hace un año). Quedan **en claro** en `sys/cal-data.json`. No van descripción, comentarios ni canciones. Los ensayos ya pasados se conservan un año. Sin hora de fin, el evento dura 2 horas. Lo cancelado sale como «❌ CANCELADO · …».
+- **Aviso de cambios:** al cambiar fecha, hora o lugar, cancelar, recuperar o borrar (también el horario habitual), la app pregunta «¿Avisar a la tuna de este cambio?» (`changeText` en `js/agenda.js`) y llama a `POST /push/change`. Colaboradores: hasta 20 al día en total. Crear un evento o cambiar canciones, descripción o comentarios no pregunta.
+- **«Guardar en mi calendario»:** evento suelto, `.ics` del servidor (Apple, Outlook) o enlace de Google Calendar. No se actualiza solo.
+- **«Cancelar este evento»** para eventos (antes solo se podían cancelar ensayos).
+- Prueba: `tests/test_v23.py` (34; necesita `pip install icalendar`).

@@ -862,3 +862,9 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 .avhint{font-size:12px;color:var(--mute);margin:6px 0 0;line-height:1.35}
 .avon{font-size:12px;color:var(--mute);margin:2px 0 0}
 .linkbtn{background:none;border:0;padding:4px 2px;color:#9ccfff;text-decoration:underline;font:inherit;min-height:32px}
+
+/* 2.3 · Calendario de la tuna y aviso de cambios */
+.agcal{margin:8px 0;font-size:14px}
+.agcal .linkbtn{min-height:44px}
+#overlay .chgtext{background:#fff6dc;border-left:4px solid #d99a00;border-radius:8px;padding:10px 12px;color:#2a2000;line-height:1.4;text-align:left;overflow-wrap:anywhere}
+#overlay #chNo,#overlay #calAll{background:#fff;color:#8a1c22;border:1px solid #c9a3a5;text-decoration:none}

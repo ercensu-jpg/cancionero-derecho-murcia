@@ -78,6 +78,7 @@ def phone(b, pw, collab=False, ios=False):
     if ios: c.add_init_script("delete window.PushManager;")
     else: c.add_init_script(FAKE)
     pg = c.new_page(); errs = []
+    pg.add_locator_handler(pg.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 4" not in m.text and "favicon" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())

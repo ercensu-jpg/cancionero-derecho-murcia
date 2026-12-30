@@ -35,6 +35,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
     ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, permissions=["clipboard-read", "clipboard-write"])
     pg = ctx.new_page(); errs = []
+    pg.add_locator_handler(pg.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text and "favicon" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
@@ -190,6 +191,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ enlace directo sin sesión
     c2 = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); p2 = c2.new_page()
+    p2.add_locator_handler(p2.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     login(p2, UPW, first); p2.wait_for_timeout(1500)
     check("enlace de WhatsApp sin sesión: tras la contraseña va directo al ensayo", p2.evaluate("location.hash") == first and p2.is_visible("#agenda") and "Plaza de la Universidad" in p2.inner_text("#agBody"), p2.evaluate("location.hash"))
     c2.close()
@@ -208,6 +210,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------ usuario: sin aviso de anclajes; canción de colaborador y sus archivos
     c3 = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); p3 = c3.new_page()
+    p3.add_locator_handler(p3.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     login(p3, UPW); go(p3, "#/c/adelita", 2500)
     check("usuario: sin aviso de anclajes", p3.locator("#rvPill").count() == 0)
     check("usuario: ve «Audios y partituras» con lo subido", p3.is_visible(".studybig") and "3 audio" not in p3.inner_text(".studybig") and "partituras" in p3.inner_text(".studybig"), p3.inner_text(".studybig"))
