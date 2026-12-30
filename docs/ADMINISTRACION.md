@@ -242,3 +242,9 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Firma:** los avisos (también en la notificación), los avisos de cambios, los archivos y las correcciones llevan el mote.
 - **Administración › Tunos:** corregir o borrar motes. Si alguien pierde su código en todos sus dispositivos: borrar su mote y que se vuelva a apuntar (pierde sus respuestas).
 - Prueba: `tests/test_v26.py` (36, con `DM_MOTE=1`). Las anteriores usan `PYTHONPATH=tests/compat` para dejar el mote en «Ahora no».
+
+## Versión 2.6.1
+
+- **Avisos y calendario:** en el inicio (y el calendario en Ensayos y Eventos) solo se ofrecen hasta usarlos. Después, y con «Ahora no» / «Ya estoy suscrito», quedan en ⋯ Más › Ajustes. La app no puede saber si alguien está suscrito de verdad: lo da por hecho al tocar «Suscribirme» en el iPhone.
+- **Actualización:** (1) también se busca versión nueva al volver a la app (cada 10 s como mucho), no solo al arrancar; (2) el service worker descarga los archivos con `cache: "reload"`: antes, si se publicaba a los pocos minutos de otra actualización, podía guardar archivos viejos con el número de versión nuevo. Ajustes › «Buscar actualización». Prueba: `tests/test_v261_act.py` (con un commit como argumento prueba esa versión; la 2.6 falla las dos).
+- **Difuminado de arriba en el iPhone:** es un efecto de iOS 26 y posteriores sobre las apps instaladas con la barra de estado «black-translucent»; la causa apuntada en la 2.2 (`backdrop-filter`) no era la buena. Se cambia a «default», pero iOS solo lo lee al añadir la app a la pantalla de inicio: las instalaciones de antes lo conservan hasta reinstalar. En ellas, el inicio y la agenda bajan un poco lo de arriba. Sin comprobar en un iPhone.

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.6";
+  var APPVER = "2.6.1";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -378,6 +378,19 @@
       a.href = "mailto:" + m + "?subject=" + encodeURIComponent("Consulta desde TunApp");
     });
   }
+  /* 2.6.1 · Ajustes › «Buscar actualización». */
+  function checkUpdate(btn, out) {
+    var say = function (t) { out.textContent = t; btn.disabled = false; };
+    if (!("serviceWorker" in navigator)) { say("Este navegador no guarda la app: siempre carga la última."); return; }
+    btn.disabled = true; out.textContent = "Buscando…";
+    navigator.serviceWorker.getRegistration().then(function (r) {
+      if (!r) throw new Error("sin registro");
+      return r.update().then(function () {
+        if (r.installing || r.waiting) { out.textContent = "Hay una versión nueva: descargándola. La app se recarga sola."; setTimeout(function () { btn.disabled = false; }, 20000); }
+        else say("Tienes la última versión (" + APPVER + ").");
+      });
+    }).catch(function () { say("No se pudo comprobar. ¿Hay conexión?"); });
+  }
   function showUpdate() { qa(".updbanner").forEach(function (b) { b.hidden = false; }); }
   function boot() {
     toStart(); mailLinks(document);
@@ -390,7 +403,9 @@
           w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) showUpdate(); });
         });
         if (reg.waiting && navigator.serviceWorker.controller) showUpdate();   // ya se descargó antes de abrir la app
-        reg.update().catch(function () { /* sin conexión */ });
+        var last = Date.now(); reg.update().catch(function () { /* sin conexión */ });
+        /* 2.6.1 · En Android la app sigue viva en segundo plano: al volver a ella también se mira si hay versión nueva. */
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && Date.now() - last > 10000) { last = Date.now(); reg.update().catch(function () { /* sin conexión */ }); } });
       }).catch(function () { /* sin SW: funciona igualmente en línea */ });
       var reloaded = false, hadCtl = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloaded && window.__wantReload) { reloaded = true; location.reload(); } });
@@ -667,7 +682,7 @@
         return '<option value="' + o[0] + '"' + (String(prefs[k]) === String(o[0]) ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
     };
     var chk = function (k, label) { return '<label class="chk"><input type="checkbox" data-p="' + k + '"' + (prefs[k] ? " checked" : "") + ">" + label + "</label>"; };
-    return "<h2>Ajustes</h2><p>Se guardan automáticamente en este dispositivo.</p>" +
+    return Tunos.settingsHTML() + Avisos.settingsHTML() + Agenda.settingsHTML() + "<h2>Ajustes</h2><p>Se guardan automáticamente en este dispositivo.</p>" +
       sel("home", "Pantalla de inicio", [["az", "Todas A–Z"], ["groups", "Grupos"], ["fav", "Favoritas"]]) +
       sel("mode", "Modo de lectura", [["learn", "Aprendizaje"], ["perform", "Actuación"], ["sing", "Cantante"]]) +
       chk("fit", "Ajustar la letra a la pantalla (tamaño automático)") +
@@ -681,12 +696,13 @@
       "<h2>Afinador</h2>" + '<label for="tuNamesSel">Nombres de las notas</label><select id="tuNamesSel">' +
       [["both", "Inglés y español (E · Mi)"], ["es", "Solo español (Mi)"], ["en", "Solo inglés (E)"]].map(function (o) {
         return '<option value="' + o[0] + '"' + (Tuner.names() === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
-      Tunos.settingsHTML() + '<h2>Mi código</h2><p>Tus notas en las partituras, favoritas, progreso y repertorios, iguales en el móvil, la tablet y el ordenador.</p><p><button type="button" id="syOpen" class="primary">' + (Sync.on() ? "Ver mi código" : "Crear o usar mi código") + "</button></p>" +
+      '<h2>Mi código</h2><p>Tus notas en las partituras, favoritas, progreso y repertorios, iguales en el móvil, la tablet y el ordenador.</p><p><button type="button" id="syOpen" class="primary">' + (Sync.on() ? "Ver mi código" : "Crear o usar mi código") + "</button></p>" +
       "<h2>Copia de seguridad</h2><p>Guarda tus ajustes, favoritas, progreso, repertorios y última canción para pasarlos a otro dispositivo.</p>" +
       '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
       '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
       '<p><button type="button" id="bkCopy">Preparar y copiar texto</button> <button type="button" id="bkPaste">Restaurar desde texto</button></p><p id="bkMsg" class="status" aria-live="polite"></p>' +
       Media.settingsHTML() +
+      '<h2>Versión</h2><p>TunApp ' + APPVER + '. Se actualiza sola al abrirla con conexión.</p><p><button type="button" id="updCheck">Buscar actualización</button></p><p id="updMsg" class="status" aria-live="polite"></p>' +
       "<h2>Sesión</h2><p>Perfil actual: <b>" + (SESSION.role === "admin" ? "administrador" : "usuario") + "</b>.</p>" +
       '<p><button type="button" id="logout" class="danger">Cerrar sesión en este dispositivo</button></p>' +
       '<p class="count">Al cerrar sesión se borra la clave guardada' + (SESSION.role === "admin" ? " y el permiso de GitHub de este dispositivo (hazlo en ordenadores compartidos)" : "") + '; tus favoritas y ajustes se conservan.</p>';
@@ -703,7 +719,8 @@
         $("setMsg").textContent = canPersist ? "Guardado." : "Aplicado (este navegador no permite guardar).";
       });
     });
-    $("syOpen").onclick = Sync.panel; Tunos.bindSettings();
+    $("syOpen").onclick = Sync.panel; Tunos.bindSettings(); Avisos.bindSettings(); Agenda.bindSettings();
+    $("updCheck").onclick = function () { checkUpdate(this, $("updMsg")); };
     $("tuNamesSel").onchange = function () { Tuner.setNames(this.value); $("setMsg").textContent = "Guardado."; };
     $("resetPrefs").onclick = function () { prefs = Object.assign({}, DEF); store.prefs = prefs; save(); applyGlobal(); renderHome(); $("setMsg").textContent = "Ajustes restablecidos. Favoritas, progreso y repertorios intactos."; };
     var msg = function (t, bad) { $("bkMsg").textContent = t; $("bkMsg").style.color = bad ? "#ff9aa0" : ""; };

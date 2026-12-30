@@ -3,7 +3,7 @@
  * - data/vault.json (cancionero cifrado): primero red, si no hay conexión, la última copia guardada.
  * - Nada de terceros: las llamadas a api.github.com y al almacenamiento de audios (Cloudflare) no se interceptan.
  */
-var VERSION = "app-2.6";
+var VERSION = "app-2.6.1";
 var SHELL = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/vault.js", "js/render.js", "js/media.js", "js/notas.js", "js/sync.js", "js/tunos.js", "js/songimport.js", "js/metro.js", "js/tuner.js", "js/help.js", "js/agenda.js", "js/avisos.js", "js/dictado.js", "js/app.js",
@@ -23,7 +23,8 @@ var DATA = "data-v1";
    está haciendo nada; si no, muestran el aviso). Las antiguas no contestan: se recargan para pasar a la versión nueva. */
 self.addEventListener("install", function (e) {
   e.waitUntil(Promise.all([
-    caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }),
+    // 2.6.1: siempre de la red; con la caché normal del navegador (GitHub Pages: 10 min) podían colarse archivos de la versión anterior
+    caches.open(VERSION).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); })); }),
     caches.open(DATA).then(function (c) { return c.add(new Request("data/vault.json", { cache: "no-cache" })); })   // cancionero cifrado, para la 1.ª vez sin conexión
   ]).then(function () { return self.skipWaiting(); }));
 });

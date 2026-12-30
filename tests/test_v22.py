@@ -102,12 +102,14 @@ with sync_playwright() as p:
     y_av = pa.evaluate("document.getElementById('avisos').getBoundingClientRect().top"); y_tu = pa.evaluate("document.getElementById('tunerSlot').getBoundingClientRect().top")
     check("los avisos salen antes que el afinador", y_av < y_tu, (y_av, y_tu))
     pa.click("#avOn"); pa.wait_for_timeout(2000)
-    check("activar: queda «Avisos activados en este móvil · Probar · Desactivar»", "Avisos activados" in pa.inner_text("#avBell") and pa.is_visible("#avTest"), pa.inner_text("#avBell"))
+    check("2.6.1: una vez activados, en el inicio no queda nada", pa.inner_text("#avBell").strip() == "", pa.inner_text("#avBell")); go(pa, "#/"); more(pa, "settings"); pa.wait_for_timeout(1000)
+    check("activar: queda «Avisos activados en este móvil · Probar · Desactivar»", "Avisos activados" in pa.inner_text("#avBellSet") and pa.is_visible("#avTest"), pa.inner_text("#avBellSet"))
     check("la suscripción usa la clave del servidor (65 bytes)", pa.evaluate("window.__subOpts") == 65, pa.evaluate("window.__subOpts"))
     pid_a = pa.evaluate("window.__myPushId()")
     GOT.clear(); pa.click("#avTest"); pa.wait_for_timeout(2000)
     r = received(pa, pid_a); msg = pa.evaluate("b=>window.__decrypt(b)", r[0]["body"]) if r else {}
     check("«Probar»: llega una notificación cifrada a este móvil y se descifra", len(r) == 1 and "funcionan" in msg.get("body", ""), msg)
+    go(pa, "#/inicio", 1500)
     # aviso solo en el tablón
     pa.click("#avNew"); pa.wait_for_timeout(400)
     check("formulario: texto, fecha (7 días) y casilla de notificación sin marcar", pa.is_visible("#avText") and not pa.is_checked("#avPush") and pa.input_value("#avExp") == ymd(datetime.date.today() + datetime.timedelta(days=7)), pa.input_value("#avExp"))
@@ -123,7 +125,7 @@ with sync_playwright() as p:
     check("un tuno ve el aviso, marcado «Nuevo»", "Recordad traer la capa" in t and pu.locator("#avisos .avnewtag").count() == 1, t[:120])
     check("un tuno no ve «+ Nuevo aviso» ni «Borrar»", pu.locator("#avNew").count() == 0 and pu.locator("#avisos [data-del]").count() == 0)
     pu.click("#avOn"); pu.wait_for_timeout(2000); pid_u = pu.evaluate("window.__myPushId()")
-    check("el tuno activa los avisos", "Avisos activados" in pu.inner_text("#avBell"))
+    check("el tuno activa los avisos", "Avisos activados" in pu.inner_text("#toast") and pu.inner_text("#avBell").strip() == "")
     go(pu, "#/", 800); go(pu, "#/inicio", 2000)
     check("al volver, el aviso ya no sale como «Nuevo»", pu.locator("#avisos .avnewtag").count() == 0)
 
@@ -198,8 +200,8 @@ with sync_playwright() as p:
     check("Administración › Estado: móviles con avisos y próximo recordatorio", "Móviles con los avisos activados: 2" in t and "Próximo recordatorio" in t, t[:200])
 
     # ------------------------------------------------ desactivar
-    go(pu, "#/inicio", 1500); pu.click("#avOff"); pu.wait_for_timeout(2000)
-    check("el tuno desactiva los avisos: vuelve a salir «Activar»", pu.is_visible("#avOn"))
+    go(pu, "#/"); more(pu, "settings"); pu.wait_for_timeout(1000); pu.click("#avOff"); pu.wait_for_timeout(2000)
+    check("el tuno desactiva los avisos: en Ajustes vuelve a salir «Activar»", pu.is_visible("#avBellSet #avOn")); go(pu, "#/inicio", 1500); check("…y en el inicio no se le vuelve a insistir", pu.locator("#avBell #avOn").count() == 0)
     j = pa.evaluate("Media.api('GET','/push/count','collab').then(r=>r.json())")
     check("…y el servidor deja de tenerlo", j["n"] == 1, j)
 
@@ -208,6 +210,7 @@ with sync_playwright() as p:
     t = pi.inner_text("#avisos")
     check("iPhone en Safari (sin instalar): explica cómo instalar para recibir avisos", "pantalla de inicio" in t and pi.locator("#avOn").count() == 0, t[:200])
     pi.screenshot(path=OUT + "/v22_iphone_safari.png")
+    pi.click("#avBell .avlater"); pi.wait_for_timeout(200); go(pi, "#/", 400); go(pi, "#/inicio", 1200); check("«Ahora no» quita la sugerencia del inicio", pi.inner_text("#avBell").strip() == "")
 
     # ------------------------------------------------ barra superior de la canción, nítida
     go(pa, "#/c/adelita", 2000)

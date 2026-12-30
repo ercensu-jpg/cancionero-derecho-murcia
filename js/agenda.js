@@ -374,7 +374,10 @@
   }
 
   /* ---------------------------------------------------------------- 2.3 · calendario del móvil */
-  function calBtn() { return X.media.enabled() ? '<p class="agcal"><button type="button" class="linkbtn" data-cal="1">📅 Suscribirme al calendario de la tuna</button></p>' : ""; }
+  /* 2.6.1 · El botón de suscribirse sale hasta que se usa (o se dice que ya está); después queda solo en Ajustes. */
+  var CALOK = "derechoMurcia.calendario";
+  function calDone(v) { try { if (v === undefined) return localStorage.getItem(CALOK) === "1"; localStorage.setItem(CALOK, "1"); } catch (e) { return false; } refresh(); return true; }
+  function calBtn() { return X.media.enabled() && !calDone() ? '<p class="agcal"><button type="button" class="linkbtn" data-cal="1">📅 Suscribirme al calendario de la tuna</button></p>' : ""; }
   function bindCal(host) { var b = host.querySelector("[data-cal]"); if (b) b.onclick = subscribe; }
   /* Lo que va al calendario suscrito (lo sube avisos.js): fecha, hora, lugar y nombre; ni descripción, ni comentarios, ni canciones. */
   function calendar(weeks) {
@@ -396,7 +399,9 @@
         '<p class="agshare"><button type="button" id="calCopy">Copiar el enlace</button> <a id="calGoogle" class="btnlink" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener noreferrer">Abrir Google Calendar</a></p>' +
         '<p class="count">Los calendarios se actualizan a su ritmo: el de Apple suele tardar horas y el de Google, un día o más. Para los cambios de última hora, activa los avisos en el inicio.</p>' +
         '<p class="count">El enlace es solo para la tuna: quien lo tenga ve fechas, horas, lugares y nombres de los eventos.</p>' +
-        '<p><button type="button" data-close>Cerrar</button></p>', function () {
+        (calDone() ? "" : '<p><button type="button" id="calYa">Ya estoy suscrito: no mostrarlo más</button></p>') + '<p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
+        $("calApple").addEventListener("click", function () { calDone(true); });
+        if ($("calYa")) $("calYa").onclick = function () { calDone(true); close(); X.toast("Hecho. Lo tienes siempre en ⋯ Más › Ajustes"); };
         $("calCopy").onclick = function () { copy(u).then(function () { X.toast("Enlace copiado"); }, function () { window.prompt("Copia el enlace:", u); }); };
       }, { wide: true });
     }).catch(calErr);
@@ -460,6 +465,8 @@
 
   window.Agenda = {
     init: function (ctx) { X = ctx; },
+    settingsHTML: function () { return X && X.media.enabled() ? '<h2>Calendario de la tuna</h2><p>Los ensayos y eventos en el calendario de tu móvil, con sus cambios.</p><p><button type="button" id="calSet">' + (calDone() ? "Ver la suscripción" : "Suscribirme al calendario") + "</button></p>" : ""; },
+    bindSettings: function () { if ($("calSet")) $("calSet").onclick = subscribe; },
     load: load, refresh: refresh, renderNext: renderNext,
     route: function (hash) {
       var m = /^#\/ev\/([\w-]+)$/.exec(hash);

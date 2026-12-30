@@ -9,6 +9,7 @@
 (function () {
   "use strict";
   var KEY = "derechoMurcia.avisos", SEEN = "derechoMurcia.avisosVistos", PKEY = "derechoMurcia.pushKey", PSUB = "derechoMurcia.pushSub", AD = "aviso";
+  var BNO = "derechoMurcia.avisosNo";
   var X = null, A = null, loading = null, lastFetch = 0, remBusy = false, remAgain = false, remDone = "", HORIZON_W = 16;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
@@ -124,18 +125,25 @@
     return reg().then(function (r) { return r && r.pushManager ? r.pushManager.getSubscription() : null; }).catch(function () { return null; });
   }
   function sendSub(s) { return X.media.api("PUT", "/push/sub", null, { sub: s.toJSON ? s.toJSON() : s }).then(function () { lsSet(PSUB, String(Date.now())); }); }
-  function bell() {
-    var b = $("avBell"); if (!b) return;
+  /* 2.6.1 · En el inicio solo se ofrece activarlos; una vez activados (o con «Ahora no»), todo queda en Ajustes. */
+  function bell() { bellIn($("avBell"), true); bellIn($("avBellSet"), false); }
+  function later(b) { var x = document.createElement("button"); x.type = "button"; x.className = "linkbtn avlater"; x.textContent = "Ahora no"; x.onclick = function () { lsSet(BNO, "1"); b.innerHTML = ""; X.toast("Puedes activarlos cuando quieras en ⋯ Más › Ajustes"); }; b.appendChild(x); }
+  function bellIn(b, home) {
+    if (!b) return;
+    if (home && lsGet(BNO)) { b.innerHTML = ""; }
     if (!supported()) {
-      b.innerHTML = isIOS() && !standalone() ? '<p class="avhint">🔔 Para recibir los avisos en el iPhone, instala TunApp en la pantalla de inicio (Compartir › «Añadir a pantalla de inicio») y ábrela desde allí.</p>' : "";
+      b.innerHTML = isIOS() && !standalone() ? '<p class="avhint">🔔 Para recibir los avisos en el iPhone, instala TunApp en la pantalla de inicio (Compartir › «Añadir a pantalla de inicio») y ábrela desde allí.</p>' : home ? "" : '<p class="avhint">Este navegador no admite avisos.</p>';
+      if (home && b.firstChild) { if (lsGet(BNO)) b.innerHTML = ""; else later(b); }
       return;
     }
-    if (Notification.permission === "denied") { b.innerHTML = '<p class="avhint">🔕 Los avisos están bloqueados en este ' + (isIOS() ? "iPhone. Para activarlos: Ajustes › Notificaciones › TunApp." : "navegador. Para activarlos, permite las notificaciones de esta web en los ajustes del navegador.") + "</p>"; return; }
+    if (Notification.permission === "denied") { b.innerHTML = '<p class="avhint">🔕 Los avisos están bloqueados en este ' + (isIOS() ? "iPhone. Para activarlos: Ajustes › Notificaciones › TunApp." : "navegador. Para activarlos, permite las notificaciones de esta web en los ajustes del navegador.") + "</p>"; if (home) { if (lsGet(BNO)) b.innerHTML = ""; else later(b); } return; }
     current().then(function (s) {
       if (!b.isConnected) return;   // el tablón se volvió a pintar mientras tanto
       var $ = function (id) { return b.querySelector("#" + id); };
       if (s && Notification.permission === "granted") {
-        b.innerHTML = '<p class="avon">🔔 Avisos activados en este móvil · <button type="button" id="avTest" class="linkbtn">Probar</button> · <button type="button" id="avOff" class="linkbtn">Desactivar</button></p>';
+        var last = +(lsGet(PSUB) || 0); if (home && Date.now() - last > 3 * 86400000) sendSub(s).catch(function () { /* luego */ });   // se vuelve a registrar de vez en cuando (por si el servidor la borró o el navegador la renovó)
+        if (home) { b.innerHTML = ""; return; }
+        b.innerHTML = '<p class="avon">🔔 Avisos activados en este móvil</p><p><button type="button" id="avTest">Probar</button> <button type="button" id="avOff">Desactivar</button></p>';
         $("avTest").onclick = function () {
           this.disabled = true;
           X.media.api("POST", "/push/test", null, { endpoint: s.endpoint }).then(function () { X.toast("Enviada una notificación de prueba: debería llegar en unos segundos"); }, function (e) {
@@ -145,23 +153,23 @@
         };
         $("avOff").onclick = function () {
           if (!window.confirm("¿Dejar de recibir los avisos en este móvil?")) return;
-          X.media.api("DELETE", "/push/sub", null, { endpoint: s.endpoint }).catch(function () { /* da igual */ }).then(function () { return s.unsubscribe(); }).then(function () { lsSet(PSUB, null); X.toast("Avisos desactivados en este móvil"); bell(); });
+          X.media.api("DELETE", "/push/sub", null, { endpoint: s.endpoint }).catch(function () { /* da igual */ }).then(function () { return s.unsubscribe(); }).then(function () { lsSet(PSUB, null); lsSet(BNO, "1"); X.toast("Avisos desactivados en este móvil"); bell(); });
         };
-        // se vuelve a registrar de vez en cuando (por si el servidor la borró o el navegador la renovó)
-        var last = +(lsGet(PSUB) || 0); if (Date.now() - last > 3 * 86400000) sendSub(s).catch(function () { /* luego */ });
         return;
       }
+      if (home && lsGet(BNO)) { b.innerHTML = ""; return; }
       serverKey().catch(function () { return null; }).then(function (k) {
         if (!b.isConnected) return;
         if (!k) { b.innerHTML = ""; return; }
         b.innerHTML = '<button type="button" id="avOn" class="avonbtn">🔔 Activar avisos en este móvil</button><p class="avhint">Te llegarán los avisos importantes y el recordatorio de cada ensayo o evento la víspera a las 19:00.</p>';
-        $("avOn").onclick = activate;
+        $("avOn").onclick = function () { activate(this); };
+        if (home) later(b);
       });
     });
   }
   /* Tiene que pedirse el permiso dentro del toque (el iPhone no lo deja de otra forma): primero el permiso, luego la suscripción. */
-  function activate() {
-    var btn = $("avOn"); if (btn) btn.disabled = true;
+  function activate(btn) {
+    if (btn) btn.disabled = true;
     var k = lsGet(PKEY);
     var ask = Notification.requestPermission();
     Promise.resolve(ask).then(function (perm) {
@@ -170,7 +178,7 @@
     }).then(function (r) {
       return r.pushManager.getSubscription().then(function (old) { return old || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(k) }); });
     }).then(sendSub).then(function () {
-      X.toast("🔔 Avisos activados en este móvil"); bell();
+      X.toast("🔔 Avisos activados. Para probarlos o quitarlos: ⋯ Más › Ajustes"); lsSet(BNO, null); bell();
     }, function (e) {
       if (btn) btn.disabled = false;
       if (e && e.kind === "perm") { X.toast("No se han activado: hace falta permitir las notificaciones"); bell(); }
@@ -239,6 +247,8 @@
 
   window.Avisos = {
     init: function (ctx) { X = ctx; },
+    settingsHTML: function () { return X && X.media.enabled() ? '<h2>Avisos en este móvil</h2><p>Los avisos importantes, los cambios de última hora y el recordatorio de cada ensayo o evento la víspera a las 19:00.</p><div id="avBellSet" class="avbell"></div>' : ""; },
+    bindSettings: function () { bellIn($("avBellSet"), false); },
     show: function () { draw(); load(); },
     load: load, agendaChanged: agendaChanged, adminInfo: adminInfo,
     reset: function () { A = null; lastFetch = 0; remDone = ""; },

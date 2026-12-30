@@ -129,7 +129,10 @@ with sync_playwright() as p:
     check("16 semanas de ensayos", 15 <= len(ens) <= 17, len(ens))
     check("no salen comentarios, descripción ni canciones", b"SECRETO" not in raw)
     check("enlace equivocado: 404", get(url.replace("/cal/", "/cal/")[:-6] + "00.ics")[0] in (404, 401))
-    pu.click("[data-close]"); pu.wait_for_timeout(300)
+    pu.click("#calYa"); pu.wait_for_timeout(400); n0 = pu.locator("#nextEv [data-cal]").count(); go(pu, "#/ensayos", 1000)
+    check("2.6.1: «Ya estoy suscrito» lo quita del inicio y de las listas", n0 == 0 and pu.locator("#agBody [data-cal]").count() == 0)
+    go(pu, "#/"); more(pu, "settings"); pu.click("#calSet"); pu.wait_for_timeout(1000); check("…y queda en Ajustes", pu.is_visible("#calApple") and pu.locator("#calYa").count() == 0); pu.click("[data-close]")
+    pu.click("#updCheck"); pu.wait_for_timeout(2500); check("Ajustes › «Buscar actualización»", "última versión" in pu.inner_text("#updMsg"), pu.inner_text("#updMsg")); pu.locator("#panel").screenshot(path=OUT + "/v261_ajustes.png")
 
     # cambio de hora de un ensayo -> pregunta y notifica
     k0 = ens[1]; dd = k0[2:]

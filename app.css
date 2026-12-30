@@ -934,3 +934,13 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 #overlay .ovlink{background:#fff;color:#8a1c22;border:1px solid #c9a3a5}
 #overlay #moIn{font-size:20px;text-align:center;width:100%;max-width:300px;min-height:48px}
 @media (max-width:370px){.asisb button{padding:0 8px;font-size:12px}}
+
+/* 2.6.1 · iPhone con la app instalada: iOS 26 difumina unos 100 puntos por arriba. En las instalaciones antiguas se baja un poco lo
+   de arriba en el inicio y la agenda; en las nuevas (barra de estado «default») una franja fija e invisible evita el difuminado. */
+.avlater{display:block;margin:4px auto 0}
+@supports (-webkit-touch-callout:none){@media (display-mode:standalone){
+  :root{--sat2:min(30px,env(safe-area-inset-top,0px))}
+  .start{padding-top:calc(16px + var(--sat) + var(--sat2))}
+  .agback,.aghelp{top:calc(14px + var(--sat) + var(--sat2))}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:11px;background:#080808;-webkit-background-clip:text;background-clip:text;pointer-events:none;z-index:2147483000}
+}}
