@@ -52,7 +52,7 @@
       return tx("readwrite", function (s) { return count(d) ? s.put(d) : s.delete(id); });
     })).catch(function () { X.toast("No se han podido guardar las notas en este dispositivo"); });
   }
-  function touch(id) { var d = load.now[id]; d.updated = Date.now(); if (meta.id === id) { d.song = meta.song; d.title = meta.title; } dirty[id] = 1; clearTimeout(saveT); saveT = setTimeout(flush, 250); }
+  function touch(id) { var d = load.now[id]; d.updated = Date.now(); if (meta.id === id) { d.song = meta.song; d.title = meta.title; } dirty[id] = 1; clearTimeout(saveT); saveT = setTimeout(flush, 250); if (window.Sync) Sync.changed(); }
   function count(d) { return Object.keys((d && d.pages) || {}).reduce(function (n, k) { return n + d.pages[k].length; }, 0); }
 
   /* ---------------------------------------------------------------- trazo → curva (igual en pantalla y al imprimir) */
@@ -235,7 +235,7 @@
       if (a.t) P.tool = a.t; if (a.c) P.col[P.tool] = +a.c; if (a.z) P.size[P.tool] = +a.z; if (a.s) P.stamp = a.s;
       if (a.a === "u") step(undo, redo); if (a.a === "r") step(redo, undo);
       if (a.a === "d") { P.finger = !fingerDraws(); X.toast(P.finger ? "El dedo escribe; mueve la página con dos dedos" : "El dedo mueve la página; escribe con el lápiz"); }
-      if (a.a === "ok") return stop();
+      if (a.a === "ok") { stop(); if (!P.told && !Sync.on() && Object.keys((load.now[doc] || { pages: {} }).pages).length) { P.told = true; savePref(); X.toast("Guardado en este dispositivo. Para verlo también en los demás: ⋯ › «Mis notas…»"); } return; }
       savePref(); modes();
     };
   }
@@ -271,8 +271,11 @@
   /* ---------------------------------------------------------------- «Mis notas»: ver u ocultar, copia y paso a otro dispositivo */
   function clean(o) {   // solo se acepta lo que la app sabe dibujar
     if (!o || o.format !== "tunapp-notas" || !Array.isArray(o.docs)) return null;
+    return o.docs.map(cleanDoc).filter(function (d) { return d && count(d); });
+  }
+  function cleanDoc(d0) {
     var num = function (v) { return typeof v === "number" && isFinite(v) && Math.abs(v) < 20000; }, okS = STAMPS.map(function (s) { return s[0]; });
-    return o.docs.filter(function (d) { return d && typeof d.id === "string" && /^[a-z0-9]{4,40}$/i.test(d.id) && d.pages && typeof d.pages === "object"; }).map(function (d) {
+    return [d0].filter(function (d) { return d && typeof d.id === "string" && /^[a-z0-9]{4,40}$/i.test(d.id) && d.pages && typeof d.pages === "object"; }).map(function (d) {
       var pages = {};
       Object.keys(d.pages).forEach(function (n) {
         if (!/^\d{1,4}$/.test(n) || !Array.isArray(d.pages[n])) return;
@@ -283,7 +286,7 @@
         if (l.length) pages[n] = l;
       });
       return { id: d.id, song: String(d.song || "").slice(0, 200), title: String(d.title || "").slice(0, 200), updated: +d.updated || Date.now(), pages: pages };
-    }).filter(count);
+    })[0] || null;
   }
   function exportAll() {
     return flush().then(function () { return tx("readonly", function (s) { return s.getAll(); }); }).then(function (l) {
@@ -304,7 +307,7 @@
           var have = {}; (mine.pages[n] || []).forEach(function (it) { have[it.i] = 1; });
           var nw = d.pages[n].filter(function (it) { return !have[it.i]; }); added += nw.length; if (nw.length) mine.pages[n] = (mine.pages[n] || []).concat(nw);
         });
-        mine.song = mine.song || d.song; mine.title = mine.title || d.title; mine.updated = Date.now(); dirty[d.id] = 1;
+        mine.song = mine.song || d.song; mine.title = mine.title || d.title; mine.updated = Date.now(); dirty[d.id] = 1; if (window.Sync) Sync.changed();
       });
     })); }).then(flush).then(function () { drawAll(); return { docs: l.length, added: added }; });
   }
@@ -312,16 +315,18 @@
     var go = m ? load(m.id) : Promise.resolve(null);
     go.then(function (d) {
       var n = d ? count(d) : 0;
-      X.overlay('<h2 id="ovTitle">Mis notas</h2><p>Tus notas <b>solo las ves tú</b> y se guardan <b>en este dispositivo</b>.</p>' +
+      X.overlay('<h2 id="ovTitle">Mis notas</h2><p>Tus notas <b>solo las ves tú</b>' + (Sync.on() ? " y se guardan <b>con tu código</b>, iguales en todos tus dispositivos." : ", y ahora se guardan <b>solo en este dispositivo</b>.") + "</p>" +
+        '<p><button type="button" id="ntSync">' + (Sync.on() ? "Mi código" : "Tenerlas en todos mis dispositivos") + "</button></p>" +
         '<p><button type="button" id="ntHide">' + (P.hide ? "Mostrar mis notas" : "Ocultar mis notas") + "</button></p>" +
-        "<h3>Copia y paso a otro dispositivo</h3>" + '<p class="count">Si borras la app o cambias de tablet sin una copia, las notas se pierden. Guarda la copia y cárgala en el otro dispositivo desde aquí mismo: se añade a lo que ya haya, sin borrar nada.</p>' +
+        "<h3>Copia en un archivo</h3>" + '<p class="count">' + (Sync.on() ? "Por si quieres guardar una copia aparte." : "Si no usas código y borras la app o cambias de tablet, las notas se pierden.") + " Al cargar una copia, se añade a lo que ya haya, sin borrar nada.</p>" +
         '<p><button type="button" id="ntExp">Guardar una copia</button> <button type="button" id="ntImp">Cargar una copia</button><input type="file" id="ntFile" accept=".json,application/json" hidden></p>' +
         (n ? '<p><button type="button" id="ntDel">Borrar mis notas de esta partitura (' + n + ")</button></p>" : "") + '<p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
         $("ntHide").onclick = function () { P.hide = !P.hide; savePref(); drawAll(); close(); X.toast(P.hide ? "Notas ocultas" : "Notas a la vista"); };
+        $("ntSync").onclick = Sync.panel;
         $("ntExp").onclick = exportAll;
         $("ntImp").onclick = function () { $("ntFile").click(); };
         $("ntFile").onchange = function () { var f = this.files[0]; if (!f) return; if (f.size > 5e7) { X.toast("El archivo es demasiado grande"); return; } f.text().then(importText).then(function (r) { close(); X.toast(r.added ? "Notas cargadas: " + r.added + " en " + r.docs + (r.docs === 1 ? " partitura" : " partituras") : "Ya tenías todas esas notas"); }, function (e) { X.toast(e.message || "No se pudo cargar la copia"); }); };
-        if ($("ntDel")) $("ntDel").onclick = function () { if (!window.confirm("¿Borrar todas tus notas de esta partitura? No se puede deshacer.")) return; d.pages = {}; undo = []; redo = []; dirty[m.id] = 1; flush().then(function () { drawAll(); close(); X.toast("Notas borradas"); }); };
+        if ($("ntDel")) $("ntDel").onclick = function () { if (!window.confirm("¿Borrar todas tus notas de esta partitura? No se puede deshacer.")) return; d.pages = {}; undo = []; redo = []; dirty[m.id] = 1; if (window.Sync) Sync.changed(); flush().then(function () { drawAll(); close(); X.toast("Notas borradas"); }); };
       }, { wide: true });
     });
   }
@@ -332,7 +337,23 @@
     return false;
   }
 
+  /* 2.5 · Lo que usa sync.js para llevar las notas a los demás dispositivos. */
+  function ready() {   // carga en memoria todo lo que hay guardado
+    return flush().then(function () { return tx("readonly", function (s) { return s.getAll(); }); }).catch(function () { return []; }).then(function (l) { return Promise.all((l || []).map(function (d) { return load(d.id); })); });
+  }
+  function apply(id, d) {
+    var put = function (m) {
+      if (on && doc === id && JSON.stringify(m.pages) !== JSON.stringify(d.pages)) { undo = []; redo = []; }   // deshacer volvería a una versión sin lo que acaba de llegar
+      m.pages = JSON.parse(JSON.stringify(d.pages)); m.song = m.song || d.song; m.title = m.title || d.title; m.updated = Date.now(); dirty[id] = 1; flush(); drawAll(); if (on) buttons();
+    };
+    if (!load.now[id]) { load.now[id] = { id: id, song: "", title: "", pages: {} }; DOCS[id] = Promise.resolve(load.now[id]); }
+    put(load.now[id]);
+  }
+
   window.Notas = {
+    ready: ready, apply: apply, ids: function () { return Object.keys(load.now).filter(function (i) { return count(load.now[i]); }); },
+    data: function (id) { if (cur && doc === id) return null; var d = load.now[id]; return d ? { id: id, song: d.song, title: d.title, pages: d.pages } : { id: id, song: "", title: "", pages: {} }; },
+    cleanOne: function (d) { return cleanDoc(d) || { id: "", song: "", title: "", pages: {} }; },
     init: function (ctx) {
       X = ctx; host = $("stDocHost"); build();
       host.addEventListener("pointerdown", down); host.addEventListener("pointermove", move); host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);

@@ -21,6 +21,8 @@
  *                 sys/vapid.json (claves de las notificaciones, generadas aquí; la privada no sale de Cloudflare)
  *                 sys/cal.json (enlace secreto del calendario)  ·  sys/cal-data.json (6: fecha, hora, lugar y nombre de los ensayos
  *                 y eventos, EN CLARO, para el calendario suscrito)  ·  sys/cambios.json (cuándo se avisó de cambios: límite diario)
+ *                 sync/<huella>/<cosa> (7: «Mi código»: notas, favoritas y repertorios de cada uno, cifrados con SU código; ni la
+ *                 huella ni el contenido dicen de quién son, y aquí no se pueden leer)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
  */
@@ -32,7 +34,7 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 20;
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "6";
+const VERSION = "7";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -64,6 +66,7 @@ function cors(env, req) {
     "Access-Control-Allow-Origin": ok.includes(o) ? o : ok[0] || "null",
     "Access-Control-Allow-Methods": "GET,PUT,POST,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Meta,X-Replace",
+    "Access-Control-Expose-Headers": "X-V",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -202,6 +205,7 @@ async function reminders(env, now) {
   return res;
 }
 /* ---------------------------------------------------------------- calendario suscrito (6) */
+const SYNC_ONE = 2 * MB + 4096, SYNC_ALL = 25 * MB, SYNC_KEYS = 400, SYNC_CODES = 900;   // «Mi código» (7)
 const CAL_MAX = 600, CHANGE_DAY = 20, YEAR = 366 * 86400000;
 function newToken() { return [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 async function calLink(env) {
@@ -384,6 +388,35 @@ export default {
             await putJSON(env, "sys/cal-data.json", { av: b.av, updated: Date.now(), items: keep.concat(cal) });
           }
           return json({ ok: true, n: items.length }, 200, H);
+        }
+        return fail(405, "método", H);
+      }
+      // 7 · «Mi código»: cada cosa se guarda con versión (etag); para escribir hay que partir de la última (base) o da 409.
+      const sm = /^\/sync\/([0-9a-f]{64})(?:\/(u|n-[A-Za-z0-9]{4,40}))?$/.exec(p);
+      if (sm) {
+        const pre = "sync/" + (await sha("sync" + sm[1])) + "/", all = async () => { let o = [], c; do { const l = await env.BUCKET.list({ prefix: pre, cursor: c }); o = o.concat(l.objects); c = l.truncated ? l.cursor : undefined; } while (c); return o; };
+        if (!sm[2]) {
+          if (req.method === "GET") { const keys = {}; (await all()).forEach((o) => { keys[o.key.slice(pre.length)] = o.etag; }); return json({ keys }, 200, H); }
+          if (req.method === "DELETE") { const l = await all(); if (l.length) await env.BUCKET.delete(l.map((o) => o.key)); return json({ ok: true, n: l.length }, 200, H); }
+          return fail(405, "método", H);
+        }
+        const key = pre + sm[2];
+        if (req.method === "GET") {
+          const o = await env.BUCKET.get(key); if (!o) return fail(404, "no existe", H);
+          return new Response(o.body, { headers: Object.assign({ "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-V": o.etag }, H) });
+        }
+        if (req.method === "PUT") {
+          if (+(req.headers.get("Content-Length") || 0) > SYNC_ONE) return fail(413, "tamaño", H);
+          const body = await req.arrayBuffer(), base = url.searchParams.get("base") || "";
+          if (body.byteLength > SYNC_ONE) return fail(413, "tamaño", H);
+          if (body.byteLength < 28 || !/^[0-9a-f]{0,64}$/.test(base)) return fail(400, "datos", H);
+          if (!base) {
+            const l = await all();
+            if (l.length >= SYNC_KEYS || l.reduce((n, o) => n + o.size, 0) + body.byteLength > SYNC_ALL) return fail(507, "lleno", H);
+            if (!l.length) { const d = await env.BUCKET.list({ prefix: "sync/", delimiter: "/" }); if (d.delimitedPrefixes.length >= SYNC_CODES) return fail(507, "lleno", H); }
+          }
+          const o = await env.BUCKET.put(key, body, { onlyIf: base ? { etagMatches: base } : { etagDoesNotMatch: "*" } });
+          return o ? json({ v: o.etag }, 200, H) : fail(409, "conflicto", H);
         }
         return fail(405, "método", H);
       }

@@ -266,6 +266,7 @@
 
   function showDoc(id, quiet) {
     curDoc = id;
+    if (id !== "guitar" && !quiet && window.Sync) Sync.run(false);   // 2.5: al abrir una partitura, traer mis notas
     var host = el("stDocHost"), nd = (IDX || []).filter(function (x) { return x.id === id; })[0], can = !!nd && (/pdf/.test(nd.mime) || /^image\//.test(nd.mime));
     if (Notas.doc() !== id) Notas.stop();   // 2.4: al cambiar de partitura se deja de anotar
     el("ntBtn").hidden = !can; el("stNotes").hidden = !can;

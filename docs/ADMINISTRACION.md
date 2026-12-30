@@ -222,3 +222,13 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Al imprimir** la partitura salen las notas, salvo que estén ocultas.
 - Si se borra y se vuelve a subir un archivo, es otro documento: las notas del anterior no pasan al nuevo.
 - Prueba: `tests/test_v24.py` (42; necesita `DM_FILES`).
+
+## Versión 2.5 («Mi código»: lo mismo en todos los dispositivos)
+
+- **`js/sync.js`:** cada tuno crea un código de 16 caracteres (75 bits al azar + uno de control) en ⋯ Más › Ajustes o en «Mis notas…» y lo pone en sus otros dispositivos, escribiéndolo o con el QR (lector dentro de la app; `vendor/qr/`: qrcode-generator, MIT, y jsQR, Apache 2.0). Sin cuentas ni nombres.
+- **Qué viaja:** notas de las partituras, favoritas, progreso y repertorios propios. No viajan los ajustes de lectura.
+- **Servidor (Worker 7):** `sync/<huella>/u` y `sync/<huella>/n-<documento>` en R2, cifrado con una clave que sale del código (PBKDF2, AES-GCM). Ni el administrador ni Cloudflare pueden leerlo ni recuperarlo. Escritura con versión (etag): si otro dispositivo guardó antes, 409 y se vuelve a unir. Hay que haber entrado en la app. Límites: 2 MB por partitura, 25 MB y 400 objetos por código, 900 códigos.
+- **Unión:** a tres bandas contra la última versión acordada (IndexedDB `tunapp-sync`). Lo borrado en un sitio se borra en los demás, salvo que allí se haya cambiado.
+- **Cuándo:** al abrir la app o volver a ella, al abrir una partitura (como mucho cada 15 s), a los 5 s de un cambio y al recuperar la conexión.
+- **«Borrar mi copia de internet»:** el código deja de valer; cada dispositivo conserva lo suyo.
+- Prueba: `tests/test_v25.py` (36; necesita `DM_FILES` y ffmpeg).

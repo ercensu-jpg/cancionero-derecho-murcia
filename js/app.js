@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.4";
+  var APPVER = "2.5";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -132,6 +132,9 @@
   function save() {
     if (!canPersist) return;
     if (!lsSet(KEY, JSON.stringify({ v: 3, prefs: prefs, fav: store.fav, status: store.status, sets: store.sets, last: store.last }))) { canPersist = false; $("persistWarn").hidden = false; }
+    var u = JSON.stringify([store.fav, store.status, store.sets]);   // solo si cambia algo que viaja (no por abrir una canción)
+    if (window.Sync && !save.quiet && save.u !== undefined && save.u !== u) Sync.changed();
+    save.u = u;
   }
 
   /* ------------------------------------------------------------ utilidades UI */
@@ -302,6 +305,7 @@
     C = content; buildIndex();
     store = loadStore(); prefs = store.prefs;
     if (!canPersist) $("persistWarn").hidden = false;
+    save.u = JSON.stringify([store.fav, store.status, store.sets]);
     if (store.migrated) save();
     tab = prefs.home;
     document.body.classList.remove("locked"); $("app").hidden = false;
@@ -315,8 +319,10 @@
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); },
         onData: function () { if (window.Avisos) Avisos.agendaChanged(); if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } } });
       Avisos.init({ media: Media, toast: toast, overlay: overlay });
+      Sync.init({ media: Media, toast: toast, overlay: overlay, ready: function () { return !!SESSION && !!C; }, user: { get: userData, set: userApply } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
+    setTimeout(function () { Sync.run(true); }, 1500);
     restoreDraft();
     loadExtra(false);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
@@ -673,6 +679,7 @@
       "<h2>Afinador</h2>" + '<label for="tuNamesSel">Nombres de las notas</label><select id="tuNamesSel">' +
       [["both", "Inglés y español (E · Mi)"], ["es", "Solo español (Mi)"], ["en", "Solo inglés (E)"]].map(function (o) {
         return '<option value="' + o[0] + '"' + (Tuner.names() === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
+      '<h2>Mi código</h2><p>Tus notas en las partituras, favoritas, progreso y repertorios, iguales en el móvil, la tablet y el ordenador.</p><p><button type="button" id="syOpen" class="primary">' + (Sync.on() ? "Ver mi código" : "Crear o usar mi código") + "</button></p>" +
       "<h2>Copia de seguridad</h2><p>Guarda tus ajustes, favoritas, progreso, repertorios y última canción para pasarlos a otro dispositivo.</p>" +
       '<p><button type="button" id="bkExp" class="primary">Exportar archivo</button> <button type="button" id="bkImpBtn">Importar archivo</button><input id="bkFile" type="file" accept=".json,application/json,text/plain" hidden></p>' +
       '<label for="bkText">Alternativa: copiar y pegar el texto</label><textarea id="bkText" rows="5" spellcheck="false" placeholder="Pega aquí una copia para restaurarla"></textarea>' +
@@ -694,6 +701,7 @@
         $("setMsg").textContent = canPersist ? "Guardado." : "Aplicado (este navegador no permite guardar).";
       });
     });
+    $("syOpen").onclick = Sync.panel;
     $("tuNamesSel").onchange = function () { Tuner.setNames(this.value); $("setMsg").textContent = "Guardado."; };
     $("resetPrefs").onclick = function () { prefs = Object.assign({}, DEF); store.prefs = prefs; save(); applyGlobal(); renderHome(); $("setMsg").textContent = "Ajustes restablecidos. Favoritas, progreso y repertorios intactos."; };
     var msg = function (t, bad) { $("bkMsg").textContent = t; $("bkMsg").style.color = bad ? "#ff9aa0" : ""; };
@@ -737,6 +745,28 @@
     if (!window.confirm("¿Sustituir tus datos actuales por esta copia?\n\n" + sum)) { msg("Importación cancelada."); return false; }
     delete c._rep; store = c; prefs = c.prefs; save(); applyGlobal(); renderHome(); msg("Copia restaurada: " + sum + ".");
     return true;
+  }
+
+  /* 2.5 · «Mi código»: favoritas, progreso y repertorios. Si otro dispositivo tiene canciones que este aún no conoce (cancionero
+     sin actualizar), se conservan en lo que se envía para no borrarlas allí. */
+  function userData(base) {
+    var u = { fav: store.fav.slice(), status: {}, sets: store.sets.map(function (s) { return { name: s.name, items: s.items.slice() }; }) }, no = function (x) { return !BY[x]; };
+    var st = Object.assign({}, store.status);
+    if (base) {
+      base.fav.forEach(function (x) { if (no(x) && u.fav.indexOf(x) < 0) u.fav.push(x); });
+      Object.keys(base.status).forEach(function (k) { if (no(k)) st[k] = base.status[k]; });
+      base.sets.forEach(function (b) { var s = u.sets.filter(function (x) { return x.name === b.name; })[0]; if (s) b.items.forEach(function (x, i) { if (no(x) && s.items.indexOf(x) < 0) s.items.splice(i, 0, x); }); });
+      if (JSON.stringify(u.fav.slice().sort()) === JSON.stringify(base.fav.slice().sort()) && base.fav.some(no)) u.fav = base.fav.slice();
+    }
+    Object.keys(st).sort().forEach(function (k) { u.status[k] = st[k]; });
+    return u;
+  }
+  function userApply(d) {
+    var c = cleanData({ fav: d.fav, status: d.status, sets: d.sets }, false);
+    store.fav = c.fav; store.status = c.status; store.sets = c.sets;
+    save.quiet = true; save(); save.quiet = false;
+    if (current) { var f = store.fav.indexOf(current) >= 0; $("fav").setAttribute("aria-pressed", f ? "true" : "false"); $("fav").firstChild.textContent = f ? "★" : "☆"; $("status").value = String(store.status[current] || 0); }
+    else if (!$("home").hidden && ["settings", "admin", "help", "suggest"].indexOf(tab) < 0) { var a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) renderHome(); }
   }
 
   /* ------------------------------------------------------------ administración */
