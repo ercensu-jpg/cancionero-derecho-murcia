@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.3";
+  var APPVER = "2.4";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -307,7 +307,7 @@
     document.body.classList.remove("locked"); $("app").hidden = false;
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
-      overlay: overlay, toast: toast, esc: esc, printNow: printNow, askPassword: askPassword,
+      overlay: overlay, toast: toast, esc: esc, download: download, printNow: printNow, askPassword: askPassword,
       checkAdmin: function (pw) { return Vault.unlock(VAULT, pw).then(function (u) { return u.role === "admin"; }, function () { return false; }); }, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
@@ -357,6 +357,7 @@
     if (Array.prototype.some.call(document.querySelectorAll("audio,video"), function (a) { return !a.paused; })) return true;
     try { if (window.Tuner && Tuner._state().listening) return true; } catch (e) {}
     try { if (window.Metro && Metro._state().on) return true; } catch (e) {}
+    if (window.Notas && Notas.active()) return true;
     var a = document.activeElement;
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "q" && a.value) return true;
     if (document.body.classList.contains("printing")) return true;

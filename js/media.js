@@ -266,7 +266,9 @@
 
   function showDoc(id, quiet) {
     curDoc = id;
-    var host = el("stDocHost");
+    var host = el("stDocHost"), nd = (IDX || []).filter(function (x) { return x.id === id; })[0], can = !!nd && (/pdf/.test(nd.mime) || /^image\//.test(nd.mime));
+    if (Notas.doc() !== id) Notas.stop();   // 2.4: al cambiar de partitura se deja de anotar
+    el("ntBtn").hidden = !can; el("stNotes").hidden = !can;
     staves = [];
     if (id === "guitar") { el("host").hidden = false; host.hidden = true; host.innerHTML = ""; zoomButtons(); if (!quiet) { stSet(song, { doc: "guitar", inst: "Guitarra" }); X.layout(); } return; }
     var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return showDoc("guitar");
@@ -278,7 +280,7 @@
       if (/pdf/.test(m.mime)) return renderPDF(u, host, id);
       if (/^image\//.test(m.mime)) {
         host.innerHTML = '<div class="stpage"><img alt="' + X.esc(m.title) + '" src="' + u + '"></div>';
-        var im = host.querySelector("img"); im.onload = function () { applyZoom(true); findStaves(im); };
+        var im = host.querySelector("img"); im.onload = function () { applyZoom(true); findStaves(im); Notas.page(im, id, 1); };
         return;
       }
       host.innerHTML = '<div class="stother"><p><b>' + X.esc(m.title) + "</b></p><p>" + X.esc(m.desc || "") + '</p><p>Este formato no se puede ver dentro de la app.</p><p><a class="btnlink" download="' + X.esc(m.name || m.title) + '" href="' + u + '">Descargar «' + X.esc(m.name || m.title) + "»</a></p></div>";
@@ -291,7 +293,14 @@
     if (!/pdf/.test(m.mime) && !/^image\//.test(m.mime)) { X.toast("Este archivo no se puede imprimir desde la app"); return; }
     X.toast("Preparando la partitura para imprimir…");
     fileURL(m).then(function (u) {
-      if (/^image\//.test(m.mime)) return ['<div class="ppage"><img alt="" src="' + u + '"></div>'];
+      if (/^image\//.test(m.mime)) return Notas.has(m.id).then(function (h) {
+        if (!h) return ['<div class="ppage"><img alt="" src="' + u + '"></div>'];
+        return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = u; }).then(function (im) {
+          var k = Math.min(1, 2400 / im.naturalWidth), cv = document.createElement("canvas"); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+          var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+          return Notas.paint(cx, m.id, 1, cv.width).then(function () { return ['<div class="ppage"><img alt="" src="' + cv.toDataURL("image/jpeg", 0.92) + '"></div>']; });
+        });
+      });
       var base = new URL("vendor/pdfjs/", document.baseURI).href;
       return pdfjs().then(function (lib) {
         if (!pdfDocs[m.id]) pdfDocs[m.id] = fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
@@ -306,7 +315,7 @@
             var vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(2.5, 1800 / vp0.width) });
             var cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
             var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
-            return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () {
+            return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () { return Notas.paint(cx, m.id, n, cv.width); }).then(function () {
               out.push('<div class="ppage"><img alt="Página ' + n + '" src="' + cv.toDataURL("image/jpeg", 0.92) + '"></div>'); n++; return next();
             });
           });
@@ -344,7 +353,7 @@
           var vp = pg.getViewport({ scale: scale * px });
           var cv = document.createElement("canvas"); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
           cv.style.width = Math.floor(width) + "px"; cv.setAttribute("aria-label", "Página " + n + " de " + doc.numPages);
-          var wrap = document.createElement("div"); wrap.className = "stpage"; wrap.appendChild(cv); host.appendChild(wrap);
+          var wrap = document.createElement("div"); wrap.className = "stpage"; wrap.appendChild(cv); host.appendChild(wrap); Notas.page(cv, id, n);
           n++;
           if (n === 2) pageAspect = vp0.height / vp0.width;
           return pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise.then(function () { findStaves(cv); return next(); });
@@ -377,7 +386,7 @@
     if (!quiet) stSet(song, { zoom: zoom });
   }
   function visArea() {
-    var top = full.on ? 0 : el("reader").querySelector(".rbar").getBoundingClientRect().bottom, bot = window.innerHeight;
+    var top = Notas.active() ? el("ntBar").getBoundingClientRect().bottom : full.on ? 0 : el("reader").querySelector(".rbar").getBoundingClientRect().bottom, bot = window.innerHeight;
     var dk = el("dock").getBoundingClientRect(); if (dk.height && !el("reader").classList.contains("pside")) bot = Math.min(bot, dk.top);
     return { top: Math.max(0, top), bot: bot };
   }
@@ -456,7 +465,7 @@
       el(id).addEventListener("pointerdown", function (e) { sx = e.clientX; sy = e.clientY; moved = false; });
       el(id).addEventListener("pointermove", function (e) { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 12) moved = true; });
       el(id).addEventListener("click", function (e) {
-        if (!on || !tapTurnOn() || moved || e.target.closest("a,button,select,input")) return;
+        if (!on || !tapTurnOn() || moved || Notas.blocks(e) || e.target.closest("a,button,select,input")) return;
         var v = visArea(), f = (e.clientY - v.top) / (v.bot - v.top);
         if (f > 0.66) turn(1); else if (f < 0.33) turn(-1);
       });
@@ -511,7 +520,7 @@
   function bars(show) { document.body.classList.toggle("lshide", !show); }
   function onScroll() {
     var y = window.scrollY || 0, dy = y - lastY; lastY = y;
-    if (!on || !phoneLand() || el("reader").hidden) { bars(true); return; }
+    if (!on || !phoneLand() || el("reader").hidden || Notas.active()) { bars(true); return; }
     if (y < 40 || dy < -10) bars(true);
     else if (dy > 10 && !el("player").classList.contains("open") && el("stMenu").hidden && el("rmenu").hidden) bars(false);
   }
@@ -685,6 +694,14 @@
     el("stMetro").onclick = function () { menu(false); window.Metro.open(); };
     el("stTuner").onclick = function () { menu(false); window.Tuner.open(); };
     el("stPrint").onclick = function () { menu(false); printDoc(); };
+    Notas.init({ toast: X.toast, overlay: X.overlay, esc: X.esc, download: X.download, onStop: function () { el("ntBtn").setAttribute("aria-pressed", "false"); } });
+    var docMeta = function () { var m = (IDX || []).filter(function (x) { return x.id === curDoc; })[0]; return m ? { id: m.id, title: m.title, song: song } : null; };
+    el("ntBtn").onclick = function () {
+      if (Notas.active()) { Notas.stop(); return; }
+      var m = docMeta(); if (!m) return;
+      menu(false); bars(true); playerOpen(false); Notas.start(m); el("ntBtn").setAttribute("aria-pressed", "true");
+    };
+    el("stNotes").onclick = function () { menu(false); Notas.panel(docMeta()); };
     el("stFitPage").onclick = function () { menu(false); fitPage(); };
     el("stFitWidth").onclick = function () { menu(false); fitWidth(); };
     el("stFull").onclick = function () { menu(false); full(true); };
@@ -710,6 +727,7 @@
   function remember() { if (song && curAudio && audio && audio.duration) stSet(song, { audio: curAudio, t: Math.round(audio.currentTime) }); }
   /* Teclado (ordenador): espacio = reproducir/pausa, ← → = 10 s, A / B / L = pasaje. */
   function key(e) {
+    if (on && Notas.key(e)) return true;
     if (on && (e.key === "PageDown" || e.key === "ArrowDown")) { e.preventDefault(); turn(1); return true; }
     if (on && (e.key === "PageUp" || e.key === "ArrowUp")) { e.preventDefault(); turn(-1); return true; }
     if (on && e.key === "Escape" && full.on) { full(false); return true; }

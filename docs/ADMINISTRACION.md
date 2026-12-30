@@ -213,3 +213,12 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **«Guardar en mi calendario»:** evento suelto, `.ics` del servidor (Apple, Outlook) o enlace de Google Calendar. No se actualiza solo.
 - **«Cancelar este evento»** para eventos (antes solo se podían cancelar ensayos).
 - Prueba: `tests/test_v23.py` (34; necesita `pip install icalendar`).
+
+## Versión 2.4 (notas personales en las partituras)
+
+- **`js/notas.js`:** capa SVG sobre cada página del modo estudio (PDF o imagen); el archivo original no se toca. Coordenadas relativas al ancho de la página (0–1000). El trazo en curso se pinta en un lienzo aparte (`.ntlive`) y al soltar pasa al SVG.
+- **Lápiz, dedo y palma:** lápiz óptico y ratón escriben siempre. Al detectar un lápiz, el dedo pasa a mover la página (`prefs.pen`); el botón del dedo lo cambia (`prefs.finger`). Con el lápiz apoyado o cerca (600 ms) los toques se ignoran. Goma del Surface Pen y botón lateral: borran.
+- **Guardado:** solo en el dispositivo, sin cifrar (IndexedDB `tunapp-notas`, un registro por documento con el id del archivo del servidor). No se envía nada. Copia en ⋯ › «Mis notas…» (`tunapp-notas`, JSON): al cargarla se une a lo que haya, sin borrar. La copia de Ajustes no las incluye.
+- **Al imprimir** la partitura salen las notas, salvo que estén ocultas.
+- Si se borra y se vuelve a subir un archivo, es otro documento: las notas del anterior no pasan al nuevo.
+- Prueba: `tests/test_v24.py` (42; necesita `DM_FILES`).

@@ -868,3 +868,31 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 .agcal .linkbtn{min-height:44px}
 #overlay .chgtext{background:#fff6dc;border-left:4px solid #d99a00;border-radius:8px;padding:10px 12px;color:#2a2000;line-height:1.4;text-align:left;overflow-wrap:anywhere}
 #overlay #chNo,#overlay #calAll{background:#fff;color:#8a1c22;border:1px solid #c9a3a5;text-decoration:none}
+
+/* 2.4 · Notas sobre las partituras */
+.stpage{position:relative}
+.ntsvg{position:absolute;pointer-events:none;overflow:hidden}
+.ntsvg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ntsvg text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.ntsvg .nt-h{mix-blend-mode:multiply;opacity:.45}
+.ntlive{position:fixed;left:0;top:0;z-index:18;pointer-events:none}
+.ntlive.hi{opacity:.45;mix-blend-mode:multiply}
+.stdoc.noting{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+.stdoc.noting.ntfinger,.stdoc.noting.ntnear{touch-action:none}
+.pgnav #ntBtn[aria-pressed="true"]{background:var(--red2);border-color:#fff}
+.ntbar{position:sticky;top:var(--rbarh,60px);z-index:19;background:#121212;border-bottom:1px solid #444;padding:6px max(8px,var(--sar)) 6px max(8px,var(--sal))}
+.ntbar[hidden]{display:none}
+body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
+.ntrow{display:flex;align-items:center;gap:4px;max-width:900px;margin:0 auto}
+.ntrow span{flex:1}
+.ntopt{margin-top:6px;overflow-x:auto;scrollbar-width:none;min-height:40px}
+.ntopt small{color:var(--mute);margin-right:auto;font-size:12px}
+.ntbar button{flex:none;min-width:40px;height:40px;padding:0 6px;border-radius:9px;border:1px solid #4a4a4a;background:var(--surf);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.ntbar button:disabled{opacity:.35}
+.ntbar button[aria-pressed="true"]{background:#5a1a1e;border-color:#ff8a8e;box-shadow:0 0 0 1px #ff8a8e}
+.ntbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ntbar [data-t="s"] i,.ntst{font-family:Georgia,"Times New Roman",serif!important;font-style:italic;font-weight:700}
+.ntbar .ntok{background:var(--red2);border-color:var(--red2);font-weight:700;padding:0 12px}
+.ntcol i{width:22px;height:22px;border-radius:50%;border:2px solid #fff}
+.ntsz i{border-radius:50%;background:#fff}
+@media print{.ntbar,.ntlive{display:none!important}}

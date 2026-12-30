@@ -131,6 +131,7 @@
         <button type="button" id="stMetro">Metrónomo</button>
         <button type="button" id="stTuner">Afinador</button>
         <button type="button" id="stPrint">Imprimir</button>
+        <button type="button" id="stNotes" hidden>Mis notas…</button>
         <button type="button" data-help>Ayuda</button>
       </div>
       <div class="row wrap">
@@ -182,7 +183,7 @@
     </div>
     <div id="host"></div>
     <div id="stDocHost" class="stdoc" hidden></div>
-    <div id="pgNav" class="pgnav" hidden><button id="pgUp" type="button" aria-label="Subir una pantalla">▲</button><button id="pgDown" type="button" aria-label="Bajar una pantalla">▼</button></div>
+    <div id="pgNav" class="pgnav" hidden><button id="ntBtn" type="button" hidden aria-pressed="false" aria-label="Anotar en la partitura" title="Anotar">✏️</button><button id="pgUp" type="button" aria-label="Subir una pantalla">▲</button><button id="pgDown" type="button" aria-label="Bajar una pantalla">▼</button></div>
     <button id="fsExit" class="fsexit" type="button" hidden aria-label="Salir de pantalla completa">✕</button>
     <nav class="rnav" aria-label="Navegación entre canciones">
       <button id="prev" type="button">‹ Anterior</button>
@@ -264,6 +265,7 @@
 <script src="js/media.js"></script>
 <script src="js/songimport.js"></script>
 <script src="js/metro.js"></script>
+<script src="js/notas.js"></script>
 <script src="js/tuner.js"></script>
 <script src="js/help.js"></script>
 <script src="js/agenda.js"></script>
