@@ -48,7 +48,7 @@ with sync_playwright() as p:
     pg.goto(URL); pg.fill("#pw", APW); pg.click("#unlockBtn"); pg.wait_for_timeout(1500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
     # pestañas en el móvil: indica que hay más
     check("móvil (2.1): todas las pestañas a la vista, sin desplazar de lado", pg.evaluate("(()=>{const t=document.getElementById('tabs');return t.scrollWidth<=t.clientWidth+1})()"))
-    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     pg.goto(URL + "#/c/bolero-a-murcia"); pg.wait_for_timeout(800)
     pg.click("#studyBtn"); pg.wait_for_timeout(600)
     upload(pg, F + "/Bolero_a_Murcia_-_Bandurria_1.pdf", "Bandurria 1ª", "partitura", "Bandurria")
@@ -174,7 +174,7 @@ with sync_playwright() as p:
     pg.goto(URL + "#/"); pg.wait_for_timeout(800)
     cut = pg.evaluate("(()=>{const t=document.getElementById('tabs').getBoundingClientRect();return [...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden&&b.offsetParent).some(b=>b.getBoundingClientRect().right>t.right+1)})()")
     pg.click("#tabMore"); pg.wait_for_timeout(150)
-    check("pantalla ancha: ninguna pestaña cortada (Administración en «⋯ Más»)", not cut and pg.is_visible("#adminTab"))
+    check("pantalla ancha: ninguna pestaña cortada («⋯ Más» con Ajustes)", not cut and pg.is_visible('#tabMenu [data-tab="settings"]'))
     pg.keyboard.press("Escape")
     pg.screenshot(path=OUT + "/v14_inicio_escritorio.png")
     check("sin errores en la consola", not errs, errs[:4])

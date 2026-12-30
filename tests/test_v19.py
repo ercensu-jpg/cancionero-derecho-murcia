@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Versión 1.9: agenda informativa (ensayos con horario habitual y eventos), próximos en el inicio, fichas con canciones,
-   edición por colaboradores y administradores, selector de canciones, cancelar, historial y copia sin conexión.
+   edición por organizadores y administradores, selector de canciones, cancelar, historial y copia sin conexión.
    Requiere el Worker local (endpoint /agenda), como tests/test_v16.py."""
 import os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
 from playwright.sync_api import sync_playwright
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "status of 401" not in m.text and "status of 409" not in m.text else None)
     pg.on("dialog", lambda d: d.accept())
     login(pg, APW)
-    go(pg, "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
+    go(pg, "#/"); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(300); pg.fill("#admTok", GHTOK); pg.click("#admTokSave"); pg.wait_for_timeout(2500)
     go(pg, "#/inicio", 2500)
 
     # ------------------------------------------------------------ inicio

@@ -258,3 +258,12 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Última entrada** (`seen` en `sys/users.json`): solo el día, y solo la ve el administrador. Se explica en la Ayuda.
 - **Registro de cambios** (`sys/log.json`): los últimos 200 cambios de agenda, avisos, subidas y cargos, con mote y texto cifrado. Lo apunta la app de quien hace el cambio; sirve para saber quién hizo qué, no como prueba.
 - Prueba: `tests/test_v27.py` (38, con `DM_MOTE=1`).
+
+## Versión 2.8 (Organizar y Administrar)
+
+- **Tres perfiles:** tuno, organizador (antes «colaborador»; lo nombra el administrador) y administrador. Cada uno ve solo sus botones; los permisos los sigue comprobando el servidor (Worker 9, sin cambios).
+- **`#/organizar`** (organizadores y administrador): próximas citas con recuento, crear aviso, ensayo extra, evento u horario fijo, y añadir canción, corregir o subir archivos eligiendo la canción.
+- **`#/administrar`** (solo administrador): portada con «Para revisar» y cinco apartados: `tunos`, `cambios`, `cancionero`, `accesos` y `mantenimiento`. Son los recuadros de siempre (`adminPanel`), marcados con `data-s`; `#/administrar/todo` los enseña todos juntos (lo usan las pruebas).
+- «⋯ Más» ya no tiene Administración. En Ajustes, la clave común solo sale mientras exista.
+- En el servidor y en el código se conserva el nombre interno `collab`.
+- Prueba: `tests/test_v28.py` (`DM_MOTE=1`).

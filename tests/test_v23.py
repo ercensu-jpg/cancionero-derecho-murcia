@@ -67,7 +67,9 @@ URL = "http://127.0.0.1:8765/"
 def login(pg, pw):
     pg.goto(URL); pg.wait_for_timeout(2800); pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(3500)
 def go(pg, h, ms=1200): pg.evaluate("location.hash=%r" % h); pg.wait_for_timeout(ms)
-def more(pg, t): pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
+def more(pg, t):
+    if t == "admin": pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(700); return
+    pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
 def phone(b, pw, collab=False, ios=False):
     kw = dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     if ios: kw["user_agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
@@ -184,7 +186,7 @@ with sync_playwright() as p:
     # permisos y renovar enlace
     code = lambda pg, js: pg.evaluate("%s.then(r=>r.status,e=>e.status||e.kind||String(e))" % js)
     check("un tuno no puede enviar avisos de cambios ni cambiar el enlace", code(pu, "Media.api('POST','/push/change',null,{body:'x',url:'#/ensayos'})") == 403 and code(pu, "Media.api('POST','/cal/link')") == 403)
-    check("un colaborador no puede cambiar el enlace", code(pc, "Media.api('POST','/cal/link','collab')") == 403)
+    check("un organizador no puede cambiar el enlace", code(pc, "Media.api('POST','/cal/link','collab')") == 403)
     go(pa, "#/"); more(pa, "admin"); pa.wait_for_timeout(2500); pa.click("#calRenew"); pa.wait_for_timeout(1500)
     nu = pu.evaluate("Media.api('GET','/cal/link').then(r=>r.json())")["path"]
     check("el administrador cambia el enlace: el viejo deja de funcionar y el nuevo va", get(url)[0] == 404 and get(API + nu)[0] == 200 and nu not in url)

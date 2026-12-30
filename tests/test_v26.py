@@ -36,7 +36,9 @@ def dev(b, name, pw, **kw):
     pg.goto("http://127.0.0.1:8765/"); pg.wait_for_timeout(2500); pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(2500)
     return c, pg
 def go(pg, h, ms=1300): pg.evaluate("location.hash=%r" % h); pg.wait_for_timeout(ms)
-def more(pg, t): go(pg, "#/", 500); pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(700)
+def more(pg, t):
+    if t == "admin": pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(700); return
+    go(pg, "#/", 500); pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(700)
 def mote(pg, m): pg.wait_for_selector("#moIn"); pg.fill("#moIn", m); pg.click("#moOk"); pg.wait_for_timeout(2500)
 def refresh(pg, h): pg.reload(); pg.wait_for_timeout(3500); go(pg, h, 2000)
 def det(pg): return pg.inner_text(".asis-full")
@@ -44,7 +46,7 @@ def det(pg): return pg.inner_text(".asis-full")
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chromium")
     ca, pa = dev(b, "admin", APW)
-    # la contraseña de lectura y de colaborador se activan desde el administrador
+    # la contraseña de lectura y de organizador se activan desde el administrador
     more(pa, "admin"); pa.wait_for_timeout(1500); pa.fill("#amK1", "colab-prueba-2026"); pa.fill("#amK2", "colab-prueba-2026"); pa.click("#amSet"); pa.wait_for_timeout(2500)
     pa.reload()
     pa.wait_for_selector("#moIn"); check("espera a que se vaya la portada de carga", pa.locator(".booting").count() == 0); check("al entrar por primera vez pide el mote", "¿Cuál es tu mote?" in pa.inner_text("#overlay")); pa.screenshot(path=OUT + "/v26_mote.png")

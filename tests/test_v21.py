@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Versión 2.1: Administración ordenada, borrar ensayos, pestañas con «⋯ Más», grupos vacíos para el administrador,
-   repertorios por evento (tarjetas, vista, recorrer en orden, copiar y ordenar) y correcciones de acordes de colaboradores.
+   repertorios por evento (tarjetas, vista, recorrer en orden, copiar y ordenar) y correcciones de acordes de organizadores.
    Requiere el Worker local (run_t.sh)."""
 import os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
 from playwright.sync_api import sync_playwright
@@ -28,7 +28,9 @@ URL = "http://127.0.0.1:8765/"
 def login(pg, pw):
     pg.goto(URL); pg.wait_for_timeout(2800); pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(3500)
 def go(pg, h, ms=1200): pg.evaluate("location.hash=%r" % h); pg.wait_for_timeout(ms)
-def more(pg, t): pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
+def more(pg, t):
+    if t == "admin": pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(700); return
+    pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
 def new_event(pg, typ, title, days, songs=None, copy=None, place=None):
     go(pg, "#/eventos"); pg.click("#agNew"); pg.wait_for_timeout(400)
     d = pg.evaluate("(n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})(%d)" % days)
@@ -61,7 +63,7 @@ with sync_playwright() as p:
     check("menú «⋯ Más» cerrado al entrar", pg.is_hidden("#tabMenu"))
     pg.click("#tabMore"); pg.wait_for_timeout(200)
     items = pg.evaluate("[...document.querySelectorAll('#tabMenu button')].filter(b=>!b.hidden).map(b=>b.textContent.trim())")
-    check("«⋯ Más»: Acordes, Ajustes, Contactar, Ayuda y Administración", items == ["🎸 Acordes", "⚙️ Ajustes", "💬 Contactar", "❓ Ayuda", "🛠️ Administración"], items)
+    check("«⋯ Más»: Acordes, Ajustes, Contactar y Ayuda", items == ["🎸 Acordes", "⚙️ Ajustes", "💬 Contactar", "❓ Ayuda"], items)
     pg.screenshot(path=OUT + "/v21_mas.png")
     pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(400)
     check("Ajustes se abre y el botón dice «⋯ Ajustes»", pg.is_visible("#logout") and pg.inner_text("#tabMore").strip() == "⋯ Ajustes" and pg.is_hidden("#tabMenu"))
@@ -72,12 +74,12 @@ with sync_playwright() as p:
     more(pg, "admin"); pg.wait_for_timeout(1500)
     heads = pg.evaluate("[...document.querySelectorAll('#admBox .box > b, #admBox details.box > summary > b, #admBox h3.admmore')].map(x=>x.textContent.trim())")
     order = [h for h in heads if h in ("Estado", "Importar canciones", "Editar canción", "Grupos", "Más ajustes", "Anclajes por revisar")]
-    check("Administración: Estado (publicar) · Importar canciones · Editar canción · Grupos · Más ajustes", order[:5] == ["Estado", "Importar canciones", "Editar canción", "Grupos", "Más ajustes"], heads)
-    check("«Nueva canción» y las correcciones de colaboradores en «Importar canciones»", pg.locator("#admCat #admNew").count() == 1 and pg.locator("#admCat #admFixList").count() == 1)
+    check("Administración: Estado (publicar) · Importar canciones · Editar canción · Grupos", order[:4] == ["Estado", "Importar canciones", "Editar canción", "Grupos"], heads)
+    check("«Nueva canción» y las correcciones de organizadores en «Importar canciones»", pg.locator("#admCat #admNew").count() == 1 and pg.locator("#admCat #admFixList").count() == 1)
     pg.screenshot(path=OUT + "/v21_admin.png", full_page=True)
     # grupo vacío visible solo para el administrador
     pg.click("#admGAdd"); pg.wait_for_timeout(600)
-    pg.click('#tabs [data-tab="groups"]'); pg.wait_for_timeout(400)
+    go(pg, "#/"); pg.click('#tabs [data-tab="groups"]'); pg.wait_for_timeout(400)
     check("Grupos: el administrador ve el grupo vacío", pg.locator(".grpempty").count() == 1 and "Grupo nuevo" in pg.inner_text(".grpempty"))
     more(pg, "admin"); pg.wait_for_timeout(1000)
     pg.locator("[data-gdel]").last.click(); pg.wait_for_timeout(600)
@@ -124,18 +126,18 @@ with sync_playwright() as p:
     t = pg.inner_text("#panel")
     check("pestaña Repertorios: los de los próximos eventos y «Mis repertorios»", "De los próximos eventos" in t and "Mis repertorios" in t and pg.locator("#panel .repcard").count() == 2)
 
-    # ------------------------------------------------ clave de colaborador (para la parte siguiente)
+    # ------------------------------------------------ clave de organizador (para la parte siguiente)
     more(pg, "admin"); pg.wait_for_timeout(1800)
     pg.fill("#amK1", "colab-prueba-2026"); pg.fill("#amK2", "colab-prueba-2026"); pg.click("#amSet"); pg.wait_for_timeout(2500)
     check("sin errores de JavaScript (administrador)", not errs, errs[:4])
 
-    # ------------------------------------------------ colaborador corrige acordes
+    # ------------------------------------------------ organizador corrige acordes
     c2 = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True); p2 = c2.new_page()
     p2.add_locator_handler(p2.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     p2.on("dialog", lambda d: d.accept())
     login(p2, UPW); go(p2, "#/"); more(p2, "settings"); p2.fill("#coKey", "colab-prueba-2026"); p2.click("#coOn"); p2.wait_for_timeout(1500)
     go(p2, "#/c/adelita", 2500)
-    check("colaborador: «Corregir acordes» en la ficha", p2.is_visible("#fixEdit"))
+    check("organizador: «Corregir acordes» en la ficha", p2.is_visible("#fixEdit"))
     p2.click("#fixEdit"); p2.wait_for_timeout(500)
     txt = p2.input_value("#fxText")
     lines = txt.split("\n"); k = next(i for i, l in enumerate(lines) if l.startswith("|") and l.strip("| "))

@@ -1,6 +1,6 @@
 /* Agenda informativa: ensayos y eventos (actuaciones, certámenes, rondas, embarques, contratos…).
  * Un solo documento cifrado con la clave del cancionero, guardado en el servidor de audios (Cloudflare): lo leen todos y lo
- * cambian colaboradores y administradores. Se guarda una copia (cifrada) en el dispositivo para verla sin conexión.
+ * cambian organizadores y administradores. Se guarda una copia (cifrada) en el dispositivo para verla sin conexión.
  *
  * Ensayos semanales: no se crean uno a uno; hay una regla (p. ej. jueves 21:15 en el Centro Cultural de El Palmar) y la app
  * muestra los de las próximas 5 semanas. Lo que se cambie de un ensayo concreto (hora, sitio, canciones, comentarios,
@@ -235,7 +235,7 @@
     if (view.key) detail(view.key); else if (view.list) list(view.list);
   }
 
-  /* ---------------------------------------------------------------- formularios (colaboradores y administradores) */
+  /* ---------------------------------------------------------------- formularios (organizadores y administradores) */
   function field(id, label, v, type, extra) {
     return '<label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(v || "") + '"' + (extra || "") + ">";
   }
@@ -469,6 +469,7 @@
     init: function (ctx) { X = ctx; },
     settingsHTML: function () { return X && X.media.enabled() ? '<h2>Calendario de la tuna</h2><p>Los ensayos y eventos en el calendario de tu móvil, con sus cambios.</p><p><button type="button" id="calSet">' + (calDone() ? "Ver la suscripción" : "Suscribirme al calendario") + "</button></p>" : ""; },
     bindSettings: function () { if ($("calSet")) $("calSet").onclick = subscribe; },
+    edit: function (k) { var o = find(k); if (o) editEvent(o); }, create: function (t) { editEvent(null, t); }, editRule: function () { editRule(); },
     load: load, refresh: refresh, renderNext: renderNext,
     route: function (hash) {
       var m = /^#\/ev\/([\w-]+)$/.exec(hash);

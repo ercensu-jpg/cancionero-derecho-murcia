@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Versión 2.7: colaboradores por mote, asistencia privada en los ensayos, última entrada y registro de cambios. Requiere el Worker local y DM_MOTE=1."""
+"""Versión 2.7: organizadores por mote, asistencia privada en los ensayos, última entrada y registro de cambios. Requiere el Worker local y DM_MOTE=1."""
 import os, re, json, time, base64, shutil, tempfile, threading, functools, subprocess, http.server, socketserver, datetime
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -36,7 +36,9 @@ def dev(b, name, pw, **kw):
     pg.goto("http://127.0.0.1:8765/"); pg.wait_for_timeout(2500); pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(2500)
     return c, pg
 def go(pg, h, ms=1300): pg.evaluate("location.hash=%r" % h); pg.wait_for_timeout(ms)
-def more(pg, t): go(pg, "#/", 500); pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(700)
+def more(pg, t):
+    if t == "admin": pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(700); return
+    go(pg, "#/", 500); pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(700)
 def mote(pg, m): pg.wait_for_selector("#moIn"); pg.fill("#moIn", m); pg.click("#moOk"); pg.wait_for_timeout(2500)
 def refresh(pg, h): pg.reload(); pg.wait_for_timeout(3500); go(pg, h, 2000)
 def det(pg): return pg.inner_text(".asis-full")
@@ -63,22 +65,22 @@ with sync_playwright() as p:
     j = pp.evaluate(ASIS, ks); u = pp.evaluate("Tunos.me().u")
     check("el servidor manda a un tuno SOLO su respuesta en los ensayos (fijo y extra)", list(j[ens]) == [u] and list(j[extra]) == [u] and sorted(j["_priv"]) == sorted([ens, extra]), j)
     check("…y todas en la ronda", len(j[ronda]) == 3)
-    go(pp, "#/ev/" + ens, 1500); t = pp.inner_text(".asis-full"); check("ficha del ensayo: vota, pero no ve a nadie", "Pelusa, ¿vienes?" in t and "solo la ven los colaboradores" in t and "Censu" not in t and "Corcho" not in t and "Van" not in t and pp.get_attribute('.asis-full [data-a="s"]', "aria-pressed") == "true", t); pp.screenshot(path=OUT + "/v27_ensayo_tuno.png")
+    go(pp, "#/ev/" + ens, 1500); t = pp.inner_text(".asis-full"); check("ficha del ensayo: vota, pero no ve a nadie", "Pelusa, ¿vienes?" in t and "solo la ven los organizadores" in t and "Censu" not in t and "Corcho" not in t and "Van" not in t and pp.get_attribute('.asis-full [data-a="s"]', "aria-pressed") == "true", t); pp.screenshot(path=OUT + "/v27_ensayo_tuno.png")
     go(pp, "#/ev/" + ronda, 1500); t = pp.inner_text(".asis-full"); check("ficha de la ronda: ve quién va", "Van (2) Censu, Pelusa" in t and "No van (1) Corcho" in t, t)
     go(pp, P26, 1500); t = pp.inner_text('#nextEv .asis-card[data-ev="%s"]' % ens); check("en el inicio, el ensayo no dice cuántos van; la ronda sí", "va" not in t.replace("Voy", "").lower().split() and "van" not in t.lower().split() and "2 van" in pp.inner_text('#nextEv .asis-card[data-ev="%s"]' % ronda), t)
     go(pp, "#/ensayos", 1500); check("en la lista de ensayos, solo lo suyo", pp.inner_text('[data-evn="%s"]' % ens) == "Tú: voy", pp.inner_text('[data-evn="%s"]' % ens))
     check("no queda nada de los demás guardado en el móvil", pp.evaluate("k=>Object.keys(JSON.parse(localStorage.getItem('derechoMurcia.asistencia2'))[k]).length", ens) == 1)
     st = pp.evaluate("k=>fetch(%r+'/asis?k='+k,{}).then(r=>r.status)" % API, ens); check("sin entrar en la app, nada", st == 401)
-    us = pp.evaluate("Media.api('GET','/users').then(r=>r.json())"); check("un tuno no ve la última entrada ni quién es colaborador", all(set(i) == {"u", "box", "at"} for i in us["items"]), list(us["items"][0]))
+    us = pp.evaluate("Media.api('GET','/users').then(r=>r.json())"); check("un tuno no ve la última entrada ni quién es organizador", all(set(i) == {"u", "box", "at"} for i in us["items"]), list(us["items"][0]))
     code = lambda pg, js: pg.evaluate("%s.then(r=>r.status,e=>e.status||e.kind)" % js)
-    check("un tuno no puede nombrarse colaborador ni leer el registro", code(pp, "Media.api('PUT','/users/%s/rol',null,{c:true})" % u) == 403 and code(pp, "Media.api('GET','/log')") == 403)
+    check("un tuno no puede nombrarse organizador ni leer el registro", code(pp, "Media.api('PUT','/users/%s/rol',null,{c:true})" % u) == 403 and code(pp, "Media.api('GET','/log')") == 403)
     tok = pp.evaluate("Sync.token(Sync.code())"); f = "fetch('%s/agenda',{method:'PUT',headers:{Authorization:'Bearer u:%s','Content-Type':'application/json'},body:'{}'}).then(r=>r.status)" % (API, tok)
-    check("su llave no vale como colaborador", pp.evaluate(f) == 401)
+    check("su llave no vale como organizador", pp.evaluate(f) == 401)
 
     # nombrar
-    more(pa, "admin"); pa.wait_for_timeout(2500); t = pa.inner_text("#admTunos"); check("Administración › Tunos: cuántos, colaboradores, quién ha entrado y cuándo", "Tunos (3)" in t and "0 colaboradores · 3 han entrado en los últimos 7 días" in t and t.count("Última entrada: hoy") == 3, t[:300])
+    more(pa, "admin"); pa.wait_for_timeout(2500); t = pa.inner_text("#admTunos"); check("Administración › Tunos: cuántos, organizadores, quién ha entrado y cuándo", "Tunos (3)" in t and "0 organizadores · 3 han entrado en los últimos 7 días" in t and t.count("Última entrada: hoy") == 3, t[:300])
     check("avisa de que la clave común sigue activa", pa.is_visible("#tuKey"))
-    pa.locator("#admTunos .xrow", has_text="Corcho").locator("[data-rol]").click(); pa.wait_for_timeout(2500); t = pa.inner_text("#admTunos"); check("«Hacer colaborador»", "1 colaborador ·" in t and "Corcho Colaborador" in t.replace("\n", " "), t[:160]); pa.locator("#admTunos").screenshot(path=OUT + "/v27_tunos.png")
+    pa.locator("#admTunos .xrow", has_text="Corcho").locator("[data-rol]").click(); pa.wait_for_timeout(2500); t = pa.inner_text("#admTunos"); check("«Hacer organizador»", "1 organizador ·" in t and "Corcho Organizador" in t.replace("\n", " "), t[:160]); pa.locator("#admTunos").screenshot(path=OUT + "/v27_tunos.png")
     go(pc, "#/ensayos", 400); check("hasta que se entera, Corcho no puede cambiar la agenda", pc.locator("#agNew").count() == 0)
     pc.reload(); pc.wait_for_timeout(5000); check("al abrir la app se lo dice", pc.evaluate("Tunos.collab()")); go(pc, "#/ensayos", 1500)
     check("sin escribir ninguna clave: «+ Ensayo extra» y «Cambiar el horario»", pc.is_visible("#agNew") and pc.is_visible("#agRule") and pc.evaluate("localStorage.getItem('derechoMurcia.collab')") is None)
@@ -86,13 +88,13 @@ with sync_playwright() as p:
     pc.click("#evCancel"); pc.wait_for_timeout(3000); pc.click("#chNo"); pc.wait_for_timeout(300); check("puede cancelar un ensayo", "cancelado" in pc.inner_text("#agBody .evdet").lower())
     pc.click("#evCancel"); pc.wait_for_timeout(3000); pc.click("#chNo"); go(pc, P26, 1500); pc.click("#avNew"); pc.wait_for_timeout(300); pc.fill("#avText", "Traed la capa"); pc.click("#avOk"); pc.wait_for_timeout(2000); check("puede publicar avisos", "Traed la capa" in pc.inner_text("#avisos"))
     check("pero no nombrar a otros, ni ver el registro ni la última entrada", code(pc, "Media.api('PUT','/users/%s/rol','collab',{c:true})" % u) == 403 and code(pc, "Media.api('GET','/log','collab')") == 403 and "seen" not in json.dumps(pc.evaluate("Media.api('GET','/users','collab').then(r=>r.json())")))
-    more(pc, "settings"); check("Ajustes: «Eres colaborador»", "Eres colaborador" in pc.inner_text("#panel") and pc.locator("#coKey").count() == 0)
+    more(pc, "settings"); check("Ajustes: «Eres organizador»", "eres organizador" in pc.inner_text("#panel") and pc.locator("#coKey").count() == 0)
 
     # registro
-    pa.click("#tuLog"); pa.wait_for_timeout(1200); t = pa.inner_text(".tulog"); check("«Últimos cambios»: quién hizo qué", "Corcho · Ensayo cancelado" in t and "Corcho · Aviso publicado: Traed la capa" in t and "Censu · Nombró colaborador a Corcho" in t and "Censu · Evento creado: Ronda de prueba" in t, t[:300]); pa.screenshot(path=OUT + "/v27_log.png"); pa.click("[data-close]")
+    go(pa, "#/administrar/cambios", 2000); t = pa.inner_text(".tulog"); check("«Últimos cambios»: quién hizo qué", "Corcho · Ensayo cancelado" in t and "Corcho · Aviso publicado: Traed la capa" in t and "Censu · Nombró organizador a Corcho" in t and "Censu · Evento creado: Ronda de prueba" in t, t[:300]); pa.screenshot(path=OUT + "/v27_log.png"); go(pa, "#/administrar/todo", 2000)
     raw = json.dumps(pa.evaluate("Media.api('GET','/log','admin').then(r=>r.json())")); check("el registro va cifrado", "Corcho" not in raw and "capa" not in raw)
 
-    # clave común: con ella se sigue siendo colaborador hasta que se retira
+    # clave común: con ella se sigue siendo organizador hasta que se retira
     ck, pk = crear(b, "Lince"); more(pk, "settings"); pk.fill("#coKey", "colab-prueba-2026"); pk.click("#coOn"); pk.wait_for_timeout(2000); go(pk, "#/ensayos", 1000); check("la clave común sigue valiendo de momento", pk.is_visible("#agNew"))
     more(pa, "admin"); pa.wait_for_timeout(2500); pa.click("#tuKey"); pa.wait_for_timeout(2500); check("«Retirar la clave común»", pa.locator("#tuKey").count() == 0)
     pk.reload(); pk.wait_for_timeout(5000); go(pk, "#/ensayos", 2000); check("quien solo tenía la clave vuelve a ser tuno, y la app le sigue funcionando", pk.locator("#agNew").count() == 0 and pk.evaluate("localStorage.getItem('derechoMurcia.collab')") is None and pk.locator(".evrow").count() > 3 and pk.evaluate("Media.loadSongs?1:0") == 1)
@@ -106,7 +108,7 @@ with sync_playwright() as p:
 
     # evento que pasa a ser ensayo; cambiar mote conserva el cargo
     pa.locator("#admTunos .xrow", has_text="Pelusa").locator("[data-rol]").click(); pa.wait_for_timeout(2000); pa.locator("#admTunos .xrow", has_text="Pelusa").locator("[data-ren]").click(); pa.wait_for_timeout(300); pa.fill("#moIn", "Pelusilla"); pa.click("#moOk"); pa.wait_for_timeout(2500)
-    check("corregir el mote no quita el cargo", "Pelusilla Colaborador" in pa.inner_text("#admTunos").replace("\n", " ")); pp.reload(); pp.wait_for_timeout(5000); more(pp, "settings"); pp.click("#moEdit"); pp.wait_for_timeout(300); pp.fill("#moIn", "Pelusa"); pp.click("#moOk"); pp.wait_for_timeout(2500); check("cambiárselo él mismo, tampoco", pp.evaluate("Tunos.collab()"))
+    check("corregir el mote no quita el cargo", "Pelusilla Organizador" in pa.inner_text("#admTunos").replace("\n", " ")); pp.reload(); pp.wait_for_timeout(5000); more(pp, "settings"); pp.click("#moEdit"); pp.wait_for_timeout(300); pp.fill("#moIn", "Pelusa"); pp.click("#moOk"); pp.wait_for_timeout(2500); check("cambiárselo él mismo, tampoco", pp.evaluate("Tunos.collab()"))
     go(pa, "#/ev/" + ronda, 1500); pa.click("#evEdit"); pa.wait_for_timeout(400); pa.select_option("#eType", "ensayo"); pa.click("#eOk"); pa.wait_for_timeout(3500); j = pc.evaluate(ASIS, ronda); check("si un evento pasa a ser ensayo, se vuelve privado", len(j[ronda]) == 1 and j["_priv"] == [ronda], j)
     check("sin errores de JavaScript", not errs, errs[:4]); b.close()
 srv.shutdown(); print("\n2.7: %d de %d correctas" % (sum(1 for _, o in RES if o), len(RES)))

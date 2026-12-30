@@ -45,7 +45,7 @@ with sync_playwright() as p:
     check("clave incorrecta rechazada", "incorrecta" in pg.inner_text("#lockMsg"))
     login(pg, UPW)
     check("usuario: entra y ve 66 canciones", pg.locator("#panel .song").count() == 66)
-    check("usuario: sin pestaña ni botón de administración", pg.is_hidden("#adminTab") and pg.is_hidden("#editSong"))
+    check("usuario: sin pestaña ni botón de administración", pg.locator("#goAdm").count() == 0 and pg.locator("#goOrg").count() == 0 and pg.is_hidden("#editSong"))
     pg.goto(URL + "#/c/adelita"); pg.wait_for_timeout(500)
     n, mx, bad = pg.evaluate(ANCH)
     check("ficha Adelita: acordes anclados al carácter", n == 37 and bad == 0, "%d acordes, máx %.2f px" % (n, mx))
@@ -70,10 +70,10 @@ with sync_playwright() as p:
     check("tras cerrar sesión no entra sin clave", pg.is_visible("#lock"))
     # administrador
     login(pg, APW)
-    pg.click("#tabMore"); pg.wait_for_timeout(150); check("administrador: Administración visible en «⋯ Más»", pg.is_visible("#adminTab")); pg.keyboard.press("Escape")
+    pg.evaluate("location.hash='#/inicio'"); pg.wait_for_timeout(300); check("administrador: «Administrar» visible en el inicio", pg.is_visible("#goAdm"))
     pg.goto(URL + "#/c/clavelitos"); pg.wait_for_timeout(300)
     check("administrador: botón Editar en la ficha", pg.get_attribute("#editSong", "hidden") is None)
-    pg.goto(URL + "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.goto(URL + "#/"); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(200)
     pg.select_option("#admSong", "clavelitos"); pg.wait_for_timeout(100)
     txt = pg.input_value("#admText")
     check("editor carga la canción en formato de columnas", txt.startswith("!Introducción") and "|Lam     MI         Lam" in txt)
@@ -86,8 +86,11 @@ with sync_playwright() as p:
     check("guardado en borrador y botón Publicar activo", pg.is_enabled("#admPublish"))
     # el borrador sobrevive a una recarga (p. ej. al aceptar una actualización)
     pg.reload(); pg.wait_for_timeout(2500); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(300)
-    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
-    check("el borrador sobrevive a recargar la app", pg.is_enabled("#admPublish") and "cambios sin publicar" in pg.inner_text("#panel"))
+    pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(200)
+    check("el borrador sobrevive a recargar la app", pg.is_enabled("#admPublish") and "cambios sin publicar" in pg.inner_text("#admBox"))
+    pg.reload(); pg.wait_for_timeout(2500); check("al recargar estando en Administrar, abre por el inicio", pg.is_visible("#start") and pg.is_visible("#goAdm"))
+    pg.evaluate("location.hash='#/administrar'"); pg.wait_for_timeout(300); check("la portada avisa de los cambios sin publicar", "sin publicar" in pg.inner_text("#admHome"))
+    pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(300)
     # GitHub simulado
     put = {}; mode = {"v": "ok"}
     def gh(route):
@@ -102,11 +105,11 @@ with sync_playwright() as p:
     check("publicar sin token: mensaje fijo y claro", "Falta el token" in pg.inner_text("#admStatus"))
     pg.click("#admTest"); pg.wait_for_timeout(300)
     check("«Probar conexión» sin token responde y explica qué hacer", "No hay ningún token" in pg.inner_text("#admStatusGh") and pg.is_hidden("#overlay"))
-    check("aviso visible de que no hay token en este dispositivo", "No hay ningún token guardado en este dispositivo" in pg.inner_text("#panel"))
+    check("aviso visible de que no hay token en este dispositivo", "No hay ningún token guardado en este dispositivo" in pg.inner_text("#admBox"))
     # token con el formato antiguo (cifrado con la clave): se convierte pidiendo la clave UNA vez
     pg.evaluate("""a=>Vault.sealWithPassword(JSON.parse(localStorage.getItem('derechoMurcia.v3')?'{}':'{}')||{}, a, 'x').catch(()=>0)""", APW)
     old = pg.evaluate("""a=>fetch('data/vault.json').then(r=>r.json()).then(v=>Vault.sealWithPassword(v,a,'github_pat_ANTIGUO_000')).then(b=>{localStorage.setItem('derechoMurcia.ghtoken',JSON.stringify(b));return 1})""", APW)
-    pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(200)
+    pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(200)
     pg.click("#admTest"); pg.wait_for_timeout(300)
     check("token antiguo: pide la clave una sola vez para convertirlo", "una última vez" in pg.inner_text("#overlay"))
     pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3000)
@@ -155,7 +158,7 @@ with sync_playwright() as p:
         pg.goto(URL + "#/c/fonseca"); pg.wait_for_timeout(700)
         n2, mx2, bad2 = pg.evaluate(ANCH)
         check("canción importada (Fonseca) con acordes anclados", n2 > 10 and bad2 == 0, "%d acordes, máx %.2f px" % (n2, mx2))
-        pg.goto(URL + "#/"); pg.click("#tabMore"); pg.click("#adminTab"); pg.wait_for_timeout(300)
+        pg.goto(URL + "#/"); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(300)
         pg.click("#admPublish"); pg.wait_for_timeout(5000)
         check("publicar las 63 canciones importadas", "Publicado: rev. 3" in pg.inner_text("#admStatus"), pg.inner_text("#admStatus")[:80])
     # cambio de la clave de administrador, de principio a fin

@@ -70,7 +70,9 @@ URL = "http://127.0.0.1:8765/"
 def login(pg, pw):
     pg.goto(URL); pg.wait_for_timeout(2800); pg.fill("#pw", pw); pg.click("#unlockBtn"); pg.wait_for_timeout(3500)
 def go(pg, h, ms=1200): pg.evaluate("location.hash=%r" % h); pg.wait_for_timeout(ms)
-def more(pg, t): pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
+def more(pg, t):
+    if t == "admin": pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(700); return
+    pg.click("#tabMore"); pg.wait_for_timeout(150); pg.click('#tabMenu [data-tab="%s"]' % t); pg.wait_for_timeout(500)
 def phone(b, pw, collab=False, ios=False):
     kw = dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     if ios: kw["user_agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
@@ -129,9 +131,9 @@ with sync_playwright() as p:
     go(pu, "#/", 800); go(pu, "#/inicio", 2000)
     check("al volver, el aviso ya no sale como «Nuevo»", pu.locator("#avisos .avnewtag").count() == 0)
 
-    # ------------------------------------------------ colaborador: publica con notificación y borra el del administrador
+    # ------------------------------------------------ organizador: publica con notificación y borra el del administrador
     cc, pc, ec = phone(b, UPW, collab=True)
-    check("el colaborador ve «+ Nuevo aviso» y «Borrar»", pc.is_visible("#avNew") and pc.locator("#avisos [data-del]").count() == 1)
+    check("el organizador ve «+ Nuevo aviso» y «Borrar»", pc.is_visible("#avNew") and pc.locator("#avisos [data-del]").count() == 1)
     pc.click("#avNew"); pc.wait_for_timeout(400)
     pc.fill("#avText", "Este jueves el ensayo empieza a las 21:00"); pc.check("#avPush"); GOT.clear(); pc.click("#avOk"); pc.wait_for_timeout(3500)
     ra, ru = received(pa, pid_a), received(pu, pid_u)
@@ -142,7 +144,7 @@ with sync_playwright() as p:
     t = pc.inner_text("#avisos")
     check("en el tablón: el nuevo primero, con «🔔 enviado al móvil»", t.index("Este jueves") < t.index("Recordad") and "enviado al móvil" in t, t[:200])
     pc.locator("#avisos .avcard", has_text="Recordad").locator("[data-del]").click(); pc.wait_for_timeout(2500)
-    check("el colaborador borra el aviso del administrador", "Recordad" not in pc.inner_text("#avisos"))
+    check("el organizador borra el aviso del administrador", "Recordad" not in pc.inner_text("#avisos"))
     go(pu, "#/", 300); pu.evaluate("Avisos.load(true)"); pu.wait_for_timeout(1500); go(pu, "#/inicio", 1500)
     t = pu.inner_text("#avisos")
     check("el tuno ya no lo ve; sí el nuevo", "Recordad" not in t and "Este jueves" in t, t[:150])

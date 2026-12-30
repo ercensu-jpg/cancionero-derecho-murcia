@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Versión 1.9.1: el administrador edita con su contraseña (sin token de GitHub ni clave de colaborador) y
+"""Versión 1.9.1: el administrador edita con su contraseña (sin token de GitHub ni clave de organizador) y
    el aviso de versión nueva aparece lo primero (inicio y pantalla de acceso). Requiere el Worker local (run_t.sh)."""
 import os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
 from playwright.sync_api import sync_playwright
@@ -44,7 +44,7 @@ with sync_playwright() as p:
     login(pg, APW)
     check("admin: sin token de GitHub en este dispositivo", pg.evaluate("localStorage.getItem('derechoMurcia.ghtoken')") is None)
     check("admin: al entrar con la contraseña queda activada la edición", pg.evaluate("Media.adminReady()") and pg.evaluate("Media.canUpload()"))
-    check("admin: sin clave de colaborador", not pg.evaluate("Media.isCollab()"))
+    check("admin: sin clave de organizador", not pg.evaluate("Media.isCollab()"))
     go(pg, "#/eventos")
     check("Eventos: el administrador ve «+ Nuevo evento»", pg.is_visible("#agNew") and not pg.is_visible("#agAdm"))
     pg.click("#agNew"); pg.wait_for_timeout(400)
@@ -56,10 +56,10 @@ with sync_playwright() as p:
     check("el servidor registra el cambio como administrador", srvTok.startswith("a/"), srvTok)
     go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(500)
     t = pg.inner_text("#panel")
-    check("Ajustes: «Edición de administrador activa»", "Edición de administrador activa" in t)
-    check("Ajustes: el administrador no ve la sección de clave de colaborador", not pg.is_visible("#coKey"))
-    pg.click('#tabMore'); pg.click('#tabMenu [data-tab="admin"]'); pg.wait_for_timeout(2000)
-    check("Administración: gestiona audios y clave de colaborador sin token", pg.is_visible("#amK1") and "guarda primero el token" not in pg.inner_text("#admMedia"), pg.inner_text("#amState")[:120])
+    check("Ajustes: con la edición activa no ocupa sitio", pg.locator("#admOn").count() == 0)
+    check("Ajustes: el administrador no ve la sección de clave de organizador", not pg.is_visible("#coKey"))
+    pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(2000)
+    check("Administración: gestiona audios y clave de organizador sin token", pg.is_visible("#amK1") and "guarda primero el token" not in pg.inner_text("#admMedia"), pg.inner_text("#amState")[:120])
 
     # ------------------------------------------------------------ sesión recordada sin la credencial: «Activar la edición»
     pg.evaluate("localStorage.removeItem('derechoMurcia.adminc')"); pg.goto(URL + "#/inicio"); pg.wait_for_timeout(3500)
@@ -74,7 +74,7 @@ with sync_playwright() as p:
     pg.evaluate("localStorage.removeItem('derechoMurcia.adminc')"); go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="settings"]'); pg.wait_for_timeout(500)
     check("Ajustes: botón «Activar la edición» si falta", pg.is_visible("#admOn"))
     pg.click("#admOn"); pg.wait_for_timeout(300); pg.fill("#ovPw", APW); pg.click("#ovOk"); pg.wait_for_timeout(3500)
-    check("Ajustes: activada desde ahí", "Edición de administrador activa" in pg.inner_text("#panel"))
+    check("Ajustes: activada desde ahí", pg.locator("#admOn").count() == 0)
     pg.click("#logout"); pg.wait_for_timeout(800)
     check("cerrar sesión borra la credencial de administrador", pg.evaluate("localStorage.getItem('derechoMurcia.adminc')") is None)
     check("sin errores de JavaScript (admin)", not errs, errs[:3])

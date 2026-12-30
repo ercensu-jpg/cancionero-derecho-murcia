@@ -197,7 +197,7 @@ with sync_playwright() as p:
     c2.close()
 
     # ------------------------------------------------ anclajes en Administración
-    go(pg, "#/"); pg.click('#tabMore'); pg.click('#tabMenu [data-tab="admin"]'); pg.wait_for_timeout(1500)
+    go(pg, "#/"); pg.evaluate("location.hash='#/'"); pg.wait_for_timeout(200); pg.evaluate("location.hash='#/administrar/todo'"); pg.wait_for_timeout(1500)
     check("Administración: lista de anclajes por revisar", pg.locator(".rvlist").count() == 1 and "Anclajes por revisar" in pg.inner_text(".rvlist"))
 
     # ------------------------------------------------ ayuda
@@ -208,7 +208,7 @@ with sync_playwright() as p:
     check("Ayuda: novedades de la 2.0", "2.0" in h and "varios audios y partituras" in h)
     check("sin errores de JavaScript", not errs, errs[:4])
 
-    # ------------------------------------------------ usuario: sin aviso de anclajes; canción de colaborador y sus archivos
+    # ------------------------------------------------ usuario: sin aviso de anclajes; canción de organizador y sus archivos
     c3 = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); p3 = c3.new_page()
     p3.add_locator_handler(p3.locator("#chNo"), lambda l: l.click())   # 2.3: «¿Avisar a la tuna?» → No avisar
     login(p3, UPW); go(p3, "#/c/adelita", 2500)

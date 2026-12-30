@@ -955,3 +955,60 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 #overlay .tulog p{margin:0;padding:7px 0;border-bottom:1px solid #ddd;text-align:left;color:#222;overflow-wrap:anywhere}
 .tulog small{display:block;color:#666}
 .asis-full .count,.asis-past .count{margin:10px 0 0;text-align:left}
+
+/* 2.8 · Organizar y Administrar */
+.gorole{grid-column:1/-1;display:flex;gap:10px}
+.gorole[hidden],.gest[hidden]{display:none}
+.gobtn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:#1d1d1d;color:#fff;font:700 15px var(--ui);text-decoration:none;padding:0 12px}
+.gobtn.org{background:var(--red2);border-color:var(--red2)}
+.gest{box-sizing:border-box;max-width:760px;margin:0 auto;padding:calc(12px + var(--sat)) max(16px,var(--sar)) calc(32px + var(--sab)) max(16px,var(--sal));color:#ddd}
+.gshead{display:flex;align-items:center;gap:10px}
+.gshead .helpbtn{margin-left:auto}
+.gsup{color:#fff;font:600 15px var(--ui);text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 8px}
+.gest h1{font:800 30px/1.1 var(--ui);color:#fff;margin:18px 0 12px}
+.gest h2{font:800 14px var(--ui);letter-spacing:.6px;text-transform:uppercase;color:#e6e6e6;margin:24px 0 10px}
+.gest h3{font:700 14px var(--ui);color:#cfcfcf;margin:18px 0 6px}
+.gsrow{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;min-height:62px;padding:8px 4px;border:0;border-bottom:1px solid #2e2e2e;background:none;color:#fff;text-align:left;text-decoration:none;font:600 16px/1.25 var(--ui)}
+.gsrow>span:nth-child(2){flex:1;min-width:0}
+.gsrow small{display:block;font:500 13px/1.3 var(--ui);color:#b5b5b5;margin-top:2px}
+.gsi{font-size:22px;width:28px;text-align:center}
+.gsgo{color:#8a8a8a;font-size:22px}
+.gsnote{border:1px solid #2f5a3e;background:#12241a;border-radius:12px;padding:12px 14px;margin:0 0 10px;color:#fff;font:500 15px/1.4 var(--ui)}
+.gsnote.warn{border-color:#8a6414;background:#2a2212}
+.gsnote a{display:flex;align-items:center;min-height:40px;color:#ffe08a;text-decoration:none}
+.orcard{background:#151515;border:1px solid #3a3a3a;border-left:4px solid var(--tc,#888);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.orhead{display:block;color:#fff;text-decoration:none}
+.orhead b{display:block;font:700 17px/1.25 var(--ui)}
+.orhead small{font:500 14px/1.35 var(--ui);color:#c4c4c4}
+.orsum{margin:8px 0 0;font:500 15px/1.4 var(--ui)}
+.orsum b{color:#fff}
+.orcard summary{min-height:36px;display:flex;align-items:center;color:#9ccfff;cursor:pointer;font:500 14px var(--ui)}
+.oracts{margin:8px 0 0;display:flex;gap:8px}
+.orgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gsbtn{min-height:46px;border-radius:12px;border:1px solid #555;background:var(--surf);color:#fff;font:700 14px var(--ui);padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.gsbtn.main{background:var(--red2);border-color:var(--red2)}
+.orlist{list-style:none;margin:0;padding:0}
+.orlist li{padding:8px 4px;border-bottom:1px solid #2a2a2a}
+.orlist a{color:#fff}
+.orlist small{display:block;color:#b5b5b5;font-size:13px}
+.pkl{max-height:50vh;overflow:auto;margin:10px 0}
+#overlay .pkl button{display:block;width:100%;text-align:left;background:#fff;color:#222;border:0;border-bottom:1px solid #ddd;border-radius:0;min-height:44px;font:500 16px var(--ui);margin:0}
+#overlay #pkQ{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}
+.adm[data-sec="tunos"]>:not([data-s~="tunos"]),.adm[data-sec="cambios"]>:not([data-s~="cambios"]),.adm[data-sec="cancionero"]>:not([data-s~="cancionero"]),.adm[data-sec="accesos"]>:not([data-s~="accesos"]),.adm[data-sec="mantenimiento"]>:not([data-s~="mantenimiento"]){display:none}
+.adm .tulog{max-height:none}
+.adm .tulog p{margin:0;padding:9px 0;border-bottom:1px solid #2a2a2a;overflow-wrap:anywhere}
+.adm .tulog small{color:var(--mute)}
+.gest a{color:#9ccfff}
+.gest a.homebtn,.gest a.gsrow,.gest a.gsbtn,.gest a.gsup,.gest a.orhead,.gest .orlist a{color:#fff}
+.orcard:not(.first) details{display:none}
+.adm[data-sec="accesos"],.adm[data-sec="mantenimiento"]{display:flex;flex-direction:column}
+.adm[data-sec="accesos"] #admState,.adm[data-sec="mantenimiento"] #admState{order:9}
+#admKey button{margin-top:6px}
+#overlay .ovbox #pkQ{margin-top:10px}
+@media (max-width:350px){.gobtn{font-size:13.5px;padding:0 6px;gap:4px}.stgo .stbtn{padding:10px 8px}.stgo .stbtn b{font-size:12px}}
+@media (max-height:500px) and (orientation:landscape){
+  .stgo{display:flex}.gorole{flex:2}.stgo .stbtn{flex:1;min-height:46px;flex-direction:row;align-items:center;justify-content:center}.stgo .stbtn svg{display:none}.gobtn{min-height:46px}.gbi{display:none}
+  .start:has(.gorole:not([hidden])){max-width:700px}
+}
+.gobtn{white-space:nowrap}
+.adm .box p>button{margin-top:6px}

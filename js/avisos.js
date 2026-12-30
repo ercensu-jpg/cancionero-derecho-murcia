@@ -1,10 +1,10 @@
 /* 2.2 · Avisos de la tuna.
- * - Tablón en el inicio: lo leen todos; publican y borran colaboradores y administradores. El texto va cifrado con la
+ * - Tablón en el inicio: lo leen todos; publican y borran organizadores y administradores. El texto va cifrado con la
  *   clave del cancionero (como la agenda); solo pasa en claro por el servidor cuando se manda también como notificación.
  * - Notificaciones al móvil (Web Push): cada tuno las activa una vez en su móvil con «🔔 Activar avisos». En el iPhone hace
  *   falta tener TunApp instalada en la pantalla de inicio y abrirla desde allí.
  * - Recordatorios automáticos: a las 19:00 (hora de Murcia) del día anterior a cada ensayo o evento. La lista la prepara
- *   el móvil de un colaborador o administrador al cargar o cambiar la agenda (el servidor no puede leer la agenda cifrada)
+ *   el móvil de un organizador o administrador al cargar o cambiar la agenda (el servidor no puede leer la agenda cifrada)
  *   y la guarda el servidor, que los envía a su hora. */
 (function () {
   "use strict";
@@ -214,7 +214,7 @@
     var until = new Date(); until.setDate(until.getDate() + HORIZON_W * 7);
     return { items: items.slice(0, 380), until: until.getTime(), cal: cal };
   }
-  /* Lo llama la agenda al cargar o cambiar: si este móvil puede (colaborador o administrador) y la lista del servidor es de
+  /* Lo llama la agenda al cargar o cambiar: si este móvil puede (organizador o administrador) y la lista del servidor es de
      otra versión de la agenda o se está quedando corta, la rehace. */
   function agendaChanged() {
     if (!X || !canEdit() || !window.Agenda) return;
@@ -234,7 +234,7 @@
     if (!host || !canEdit()) return;
     X.media.api("GET", "/push/count", "collab").then(function (r) { return r.json(); }).then(function (j) {
       var n = j.rem && j.rem.next;
-      host.innerHTML = "<b>Avisos</b><p>Móviles con los avisos activados: <b>" + j.n + "</b>.</p>" +
+      host.innerHTML = "<b>Avisos y calendario</b><p>Móviles con los avisos activados: <b>" + j.n + "</b>.</p>" +
         "<p>" + (n ? "Próximo recordatorio: " + esc(new Date(n.at).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) + " · «" + esc(n.body) + "»" : "No hay recordatorios programados.") +
         (j.rem && j.rem.n ? " (" + j.rem.n + " en total)" : "") + "</p>" +
         '<p class="count">Si el enlace del calendario de la tuna ha llegado a quien no debía, puedes cambiarlo. El anterior deja de funcionar y todos tienen que volver a suscribirse.</p><p><button type="button" id="calRenew">Cambiar el enlace del calendario</button></p>';
@@ -251,6 +251,8 @@
     settingsHTML: function () { return X && X.media.enabled() ? '<h2>Avisos en este móvil</h2><p>Los avisos importantes, los cambios de última hora y el recordatorio de cada ensayo o evento la víspera a las 19:00.</p><div id="avBellSet" class="avbell"></div>' : ""; },
     bindSettings: function () { bellIn($("avBellSet"), false); },
     show: function () { draw(); load(); },
+    form: form,
+    orgInfo: function (el) { if (!el) return; X.media.api("GET", "/push/count", "collab").then(function (r) { return r.json(); }).then(function (j) { if (el.isConnected) el.textContent = "Avisos activados en " + j.n + (j.n === 1 ? " móvil" : " móviles") + (j.rem && j.rem.next ? ". Próximo recordatorio: " + new Date(j.rem.next.at).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "") + "."; }, function () { /* sin conexión */ }); },
     load: load, agendaChanged: agendaChanged, adminInfo: adminInfo,
     reset: function () { A = null; lastFetch = 0; remDone = ""; },
     _remList: remList, _remText: remText, _madridMs: madridMs, _state: function () { return A; }

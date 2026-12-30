@@ -71,6 +71,7 @@
     <div id="tunerSlot" class="tuslot"></div>
     <div id="nextEv" class="nextev" aria-live="polite"></div>
     <nav class="stgo" aria-label="Secciones de TunApp">
+      <div id="goRole" class="gorole" hidden></div>
       <a id="goEns" class="stbtn" href="#/ensayos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><b>Ensayos</b></a>
       <a id="goEv" class="stbtn" href="#/eventos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b>Eventos</b></a>
       <a id="goSongs" class="stbtn main" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6M9 12h6"/></svg><b>Cancionero</b></a>
@@ -81,6 +82,13 @@
   <section id="agenda" class="agenda" hidden aria-labelledby="agTitle">
     <div class="aghero"><a class="homebtn agback" href="#/inicio"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 11.2 12 4l9 7.2V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg> Inicio</a><button type="button" class="helpbtn aghelp" data-help aria-label="Ayuda de esta pantalla">?</button><h1 id="agTitle">Agenda</h1></div>
     <div id="agBody" class="agbody"></div>
+  </section>
+
+  <!-- 2.8 · «Organizar» (organizadores y administrador) y «Administrar» (solo administrador) -->
+  <section id="gest" class="gest" hidden aria-labelledby="gsTitle">
+    <div class="gshead"><a class="homebtn" href="#/inicio"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 11.2 12 4l9 7.2V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg> Inicio</a><a id="gsUp" class="gsup" href="#/administrar" hidden>‹ Administrar</a><button type="button" class="helpbtn" data-help aria-label="Ayuda de esta pantalla">?</button></div>
+    <h1 id="gsTitle">Organizar</h1>
+    <div id="gsBody"></div>
   </section>
 
   <main id="home" hidden>
@@ -107,7 +115,6 @@
       <button type="button" role="menuitem" data-tab="settings">⚙️ Ajustes</button>
       <button type="button" role="menuitem" data-tab="suggest">💬 Contactar</button>
       <button type="button" role="menuitem" data-tab="help">❓ Ayuda</button>
-      <button type="button" role="menuitem" data-tab="admin" id="adminTab" hidden>🛠️ Administración</button>
     </div>
     </div>
     <p id="persistWarn" class="warn" hidden>Este navegador no permite guardar cambios: favoritas, progreso y ajustes se perderán al cerrar. Usa <b>Ajustes › Copia de seguridad</b>.</p>
