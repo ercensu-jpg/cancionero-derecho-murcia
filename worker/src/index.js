@@ -26,6 +26,7 @@
  *                 sys/users.json (8: motes, cifrados con la clave del cancionero; la llave de cada uno, solo como huella)
  *                 (9: en users.json, c = colaborador nombrado por el administrador; seen = último día que entró, solo el día)
  *                 sys/log.json (9: últimos cambios de colaboradores y administrador; el texto, cifrado)
+ *                 h/<id>/<fecha>.bin y .json (10: versiones anteriores de una canción o corrección, cifradas, para poder volver atrás)
  *                 asis/<evento>/<tuno> (8: asistencia: s, n o q; se borra a los 200 días)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
@@ -35,10 +36,10 @@ import { ics } from "./ical.js";
 const MB = 1024 * 1024;
 const LIMIT = { a: 20 * MB + 4096, d: 10 * MB + 4096, s: 1 * MB };   // + margen del cifrado; s = canción (JSON)
 const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo de los 10 GB gratuitos
-const COLLAB_PER_HOUR = 20;
+const COLLAB_PER_HOUR = 100, KEEP_VERS = 15;   // 10: subidas por hora entre todos los organizadores; versiones anteriores que se guardan de cada canción
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "9";
+const VERSION = "10";
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -129,7 +130,7 @@ async function rebuild(env) {
   } while (cursor);
   const limit = Date.now() - TRASH_DAYS * 86400000, keep = [];
   for (const m of items) {
-    if (m.deleted && m.deleted < limit) { await env.BUCKET.delete(["f/" + m.id, "m/" + m.id + ".json"]); continue; }
+    if (m.deleted && m.deleted < limit) { await env.BUCKET.delete(["f/" + m.id, "m/" + m.id + ".json"]); if (m.kind === "s") await dropVersions(env, m.id); continue; }
     keep.push(m);
   }
   keep.sort((a, b) => a.created - b.created);
@@ -137,10 +138,26 @@ async function rebuild(env) {
   await putJSON(env, "sys/index.json", idx);
   return idx;
 }
+/* 10 · Versiones anteriores de una canción: antes de sustituirla se guarda la que había. */
+async function versions(env, id) {
+  const l = await env.BUCKET.list({ prefix: "h/" + id + "/" });
+  return l.objects.filter((o) => o.key.endsWith(".json")).map((o) => +o.key.slice(id.length + 3, -5)).sort((a, b) => b - a);
+}
+const verKeys = (id, v) => ["h/" + id + "/" + v + ".bin", "h/" + id + "/" + v + ".json"];
+async function dropVersions(env, id) { const l = await versions(env, id); if (l.length) await env.BUCKET.delete(l.flatMap((v) => verKeys(id, v))); }
+async function keepVersion(env, meta) {
+  const f = await env.BUCKET.get("f/" + meta.id); if (!f) return 0;
+  const v = meta.edited || meta.created, k = verKeys(meta.id, v);
+  await env.BUCKET.put(k[0], await f.arrayBuffer());
+  await putJSON(env, k[1], { v, box: meta.box, size: meta.size });
+  const old = (await versions(env, meta.id)).slice(KEEP_VERS);
+  if (old.length) await env.BUCKET.delete(old.flatMap((x) => verKeys(meta.id, x)));
+  return v;
+}
 async function index(env) { return (await getJSON(env, "sys/index.json")) || rebuild(env); }
 function view(idx, r) {
-  // Los usuarios no ven la papelera ni las peticiones de borrado.
-  const items = r === "admin" ? idx.items : idx.items.filter((m) => !m.deleted).map((m) => (r === "collab" ? m : Object.assign({}, m, { delreq: undefined })));
+  // Los usuarios no ven la papelera ni las peticiones de borrado. Los organizadores ven la papelera de archivos (10), no la de canciones.
+  const items = r === "admin" ? idx.items : r === "collab" ? idx.items.filter((m) => !m.deleted || m.kind !== "s") : idx.items.filter((m) => !m.deleted).map((m) => Object.assign({}, m, { delreq: undefined }));
   return { items, used: idx.used, quota: QUOTA, role: r, version: VERSION };
 }
 function validBox(b, max) {
@@ -444,7 +461,7 @@ export default {
         if (can[r] < can.collab || (req.method === "GET" && r !== "admin")) return fail(403, "permiso", H);
         if (req.method === "GET") return json((await getJSON(env, "sys/log.json")) || { items: [] }, 200, H);
         if (req.method === "POST") {
-          const b = await req.json().catch(() => null), w = await userOf(env, req); if (!b || !validBox(b.box, 1200)) return fail(400, "datos", H);
+          const b = await req.json().catch(() => null), w = await userOf(env, req); if (!b || !validBox(b.box, 16000)) return fail(400, "datos", H);   // 10: lleva también cómo deshacerlo
           const u = (await known(env, w)) ? w.u : "";
           await update(env, "sys/log.json", { items: [] }, (cur) => ({ items: [{ at: Date.now(), u, r: r === "admin" ? "a" : "c", box: { iv: b.box.iv, ct: b.box.ct } }].concat(cur.items).slice(0, LOG_MAX) }));
           return json({ ok: true }, 200, H);
@@ -540,10 +557,35 @@ export default {
       if (m && req.method === "GET") {
         if (!ID.test(m[1])) return fail(400, "id", H);
         const meta = await getJSON(env, "m/" + m[1] + ".json");
-        if (!meta || (meta.deleted && r !== "admin")) return fail(404, "no existe", H);
+        if (!meta || (meta.deleted && can[r] < can.collab)) return fail(404, "no existe", H);
         const o = await env.BUCKET.get("f/" + m[1]);
         if (!o) return fail(404, "no existe", H);
         return new Response(o.body, { headers: Object.assign({ "Content-Type": "application/octet-stream", "Content-Length": String(o.size), "Cache-Control": "private, max-age=31536000, immutable" }, H) });
+      }
+
+      // 10 · Versiones de una canción: el administrador las ve y vuelve a la que quiera (la actual queda también guardada).
+      m = /^\/item\/([a-z0-9]+)\/ver(?:\/(\d{10,16}))?$/.exec(p);
+      if (m) {
+        if (r !== "admin") return fail(403, "permiso", H);
+        if (!ID.test(m[1])) return fail(400, "id", H);
+        const key = "m/" + m[1] + ".json", meta = await getJSON(env, key);
+        if (!meta || meta.kind !== "s") return fail(404, "no existe", H);
+        if (!m[2]) {
+          if (req.method !== "GET") return fail(405, "método", H);
+          const l = await Promise.all((await versions(env, m[1])).map((v) => getJSON(env, verKeys(m[1], v)[1])));
+          return json({ now: meta.edited || meta.created, items: l.filter(Boolean) }, 200, H);
+        }
+        const k = verKeys(m[1], +m[2]), f = await env.BUCKET.get(k[0]), d = await getJSON(env, k[1]);
+        if (!f || !d) return fail(404, "no existe", H);
+        const buf = await f.arrayBuffer();
+        if (req.method === "GET") return new Response(buf, { headers: Object.assign({ "Content-Type": "application/octet-stream", "Cache-Control": "no-store" }, H) });
+        if (req.method !== "POST") return fail(405, "método", H);
+        const was = await keepVersion(env, meta);
+        await env.BUCKET.put("f/" + m[1], buf, { httpMetadata: { contentType: "application/octet-stream" } });
+        const nx = Object.assign(meta, { box: d.box, size: buf.byteLength, edited: Math.max(Date.now(), (meta.edited || 0) + 1), deleted: undefined });
+        await putJSON(env, key, nx);
+        await rebuild(env);
+        return json(Object.assign({}, nx, { was }), 200, H);
       }
 
       m = /^\/item\/([a-z0-9]+)$/.exec(p);
@@ -556,7 +598,7 @@ export default {
           if (can[r] < can.collab) return fail(403, "permiso", H);
           const old = await getJSON(env, key), replace = req.headers.get("X-Replace") === "1";
           if (old && !replace) return fail(409, "ya existe", H);
-          if (replace && (!old || old.kind !== "s" || old.deleted || (r === "collab" && old.by !== "c"))) return fail(old ? 403 : 404, "permiso", H);
+          if (replace && (!old || old.kind !== "s" || old.deleted)) return fail(old ? 403 : 404, "permiso", H);
           let x;
           try { x = JSON.parse(atob(req.headers.get("X-Meta") || "")); } catch (e) { return fail(400, "datos", H); }
           if (!x || !LIMIT[x.kind] || !validBox(x.box) || (replace && x.kind !== "s")) return fail(400, "datos", H);
@@ -566,13 +608,19 @@ export default {
           const idx = await index(env);
           if (idx.used + len - (old ? old.size : 0) > QUOTA) return fail(507, "espacio", H);
           if (!replace && r === "collab" && idx.items.filter((i) => i.by === "c" && i.created > Date.now() - 3600000).length >= COLLAB_PER_HOUR) return fail(429, "límite", H);
+          // 10: el móvil dice de qué versión partía; si otro la cambió entretanto, no se pisa
+          if (old && typeof x.base === "number" && x.base !== (old.edited || old.created)) return fail(409, "conflicto", H);
+          const was = old ? await keepVersion(env, old) : 0;
           const o = await env.BUCKET.put("f/" + id, req.body, { httpMetadata: { contentType: "application/octet-stream" } });
-          if (!o || o.size !== len) { await env.BUCKET.delete("f/" + id); return fail(400, "subida incompleta", H); }
-          const meta = old ? Object.assign(old, { size: o.size, box: x.box, edited: Date.now() })
+          if (!o || o.size !== len) {
+            if (was) { const p0 = await env.BUCKET.get(verKeys(id, was)[0]); await env.BUCKET.put("f/" + id, await p0.arrayBuffer()); } else await env.BUCKET.delete("f/" + id);   // la que había no se pierde
+            return fail(400, "subida incompleta", H);
+          }
+          const meta = old ? Object.assign(old, { size: o.size, box: x.box, edited: Math.max(Date.now(), (old.edited || old.created) + 1) })
             : { id, kind: x.kind, size: o.size, created: Date.now(), by: r === "admin" ? "a" : "c", ref: false, box: x.box };
           await putJSON(env, key, meta);
           await rebuild(env);
-          return json(meta, old ? 200 : 201, H);
+          return json(old ? Object.assign({}, meta, { was }) : meta, old ? 200 : 201, H);
         }
 
         const meta = await getJSON(env, key);
@@ -584,17 +632,16 @@ export default {
           if (r === "read") return fail(403, "permiso", H);
           if (b.box !== undefined) {                                  // editar título/descripción
             if (!validBox(b.box)) return fail(400, "datos", H);
-            if (r === "collab" && meta.by !== "c") return fail(403, "permiso", H);
             meta.box = b.box; meta.edited = Date.now();
           }
           if (b.delreq !== undefined) {                               // pedir que se borre (o retirar la petición)
             if (b.delreq !== null && !validBox(b.delreq, 4000)) return fail(400, "datos", H);
-            if (b.delreq === null && r !== "admin") return fail(403, "permiso", H);
             meta.delreq = b.delreq === null ? undefined : { at: Date.now(), box: b.delreq };
           }
-          if (b.ref !== undefined) { if (r !== "admin") return fail(403, "permiso", H); meta.ref = !!b.ref; }
+          if (b.ref !== undefined) { meta.ref = !!b.ref; }
           if (b.deleted !== undefined) {                              // a la papelera / recuperar
-            if (r !== "admin") return fail(403, "permiso", H);
+            // 10: los organizadores, cualquier archivo; retirar una canción entera (o una corrección), solo el administrador
+            if (r !== "admin" && meta.kind === "s") return fail(403, "permiso", H);
             meta.deleted = b.deleted ? Date.now() : undefined;
             if (b.deleted) meta.delreq = undefined;
           }
@@ -606,6 +653,7 @@ export default {
           if (r !== "admin") return fail(403, "permiso", H);
           if (!meta.deleted) return fail(409, "primero a la papelera", H);
           await env.BUCKET.delete(["f/" + id, key]);
+          if (meta.kind === "s") await dropVersions(env, id);
           await rebuild(env);
           return json({ ok: true }, 200, H);
         }

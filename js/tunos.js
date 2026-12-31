@@ -205,17 +205,28 @@
     });
   }
   /* 2.7 · Registro de cambios: qué hizo cada organizador (texto cifrado; lo lee solo el administrador). Si falla, no estorba. */
-  function log(t) {
-    if (!X || !X.media.canUpload()) return;
-    X.media.seal({ t: String(t).slice(0, 220) }, "log").then(function (box) { return (Sync.code() ? head(Sync.code()) : Promise.resolve(undefined)).then(function (h) { return X.media.api("POST", "/log", "collab", { box: box }, h); }); }).catch(function () { /* nada */ });
+  function log(t, un, ref) {
+    if (!X || !X.media.canUpload()) return Promise.resolve();
+    var e = { t: String(t).slice(0, 220) };
+    if (un && JSON.stringify(un).length < 8000) e.un = un;   // 2.9: cómo deshacerlo
+    if (ref) e.ref = ref;                                     // 2.9: este apunte deshace otro
+    return X.media.seal(e, "log").then(function (box) { return (Sync.code() ? head(Sync.code()) : Promise.resolve(undefined)).then(function (h) { return X.media.api("POST", "/log", "collab", { box: box }, h); }); }).catch(function () { /* nada */ });
   }
   function logInto(host) {
     if (!host) return; host.innerHTML = "<p>Cargando…</p>";
     X.media.api("GET", "/log", "admin").then(function (r) { return r.json(); }).then(function (j) {
-      return Promise.all(j.items.map(function (i) { return X.media.unseal(i.box, "log").then(function (d) { return { at: i.at, who: nameOf(i.u) || (i.r === "a" ? "Administrador" : "Organizador sin mote"), t: d.t || "" }; }, function () { return null; }); }));
+      return Promise.all(j.items.map(function (i) { return X.media.unseal(i.box, "log").then(function (d) { return { at: i.at, who: nameOf(i.u) || (i.r === "a" ? "Administrador" : "Organizador sin mote"), t: d.t || "", un: d.un, ref: d.ref }; }, function () { return null; }); }));
     }).then(function (l) {
       l = l.filter(Boolean);
-      host.innerHTML = '<div class="tulog">' + (l.length ? l.map(function (x) { return "<p><small>" + X.esc(new Date(x.at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + "</small><b>" + X.esc(x.who) + "</b> · " + X.esc(x.t) + "</p>"; }).join("") : "<p>Todavía no hay nada apuntado.</p>") + '</div><p class="count">Se guardan los últimos 200, desde la versión 2.7.</p>';
+      var undone = {}; l.forEach(function (x) { if (x.ref) undone[x.ref] = 1; });
+      host.innerHTML = '<p class="count">Si algo no te convence, pulsa «Deshacer». Lo deshecho también queda apuntado y se puede volver a deshacer.</p><p id="tuUnMsg" class="status admstatus" aria-live="polite"></p><div class="tulog">' + (l.length ? l.map(function (x, i) { return "<p><small>" + X.esc(new Date(x.at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + "</small><b>" + X.esc(x.who) + "</b> · " + X.esc(x.t) + (undone[x.at] ? ' <span class="tuund">↩ Deshecho</span>' : x.un ? '<button type="button" class="tuun" data-un="' + i + '">Deshacer</button>' : "") + "</p>"; }).join("") : "<p>Todavía no hay nada apuntado.</p>") + '</div><p class="count">Se guardan los últimos 200. «Deshacer» sale en los cambios hechos desde la versión 2.9.</p>';
+      Array.prototype.forEach.call(host.querySelectorAll("[data-un]"), function (b) { b.onclick = function () {
+        var i = +b.dataset.un, x = l[i], mine = X.undoKeys(x.un), later = l.slice(0, i).filter(function (y) { return y.un && !undone[y.at] && X.undoKeys(y.un).some(function (k) { return mine.indexOf(k) >= 0; }); });
+        if (!window.confirm("¿Deshacer este cambio?\n\n" + x.who + " · " + x.t + (later.length ? "\n\nOJO: después hay " + (later.length === 1 ? "otro cambio" : "otros " + later.length + " cambios") + " en lo mismo, que también se " + (later.length === 1 ? "pierde" : "pierden") + ":\n" + later.slice(0, 4).map(function (y) { return "· " + y.who + ": " + y.t; }).join("\n") : ""))) return;
+        b.disabled = true; $("tuUnMsg").className = "status admstatus"; $("tuUnMsg").textContent = "Deshaciendo…";
+        X.undo(x.un).then(function (back) { return log((/^Deshizo: /.test(x.t) ? x.t.replace("Deshizo", "Rehizo") : /^Rehizo: /.test(x.t) ? x.t.replace("Rehizo", "Deshizo") : "Deshizo: " + x.t).slice(0, 220), back, x.at); }).then(function () { X.toast("Hecho: cambio deshecho"); logInto(host); },
+          function (e) { b.disabled = false; $("tuUnMsg").className = "status admstatus bad"; $("tuUnMsg").textContent = "No se pudo deshacer: " + (e && e.msg ? e.msg : X.media.explain(e)); });
+      }; });
     }).catch(function (e) { host.innerHTML = '<p class="status bad">No se pudo cargar: ' + X.esc(X.media.explain(e)) + "</p>"; });
   }
 
@@ -223,7 +234,7 @@
     init: function (ctx) { X = ctx; AS = get(ASIS); try { localStorage.removeItem("derechoMurcia.asistencia"); } catch (e) { /* nada */ } document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && X.ready()) paint(); }); },
     start: start, show: function () { hello(); load(false); }, paint: paint, hello: hello, slot: slot, mark: mark, ask: ask, linked: linked, leave: leave, me: me, names: function () { return (L || []).map(function (x) { return x.name; }); },
     refresh: function () { return load(true); }, logInto: logInto, stats: function () { return L ? { n: L.length, c: ROLES ? L.filter(function (x) { return x.c; }).length : null, key: KEYON && ROLES } : null; },
-    collab: collab, demoted: demoted, keyOn: function () { return KEYON; }, log: log,
+    name: function () { var m = me(); return m ? m.name : ""; }, collab: collab, demoted: demoted, keyOn: function () { return KEYON; }, log: log,
     sign: function () { var m = me(); return m ? " — " + m.name : ""; }, forget: function () { setMe(null); hello(); }, reset: function () { clearInterval(waitT); L = null; at = {}; PRIV = {}; lastL = 0; want = null; },
     settingsHTML: settingsHTML, bindSettings: bindSettings, adminInfo: adminInfo, _valid: function (t) { return valid(tidy(t)); }, _split: split
   };

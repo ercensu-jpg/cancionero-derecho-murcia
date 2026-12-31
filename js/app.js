@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.8";
+  var APPVER = "2.9";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -23,9 +23,13 @@
 
   /* ------------------------------------------------------------ estado de contenido */
   var VAULT = null, SESSION = null, C = null, PENDING_ADMIN_PW = null, mediaReady = false;
-  var FIX = {}, FIXVIEW = {};   // 2.1: correcciones de acordes de organizadores por canción (sin revisar) y «ver original»
-  var EXTRA = [];   // canciones enviadas por organizadores (Cloudflare), visibles al momento como «Nueva · sin revisar»
-  function fixOf(id) { var f = FIX[id], o = C.songs[id]; return f && o && o.fixFrom !== f.item ? f : null; }
+  var FIX = {}, FIXVIEW = {};   // correcciones de organizadores por canción (2.9: valen al momento) y «ver original»
+  var EXTRA = [];   // canciones enviadas por organizadores (Cloudflare), 2.9: valen como las demás
+  /* La corrección vigente de una canción. Si el administrador ya la guardó dentro del cancionero (fixFrom, a fecha fixAt), manda el
+     cancionero, salvo que alguien la haya vuelto a corregir después. */
+  function fixOf(id) { var f = FIX[id], o = C.songs[id]; return f && o && (o.fixFrom !== f.item || (o.fixAt && verOf(f) > o.fixAt)) ? f : null; }
+  function verOf(x) { return x.edited || x.created; }
+  function isFresh(m) { return !!m.collab && Date.now() - (m.created || 0) < 30 * 86400000; }
   function songOf(id) {
     var f = fixOf(id); if (f && !FIXVIEW[id]) return Object.assign({}, C.songs[id], { rows: mergeRows(C.songs[id].rows, f.song.rows), fixed: true });
     if (C.songs[id]) return C.songs[id]; var x = EXTRA.filter(function (e) { return e.id === id; })[0]; return x ? x.song : null; }    // cofre, {role, raw, key}, contenido descifrado
@@ -40,7 +44,7 @@
       DB = { chords: C.chords, aliases: C.aliases };
       ex.forEach(function (e) {
         var g = autoGroup(e.id).group, last = SONGS.filter(function (m) { return m.group === g; });
-        e.m = { id: e.id, num: 0, title: e.title, group: g, pos: last.length + 1, order: (last.length ? last[last.length - 1].order : 0) + 0.5, pages: [], collab: true, item: e.item, who: e.who, by: e.by };
+        e.m = { id: e.id, num: 0, title: e.title, group: g, pos: last.length + 1, order: (last.length ? last[last.length - 1].order : 0) + 0.5, pages: [], collab: true, item: e.item, who: e.who, by: e.by, created: e.created };
         SONGS.push(e.m);
       });
       SONGS.sort(function (a, b) { return a.order - b.order; });
@@ -312,21 +316,21 @@
     if (!mediaReady) { mediaReady = true; Media.init({ session: function () { return SESSION; }, oldToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v !== 2); },
       hasToken: function () { var b = null; try { b = JSON.parse(lsGet(TOK) || "null"); } catch (e) { b = null; } return !!(b && b.v === 2); }, getToken: getToken,
       overlay: overlay, toast: toast, esc: esc, roleChanged: roleChanged, download: download, printNow: printNow, askPassword: askPassword,
-      checkAdmin: function (pw) { return Vault.unlock(VAULT, pw).then(function (u) { return u.role === "admin"; }, function () { return false; }); }, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); },
+      checkAdmin: function (pw) { return Vault.unlock(VAULT, pw).then(function (u) { return u.role === "admin"; }, function () { return false; }); }, printSong: function () { if (current) printSongs([current], "Ficha de «" + esc(BY[current].title) + "» (letra y acordes)."); }, layout: function () { if (current) layout(); }, songTitle: function (id) { return BY[id] ? BY[id].title : id; }, songForm: function (e) { songForm(e); }, songsChanged: function () { loadExtra(true); },
       fontStep: function (d) { $(d > 0 ? "szUp" : "szDown").click(); }, fontFit: function () { if (!prefs.fit) $("szAuto").click(); } });
       Metro.init(); Metro.onLayout = function () { Media.dockLayout(); };
       Agenda.init({ media: Media, toast: toast, overlay: overlay, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, songTitle: function (id) { return BY[id] ? BY[id].title : ""; },
         songs: function () { return SONGS.map(function (x) { return { id: x.id, title: x.title }; }); },
         onData: function () { if (window.Avisos) Avisos.agendaChanged(); if (!$("home").hidden) { renderRepCards(); if (tab === "sets" || tab === "rep") renderHome(); } gestRefresh(); } });
       Avisos.init({ media: Media, toast: toast, overlay: overlay });
-      Tunos.init({ media: Media, toast: toast, overlay: overlay, esc: esc, ready: function () { return !!SESSION && !!C; }, raw: function () { return SESSION.raw; }, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, roleChanged: roleChanged });
+      Tunos.init({ media: Media, toast: toast, overlay: overlay, esc: esc, ready: function () { return !!SESSION && !!C; }, raw: function () { return SESSION.raw; }, isAdmin: function () { return !!SESSION && SESSION.role === "admin"; }, roleChanged: roleChanged, undo: undo, undoKeys: undoKeys });
       Sync.init({ media: Media, toast: toast, overlay: overlay, ready: function () { return !!SESSION && !!C; }, user: { get: userData, set: userApply } });
       Tuner.init(); Tuner.onOpen(function () { Metro.stop(); var a = $("plEl"); if (a) a.pause(); qa(".rmenu").forEach(function (m) { m.hidden = true; }); }); }
     applyGlobal(); route(); maybeNews();
     setTimeout(function () { Sync.run(true); }, 1500);
     Tunos.start();
     restoreDraft();
-    loadExtra(false);
+    Media.cachedSongs().then(function (l) { if (l.length && !extraLoaded && C) applyExtra(l, true); }).then(function () { loadExtra(false); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (current) layout(); });
   }
   /* 2.7 · El administrador nombró o quitó a este tuno como organizador: se repinta lo que depende de ello, sin recargar. */
@@ -338,7 +342,7 @@
     if (!$("home").hidden && tab === "settings") renderHome();
   }
   function lock(msg) {
-    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset(); Tunos.reset();
+    Media.leave(); Media.reset(); if (mediaReady) Tuner.leave(); Agenda.reset(); if (window.Avisos) Avisos.reset(); Tunos.reset(); extraSig = null;
     SESSION = null; C = null; current = "";
     document.body.classList.add("locked"); $("app").hidden = true; document.body.classList.remove("home-on");
     $("lockMsg").textContent = msg || ""; $("pw").value = ""; $("pw").focus();
@@ -452,7 +456,7 @@
     var st = store.status[s.id] || 0, fav = store.fav.indexOf(s.id) >= 0;
     var meta = (fav ? "★ " : "") + (st ? STATUS[st] + "<br>" : "") + (s.has ? "dif. " + s.diff : '<span class="pdb">ficha pendiente</span>');
     return '<button type="button" class="song" data-id="' + s.id + '"><span class="num">' + (label || code(s)) +
-      '</span><span class="t">' + esc(s.title) + (s.collab ? ' <span class="nuevo">nueva · sin revisar</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
+      '</span><span class="t">' + esc(s.title) + (isFresh(s) ? ' <span class="nuevo">nueva</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
   }
   function filtered(list) { var q = norm($("q").value.trim()); return q ? list.filter(function (s) { return norm(s.title).indexOf(q) >= 0; }) : list; }
   function tabsHint() { var t = $("tabs"); t.classList.toggle("more", t.scrollWidth - t.clientWidth - t.scrollLeft > 8); }
@@ -886,7 +890,7 @@
       '<div class="box" id="admCat" data-s="cancionero"><b>Importar canciones</b>' +
       '<p><button type="button" id="admNew" class="primary">Nueva canción</button></p>' +
       '<p class="count">Desde un PDF, un Word (.docx), un texto o una foto. Luego se revisa y se edita como las demás.</p>' +
-      (Media.enabled() ? '<p><b>Enviadas por organizadores</b> (se ven ya como «Nueva · sin revisar»)</p><div id="admXList"></div>' : "") +
+      (Media.enabled() ? '<p><b>Añadidas por organizadores</b> (ya valen para toda la tuna; no hace falta que hagas nada)</p><div id="admXList"></div>' : "") +
       '<div id="admFixList"></div>' +
       '<p id="admCatMsg" class="status admstatus" aria-live="polite"></p></div>' +
       '<div class="box" data-s="cancionero"><b>Editar canción</b><p>Formato: la primera columna indica el tipo de línea — <code>|</code> acordes, espacio = letra, <code>!</code> indicación; línea vacía = nueva estrofa. Cada acorde va sobre la columna de su carácter. <code>**negrita**</code>, <code>__cursiva__</code>.</p>' +
@@ -938,7 +942,8 @@
       '<p id="admStatusGh" class="status admstatus' + (LAST.bad ? " bad" : "") + '" aria-live="polite">' + esc(STATUS_AT === "admStatusGh" ? LAST.msg : "") + "</p></div>" +
       '<div class="box" data-s="mantenimiento"><b>Copias</b><p><button type="button" id="admExport">Descargar contenido en claro (JSON)</button></p><p class="count">Guárdalo en un lugar privado: no está cifrado.</p></div>';
     var load = function () {
-      var id = $("admSong").value, s = C.songs[id];
+      var id = $("admSong").value, s = C.songs[id], fx0 = fixOf(id);
+      if (fx0) s = Object.assign({}, s, { rows: mergeRows(s.rows, fx0.song.rows) });   // 2.9: se parte de lo que ve la tuna, con las correcciones
       $("admText").value = s ? Render.toText(s) : "";
       $("admValid").checked = !!(s && s.validated);
       $("admPreview").innerHTML = ""; $("admMsg").textContent = s ? "" : "Canción sin ficha: escribe la letra y los acordes para crearla.";
@@ -960,9 +965,10 @@
     $("admSave").onclick = function () {
       var p = parse();
       if (!p.rows.some(function (r) { return r.k === "verse"; })) { $("admMsg").textContent = "No hay versos: no se guarda."; return; }
-      var old = C.songs[p.id] || {};
+      var old = C.songs[p.id] || {}, fx1 = FIX[p.id];
       C.songs[p.id] = { id: p.id, title: BY[p.id].title, source: old.source || { pages: BY[p.id].pages }, revision: (old.revision || 0) + 1,
         status: "editada", validated: $("admValid").checked, notes: "Editada en la app por el administrador " + new Date().toISOString().slice(0, 10), rows: p.rows };
+      if (fx1) { C.songs[p.id].fixFrom = fx1.item; C.songs[p.id].fixAt = verOf(fx1); }
       var extra = "", mm = BY[p.id];
       if (mm && mm.auto) { buildIndex(); var ag = autoGroup(p.id); placeSong(mm, ag.group, mm.group === ag.group ? mm.pos : 0);
         extra = "\nGrupo automático: " + groupName(ag.group) + (ag.fresh.length ? " (acordes que no salen en ninguna otra canción: " + ag.fresh.join(", ") + ")" : "") + "."; }
@@ -1035,7 +1041,7 @@
         function () { setStatus("No se pudo guardar el token en este navegador.", true); });
     };
     $("admTokDel").onclick = function () { if (!lsGet(TOK)) { setStatus("No había ningún token guardado.", true); return; } lsDel(TOK); lsDel(DEVK); adminPanel(box); STATUS_AT = "admStatusGh"; setStatus("Token borrado de este dispositivo."); };
-    $("admExport").onclick = function () { download("cancionero_contenido_" + new Date().toISOString().slice(0, 10) + ".plain.json", JSON.stringify(C, null, 1)); };
+    $("admExport").onclick = function () { download("cancionero_contenido_" + new Date().toISOString().slice(0, 10) + ".plain.json", JSON.stringify(fullContent(), null, 1)); };
     $("admDiscard").onclick = function () {
       if (!DIRTY && !PENDING_VAULT) { setStatus("No hay cambios que descartar."); return; }
       if (!window.confirm("¿Descartar los cambios sin publicar?")) return;
@@ -1076,19 +1082,31 @@
   function loadExtra(force) {
     if (!Media.enabled()) return Promise.resolve();
     loadExtra.at = Date.now();
-    return Media.loadSongs(force).then(function (list) {
+    return Media.loadSongs(force).then(function (list) { applyExtra(list, false); }, function () { /* sin conexión: valen las guardadas en el dispositivo */ });
+  }
+  var extraSig = null;
+  function applyExtra(list, cached) {
+      var sig = Media.songsSig(list), same = sig === extraSig; extraSig = sig;
       FIX = {};
       list.filter(function (x) { return x.cat === "correccion" && x.fix; }).forEach(function (x) {
-        var prev = FIX[x.fix]; if (!prev || (x.edited || x.created) > (prev.edited || prev.created)) FIX[x.fix] = x;
+        var prev = FIX[x.fix]; if (!prev || verOf(x) > verOf(prev)) FIX[x.fix] = x;
       });
       EXTRA = list.filter(function (x) { return x.cat !== "correccion"; }).map(function (x) { return Object.assign({ id: "col-" + x.item }, x); });
-      extraLoaded = true; buildIndex();
+      if (!cached) extraLoaded = true;
+      if (same) { if (admOn()) { renderXList(); renderFixList(); } gestRefresh(); return; }   // nada nuevo: no se repinta (ni se pierde el sitio en la página)
+      buildIndex();
       if (current && BY[current]) openSong(current, ctx);
       else if (/^#\/c\/col-/.test(location.hash)) route();
       else if (!$("home").hidden && tab !== "settings") renderHome();
       if (admOn()) { renderXList(); renderFixList(); }
       gestRefresh();
-    }, function () { /* sin conexión: se verán al volver a tenerla */ });
+  }
+  /* Copia completa: el cancionero tal como se ve, con lo corregido y lo añadido por los organizadores. */
+  function fullContent() {
+    var o = JSON.parse(JSON.stringify(C));
+    Object.keys(FIX).forEach(function (id) { var f = fixOf(id); if (f && o.songs[id]) o.songs[id].rows = mergeRows(C.songs[id].rows, f.song.rows); });
+    o.extra = EXTRA.map(function (x) { return { id: x.id, title: x.title, who: x.who, created: x.created, song: x.song }; });
+    return o;
   }
   /* Editor de canción para organizadores (y administrador): archivo o texto, vista previa y envío. */
   function songForm(entry) {
@@ -1098,10 +1116,10 @@
       '<label for="sfTitle">Título</label><input id="sfTitle" type="text" maxlength="90" value="' + esc(e ? e.title : "") + '">' +
       '<label for="sfText">Letra y acordes</label><p class="count" style="text-align:left">Primera columna: <code>|</code> acordes · espacio = letra · <code>!</code> indicación · línea vacía = estrofa. Cada acorde sobre su letra.</p>' +
       '<textarea id="sfText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="14">' + esc(e ? Render.toText(e.song) : "") + "</textarea>" +
-      '<label for="sfWho">Tu nombre</label><input id="sfWho" type="text" maxlength="40" value="' + esc(e ? e.who : Media.who()) + '">' +
+      '<label for="sfWho">Tu nombre</label><input id="sfWho" type="text" maxlength="40" value="' + esc(Media.who() || Tunos.name()) + '">' +
       '<p><button type="button" id="sfPrev">Vista previa</button> <button type="button" id="sfSend">' + (e ? "Guardar cambios" : "Enviar a la tuna") + "</button></p>" +
       '<p id="sfMsg" class="status" aria-live="polite"></p><div id="sfPreview" class="preview"></div>' +
-      '<p class="count">Se publica al momento como «Nueva · sin revisar». El administrador la revisa y la incorpora al cancionero.</p>' +
+      '<p class="count">' + (e ? "Los cambios los ve toda la tuna al momento. La versión anterior queda guardada." : "Entra en el cancionero al momento, para toda la tuna. Revisa bien la letra y los acordes antes de enviarla.") + '</p>' +
       '<p><button type="button" data-close>Cerrar sin enviar</button></p></div>', function (o, close) {
       var msg = function (t, bad) { $("sfMsg").className = "status" + (bad ? " bad" : ""); $("sfMsg").textContent = t; }, busy = false;
       $("sfFile").onchange = function () {
@@ -1127,8 +1145,9 @@
         busy = true; $("sfSend").disabled = true; msg("Enviando…");
         var song = { title: t, rows: p.rows, revision: e ? (e.song.revision || 1) + 1 : 1, status: "enviada", validated: false,
           notes: (e ? "Editada" : "Enviada") + " por " + ($("sfWho").value.trim() || "un organizador") + " el " + new Date().toISOString().slice(0, 10) + "." };
-        Media.sendSong(song, t, $("sfWho").value.trim(), e ? e.item : null).then(function (item) {
-          return loadExtra(true).then(function () { close(); toast(e ? "Cambios guardados" : "Canción enviada: ya la ve toda la tuna"); location.hash = "#/c/col-" + item; if (current === "col-" + item) openSong(current, ctx); });
+        Media.sendSong(song, t, $("sfWho").value.trim(), e ? e.item : null, null, e ? verOf(e) : 0).then(function (r) {
+          var item = r.id; Tunos.log((e ? "Corrigió «" : "Añadió la canción «") + t + "»", e ? (r.was ? { k: "vr", id: item, v: r.was } : null) : { k: "nw", id: item });
+          return loadExtra(true).then(function () { close(); toast(e ? "Cambios guardados" : "Canción añadida: ya la ve toda la tuna"); location.hash = "#/c/col-" + item; if (current === "col-" + item) openSong(current, ctx); });
         }).catch(function (er) { busy = false; $("sfSend").disabled = false; msg(Media.explain(er), true); });
       };
     }, { wide: true, sticky: true });
@@ -1138,19 +1157,19 @@
     var l = EXTRA.filter(function (e) { return !merged[e.item]; }), box = $("admXList");
     if (!box) return;
     box.innerHTML = l.length ? l.map(function (e) {
-      return '<div class="fitem" data-x="' + e.item + '"><b>' + esc(e.title) + "</b><small>" + (e.who ? "Enviada por " + esc(e.who) + " · " : "") + new Date(e.edited || e.created).toLocaleDateString("es-ES") + "</small>" +
-        '<div class="facts"><button type="button" data-xa="view">Ver</button> <button type="button" data-xa="inc" class="primary">Incorporar al cancionero</button> <button type="button" data-xa="rej" class="danger">Rechazar</button></div></div>';
-    }).join("") : '<p class="count">Ninguna pendiente.</p>';
+      return '<div class="fitem" data-x="' + e.item + '"><b>' + esc(e.title) + "</b><small>" + (e.who ? "De " + esc(e.who) + " · " : "") + new Date(e.edited || e.created).toLocaleDateString("es-ES") + "</small>" +
+        '<div class="facts"><button type="button" data-xa="view">Ver</button> <button type="button" data-xa="ver">Versiones</button> <button type="button" data-xa="inc">Fijar grupo y posición…</button> <button type="button" data-xa="rej" class="danger">Retirar</button></div></div>';
+    }).join("") : '<p class="count">Ninguna.</p>';
     qa("[data-xa]", box).forEach(function (b) {
       b.onclick = function () {
         var item = b.closest("[data-x]").dataset.x, e = EXTRA.filter(function (x) { return x.item === item; })[0], a = b.dataset.xa;
         if (a === "view") { location.hash = "#/c/" + e.id; return; }
         if (a === "rej") {
-          if (!window.confirm("¿Rechazar «" + e.title + "»? Desaparece para toda la tuna (queda 30 días en la papelera de audios y documentos).")) return;
-          Media.trashItem(item).then(function () { return loadExtra(true); }).then(function () { renderXList(); $("admCatMsg").textContent = "«" + e.title + "» rechazada."; },
-            function (er) { $("admCatMsg").textContent = Media.explain(er); });
+          dropItem(item, "Retiró la canción «" + e.title + "»", "¿Retirar «" + e.title + "»? Desaparece para toda la tuna. Se puede recuperar durante 30 días.");
           return;
         }
+        if (a === "ver") { versionsForm(item, e.title); return; }
+        if (!window.confirm("La app coloca sola esta canción según sus acordes. Solo si quieres elegir tú el grupo, la posición o el tempo, pásala al cancionero fijo y publica los cambios. ¿Seguir?")) return;
         var id = slugify(e.title), m = { id: id, num: C.catalog.reduce(function (x, y) { return Math.max(x, y.num || 0); }, 0) + 1, title: e.title, group: C.groups.length, pos: 1e6, order: 1e6, pages: [],
           added: new Date().toISOString().slice(0, 10), auto: true, fromItem: item };
         C.catalog.push(m);
@@ -1159,13 +1178,13 @@
         buildIndex(); var ag = autoGroup(id); placeSong(m, ag.group, 0);
         DIRTY = true; buildIndex(); saveDraft(); adminPanel($("admBox"));
         $("admSong").value = id; $("admSong").onchange();
-        $("admMsg").className = "status"; $("admMsg").textContent = "«" + e.title + "» incorporada en borrador (" + groupName(ag.group) + "). Revísala aquí y pulsa «Publicar cambios»: al publicar deja de salir como «sin revisar».";
+        $("admMsg").className = "status"; $("admMsg").textContent = "«" + e.title + "» incorporada en borrador (" + groupName(ag.group) + "). Elige aquí el grupo, la posición o el tempo y pulsa «Publicar cambios».";
         $("admSong").scrollIntoView({ block: "start" });
       };
     });
   }
   /* 2.1 · Correcciones de acordes y anclajes de organizadores. Se guardan en el servidor (como las canciones de organizadores),
-     la tuna las ve al momento como «sin revisar» y el administrador las incorpora al cancionero o las rechaza. */
+     valen al momento para toda la tuna (2.9) y el administrador puede deshacerlas o volver a una versión anterior. */
   /* Lo que cuenta de un verso: la letra y cada acorde con su posición (los datos de origen, el medio carácter o la marca «por revisar» no). */
   function chSig(r) { return (r.chords || []).map(function (c) { return c.c + "@" + c.i; }).join(" "); }
   /* Las líneas que la corrección no cambia se quedan exactamente como estaban en el cancionero. */
@@ -1185,71 +1204,107 @@
       if ((x.text || "") !== (y.text || "")) ly++;
       if (chSig(x) !== chSig(y)) ch++;
     }
-    var t = ch ? ch + (ch === 1 ? " línea con acordes cambiados" : " líneas con acordes cambiados") : "sin cambios de acordes";
-    if (ly) t += " · " + ly + (ly === 1 ? " línea de letra cambiada" : " líneas de letra cambiadas");
+    var t = ch ? ch + (ch === 1 ? " línea con acordes cambiados" : " líneas con acordes cambiados") : (ly ? "" : "sin cambios de acordes");
+    if (ly) t += (t ? " · " : "") + ly + (ly === 1 ? " línea de letra cambiada" : " líneas de letra cambiadas");
     return { chords: ch, lyrics: ly, text: t };
+  }
+  /* Antes de abrir el editor se trae lo último (como mucho 3 s de espera), para no corregir sobre un texto que otro ya cambió. */
+  function editSong(id) {
+    if (editSong.busy) return; editSong.busy = true; toast("Abriendo el editor…");
+    Promise.race([loadExtra(true), new Promise(function (r) { setTimeout(r, 3000); })]).then(function () {
+      editSong.busy = false;
+      var x = EXTRA.filter(function (e) { return e.id === id; })[0]; if (x) songForm(x); else if (BY[id] && C.songs[id]) fixForm(id); else toast("Esa canción ya no está");
+    });
   }
   function fixForm(id) {
     var base = C.songs[id], cur = songOf(id), m = BY[id], prev = fixOf(id);
-    overlay('<div class="ovform fixform"><h2 id="ovTitle">Corregir acordes · ' + esc(m.title) + "</h2>" +
-      '<p class="count" style="text-align:left">Cada línea que empieza por <code>|</code> lleva los acordes; la línea de debajo es la letra. Mueve el acorde con espacios hasta que quede encima de la sílaba donde entra, o cambia su nombre. Procura no cambiar la letra.</p>' +
+    overlay('<div class="ovform fixform"><h2 id="ovTitle">Corregir · ' + esc(m.title) + "</h2>" +
+      '<p class="count" style="text-align:left">Cada línea que empieza por <code>|</code> lleva los acordes; la línea de debajo es la letra. Mueve el acorde con espacios hasta que quede encima de la sílaba donde entra, o cambia su nombre. También puedes corregir la letra. <b>Lo que guardes lo ve toda la tuna al momento.</b></p>' +
       '<textarea id="fxText" class="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>' +
-      '<label for="fxNote">Nota para el administrador (opcional)</label><input id="fxNote" type="text" maxlength="200" placeholder="Ej.: el Re de la 2ª estrofa entra en «ma-», como en el PDF">' +
-      '<label for="fxWho">Tu nombre</label><input id="fxWho" type="text" maxlength="40" value="' + esc(lsGet("derechoMurcia.name") || "") + '">' +
-      '<p><button type="button" id="fxPrev">Vista previa</button> <button type="button" id="fxOk" class="primary">Enviar corrección</button> <button type="button" data-close>Cancelar</button></p>' +
+      '<label for="fxNote">Qué has cambiado (opcional)</label><input id="fxNote" type="text" maxlength="200" placeholder="Ej.: el Re de la 2ª estrofa entra en «ma-», como en el PDF">' +
+      '<label for="fxWho">Tu nombre</label><input id="fxWho" type="text" maxlength="40" value="' + esc(Media.who() || Tunos.name()) + '">' +
+      '<p><button type="button" id="fxPrev">Vista previa</button> <button type="button" id="fxOk" class="primary">Guardar para toda la tuna</button> <button type="button" id="fxOrig">Poner el texto original</button> <button type="button" data-close>Cancelar</button></p>' +
       '<p id="fxMsg" class="status" aria-live="polite"></p><div id="fxPreview" class="preview"></div></div>', function (o, close) {
       $("fxText").value = Render.toText(cur);
       var parse = function () { return Render.fromText($("fxText").value, id); };
+      $("fxOrig").onclick = function () { if (window.confirm("¿Poner el texto del cancionero, sin ninguna corrección? No se guarda hasta que pulses «Guardar».")) { $("fxText").value = Render.toText(base); check(); } };
       var check = function () {
-        var r = parse(), d = fixDiff(base, r);
-        $("fxMsg").className = "status" + (d.lyrics ? " bad" : "");
-        $("fxMsg").textContent = (d.chords ? "Cambios respecto al cancionero: " + d.text + "." : "Todavía no hay cambios de acordes.") + (d.lyrics ? " ⚠️ Ojo: has cambiado la letra; el administrador lo verá." : "") + (r.warns.length ? " Avisos: " + r.warns.join(" · ") : "");
+        var r = parse(), d = fixDiff(cur, r);
+        $("fxMsg").className = "status";
+        $("fxMsg").textContent = (d.chords || d.lyrics ? "Vas a cambiar: " + d.text + "." : "Todavía no hay cambios.") + (r.warns.length ? " Avisos: " + r.warns.join(" · ") : "");
         return { r: r, d: d };
       };
       $("fxPrev").onclick = function () { var c = check(); $("fxPreview").innerHTML = Render.renderSong(Object.assign({}, base, { rows: mergeRows(base.rows, c.r.rows) }), m, DB, m.fresh); };
       $("fxOk").onclick = function () {
         var c = check(); if (!c.d.chords && !c.d.lyrics) return;
+        if (!c.r.rows.some(function (r) { return r.k === "verse"; })) { $("fxMsg").className = "status bad"; $("fxMsg").textContent = "No queda letra: no se guarda."; return; }
         var who = $("fxWho").value.trim(); if (who) lsSet("derechoMurcia.name", who);
-        $("fxOk").disabled = true; $("fxMsg").textContent = "Enviando…";
-        var mine = prev && prev.by === "c" ? prev.item : null;
-        Media.sendSong({ id: id, rows: c.r.rows, base: base.revision || 0 }, m.title, who, mine, { cat: "correccion", fix: id, note: $("fxNote").value.trim() })
-          .then(function () { return loadExtra(true); })
-          .then(function () { close(); FIXVIEW[id] = false; toast("Corrección enviada: la tuna ya la ve como «sin revisar»"); if (current === id) openSong(id, ctx); },
+        $("fxOk").disabled = true; $("fxMsg").textContent = "Guardando…";
+        Media.sendSong({ id: id, rows: c.r.rows, base: base.revision || 0 }, m.title, who, prev ? prev.item : null, { cat: "correccion", fix: id, note: $("fxNote").value.trim() }, prev ? verOf(prev) : 0)
+          .then(function (r) { Tunos.log("Corrigió «" + m.title + "» (" + c.d.text + ")" + ($("fxNote").value.trim() ? ": " + $("fxNote").value.trim() : ""), prev ? (r.was ? { k: "vr", id: r.id, v: r.was } : null) : { k: "nw", id: r.id }); return loadExtra(true); })
+          .then(function () { close(); FIXVIEW[id] = false; toast("Guardado: ya lo ve toda la tuna"); if (current === id) openSong(id, ctx); },
             function (er) { $("fxOk").disabled = false; $("fxMsg").className = "status bad"; $("fxMsg").textContent = Media.explain(er); });
       };
     });
   }
-  function fixIncorporate(id) {
-    var f = fixOf(id), o = C.songs[id]; if (!f || !o) return;
-    var d = fixDiff(o, f.song);
-    if (!window.confirm("¿Incorporar al cancionero la corrección" + (f.who ? " de " + f.who : "") + "? (" + d.text + ")" + (f.note ? "\nNota: " + f.note : "") + "\nQuedará en borrador hasta que pulses «Publicar cambios».")) return;
-    C.songs[id] = Object.assign({}, o, { rows: mergeRows(o.rows, f.song.rows), revision: (o.revision || 0) + 1, validated: false, status: "editada", fixFrom: f.item,
-      notes: (o.notes ? o.notes + " · " : "") + "Corrección de acordes" + (f.who ? " de " + f.who : "") + " incorporada el " + new Date().toISOString().slice(0, 10) + (f.note ? " («" + f.note + "»)" : "") + "." });
-    DIRTY = true; buildIndex(); saveDraft(); FIXVIEW[id] = false;
-    toast("Corrección incorporada al borrador: publica los cambios en Administrar › Cancionero");
-    if (current === id) openSong(id, ctx);
+  /* 2.9 · Deshacer un cambio del registro. Devuelve cómo deshacer lo deshecho. */
+  function undoKeys(u) {
+    if (!u) return [];
+    return u.k === "ag" ? u.c.map(function (x) { return x[0] + ":" + x[1]; }) : u.ids ? u.ids.map(function (i) { return "i:" + i; }) : [(u.k === "av" || u.k === "ax" ? "a:" : "i:") + u.id];
   }
-  function fixReject(id) {
-    var f = fixOf(id); if (!f) return;
-    if (!window.confirm("¿Rechazar la corrección" + (f.who ? " de " + f.who : "") + "? Se borra y la canción vuelve a verse como está en el cancionero.")) return;
-    Media.trashItem(f.item).then(function () { return loadExtra(true); }).then(function () { toast("Corrección rechazada"); if (current === id) openSong(id, ctx); },
-      function (er) { toast(Media.explain(er)); });
+  function undo(u) {
+    var patch = function (id, b) { return Media.api("PATCH", "/item/" + id, "admin", b); };
+    var gone = function (e) { if (e && e.status === 404) e.msg = "eso ya no está guardado (se borró del todo)."; throw e; };
+    var fresh = function (back) { return loadExtra(true).then(function () { return back; }); };
+    if (u.k === "ag") return Agenda.undo(u);
+    if (u.k === "av" || u.k === "ax") return Avisos.undo(u);
+    if (u.k === "up") return u.ids.reduce(function (p, i) { return p.then(function () { return patch(i, { deleted: true }); }); }, Promise.resolve()).then(function () { return fresh({ k: "dn", id: u.ids[0], ids: u.ids }); }).catch(gone);
+    if (u.k === "dn") return u.ids.reduce(function (p, i) { return p.then(function () { return patch(i, { deleted: false }); }); }, Promise.resolve()).then(function () { return fresh({ k: "up", ids: u.ids }); }).catch(gone);
+    if (u.k === "nw") return patch(u.id, { deleted: true }).then(function () { return fresh({ k: "tr", id: u.id }); }).catch(gone);
+    if (u.k === "tr") return patch(u.id, { deleted: false }).then(function () { return fresh({ k: "nw", id: u.id }); }).catch(gone);
+    if (u.k === "vr") return Media.api("POST", "/item/" + u.id + "/ver/" + u.v, "admin").then(function (r) { return r.json(); }).then(function (r) { return fresh({ k: "vr", id: u.id, v: r.was }); }).catch(gone);
+    if (u.k === "mt") return Media.loadIndex(true).then(function (l) {
+      var m = l.filter(function (x) { return x.id === u.id; })[0]; if (!m) throw { status: 404 };
+      var now = { song: m.song, cat: m.cat, inst: m.inst, title: m.title, desc: m.desc, who: m.who, mime: m.mime, name: m.name, dur: m.dur };
+      return Media.seal(u.p, "m:" + u.id).then(function (b) { return patch(u.id, { box: b }); }).then(function () { return Media.loadIndex(true); }).then(function () { return { k: "mt", id: u.id, p: now }; });
+    }).catch(gone);
+    return Promise.reject({ msg: "no se sabe cómo." });
+  }
+  /* 2.9 · Versiones guardadas de una canción o corrección: verlas y volver a una (administrador). */
+  function versionsForm(item, title, base) {
+    overlay('<h2 id="ovTitle">Versiones de «' + esc(title) + '»</h2><div id="vrL"><p>Cargando…</p></div><p id="vrMsg" class="status" aria-live="polite"></p><div id="vrP" class="preview"></div><p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
+      var fmt = function (v) { return new Date(v).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }, bad = function (e) { if ($("vrMsg")) { $("vrMsg").className = "status bad"; $("vrMsg").textContent = Media.explain(e); } };
+      Media.versions(item).then(function (j) {
+        if (!$("vrL")) return;
+        $("vrL").innerHTML = '<p class="count">La que se ve ahora es del ' + fmt(j.now) + ". Se guardan las 15 anteriores.</p>" + (j.items.length ? j.items.map(function (v) {
+          return '<div class="fitem"><b>' + fmt(v.v) + "</b><small>" + esc(v.who || "Sin nombre") + '</small><div class="facts"><button type="button" data-vs="' + v.v + '">Ver</button> <button type="button" data-vb="' + v.v + '">Volver a esta</button></div></div>'; }).join("") : "<p>No hay versiones anteriores.</p>");
+        qa("[data-vs]", $("vrL")).forEach(function (b) { b.onclick = function () { Media.version(item, b.dataset.vs).then(function (s) {
+          $("vrP").innerHTML = "<p><b>Versión del " + fmt(+b.dataset.vs) + "</b></p>" + Render.renderSong(Object.assign({}, base || {}, { id: "ver", revision: 0, validated: false, rows: base ? mergeRows(base.rows, s.rows) : s.rows }), { id: "ver", title: title, group: 0, pos: 0, pages: [] }, DB, []); layoutIn($("vrP").querySelector(".sheet")); $("vrP").scrollIntoView({ block: "start" }); }).catch(bad); }; });
+        qa("[data-vb]", $("vrL")).forEach(function (b) { b.onclick = function () {
+          if (!window.confirm("¿Volver a la versión del " + fmt(+b.dataset.vb) + "? La ve toda la tuna al momento. La de ahora queda guardada.")) return;
+          undo({ k: "vr", id: item, v: +b.dataset.vb }).then(function (back) { Tunos.log("Volvió a una versión anterior de «" + title + "»", back); close(); toast("Hecho: ya se ve esa versión"); }, bad); }; });
+      }, bad);
+    }, { wide: true });
+  }
+  function dropItem(item, what, q) {
+    if (!window.confirm(q)) return;
+    undo({ k: "nw", id: item }).then(function (back) { Tunos.log(what, back); toast("Hecho. Se puede deshacer en «Últimos cambios»"); }, function (e) { toast(Media.explain(e)); });
   }
   function renderFixList() {
     var box = $("admFixList"); if (!box) return;
     var ids = Object.keys(FIX).filter(function (sid) { return fixOf(sid) && BY[sid]; });
-    box.innerHTML = '<p><b>Correcciones de acordes de organizadores</b></p>' + (ids.length ? ids.map(function (sid) {
+    box.innerHTML = '<p><b>Canciones corregidas por organizadores</b> (ya valen; no hace falta que hagas nada)</p>' + (ids.length ? ids.map(function (sid) {
       var f = FIX[sid], d = fixDiff(C.songs[sid], f.song);
-      return '<div class="xrow"><span><a href="#/c/' + sid + '">' + esc(BY[sid].title) + "</a><small>" + esc((f.who ? f.who + " · " : "") + (function (t) { try { return t ? new Date(t).toISOString().slice(0, 10) : ""; } catch (e) { return ""; } })(f.edited || f.created) + " · " + d.text) + (f.note ? " · «" + esc(f.note) + "»" : "") + "</small></span>" +
-        '<button type="button" data-fixok="' + sid + '">Incorporar</button> <button type="button" class="danger" data-fixno="' + sid + '">Rechazar</button></div>';
-    }).join("") : '<p class="count" style="text-align:left">No hay correcciones pendientes.</p>');
-    qa("[data-fixok]", box).forEach(function (b) { b.onclick = function () { fixIncorporate(b.dataset.fixok); adminPanel($("admBox")); }; });
-    qa("[data-fixno]", box).forEach(function (b) { b.onclick = function () { fixReject(b.dataset.fixno); }; });
+      return '<div class="xrow"><span><a href="#/c/' + sid + '">' + esc(BY[sid].title) + "</a><small>" + esc((f.who ? f.who + " · " : "") + new Date(verOf(f)).toLocaleDateString("es-ES") + " · " + d.text) + (f.note ? " · «" + esc(f.note) + "»" : "") + "</small></span>" +
+        '<button type="button" data-fixv="' + sid + '">Versiones</button> <button type="button" class="danger" data-fixno="' + sid + '">Volver a la original</button></div>';
+    }).join("") : '<p class="count" style="text-align:left">Ninguna.</p>');
+    qa("[data-fixv]", box).forEach(function (b) { b.onclick = function () { var id = b.dataset.fixv; versionsForm(FIX[id].item, BY[id].title, C.songs[id]); }; });
+    qa("[data-fixno]", box).forEach(function (b) { b.onclick = function () { var id = b.dataset.fixno; dropItem(FIX[id].item, "Quitó las correcciones de «" + BY[id].title + "»", "¿Quitar todas las correcciones de «" + BY[id].title + "» y volver a como está en el cancionero?"); }; });
   }
   /* Tras publicar: las canciones incorporadas dejan de estar en «enviadas». */
   function afterPublishExtra() {
     var done = C.catalog.filter(function (m) { return m.fromItem && EXTRA.some(function (e) { return e.item === m.fromItem; }); }).map(function (m) { return m.fromItem; });
-    Object.keys(FIX).forEach(function (sid) { if (C.songs[sid] && C.songs[sid].fixFrom === FIX[sid].item) done.push(FIX[sid].item); });   // correcciones ya incorporadas
+    Object.keys(FIX).forEach(function (sid) { if (C.songs[sid] && C.songs[sid].fixFrom === FIX[sid].item && !fixOf(sid)) done.push(FIX[sid].item); });   // correcciones ya incorporadas
     return Promise.all(done.map(function (it) { return Media.trashItem(it).catch(function () {}); })).then(function () { return loadExtra(true); });
   }
 
@@ -1444,29 +1499,22 @@
     var fv = store.fav.indexOf(id) >= 0;
     $("fav").setAttribute("aria-pressed", fv ? "true" : "false"); $("fav").firstChild.textContent = fv ? "★" : "☆";
     $("status").value = String(store.status[id] || 0);
-    /* 2.0 · Sin etiquetas informativas arriba (más pantalla). Quedan: «Nueva · sin revisar» y, para el administrador, los anclajes por revisar. */
-    var info = (s.collab ? '<span class="pill newc">Nueva · sin revisar' + (s.who ? " · enviada por " + esc(s.who) : "") + "</span>" +
-      (Media.canUpload() && (SESSION.role === "admin" || s.by === "c") ? '<button type="button" class="pill media edit" id="editCollab">Editar esta canción</button>' : "") : "");
-    var fx = fixOf(id);
-    if (fx) {
-      var df = fixDiff(C.songs[id], fx.song);
-      info += '<span class="pill fixpill">✏️ ' + (FIXVIEW[id] ? "Viendo el original · hay acordes corregidos" : "Acordes corregidos" + (fx.who ? " por " + esc(fx.who) : "") + " · sin revisar") + "</span>" +
-        '<button type="button" class="pill media edit" id="fixView">' + (FIXVIEW[id] ? "Ver corregida" : "Ver original") + "</button>" +
-        (SESSION.role === "admin" && Media.canUpload() ? '<button type="button" class="pill media edit" id="fixOk">Incorporar (' + df.text + ")</button>" + '<button type="button" class="pill media edit danger" id="fixNo">Rechazar</button>' : "");
-    }
-    if (s.has && !s.collab && Media.enabled() && Media.isCollab() && SESSION.role !== "admin") info += '<button type="button" class="pill media edit" id="fixEdit">Corregir acordes</button>';
+    /* 2.0 · Sin etiquetas informativas arriba (más pantalla). Quedan: «Nueva» (30 días) y, para el administrador, los anclajes por revisar. */
+    var info = (isFresh(s) ? '<span class="pill newc">Nueva' + (s.who ? " · añadida por " + esc(s.who) : "") + "</span>" : "") + (s.collab ?
+      (Media.canUpload() ? '<button type="button" class="pill media edit" id="editCollab">Editar esta canción</button>' : "") : "");
+    /* 2.9: una corrección no lleva marca para la tuna; quien puede corregir ve además cómo estaba. */
+    if (s.has && !s.collab && Media.enabled() && Media.canUpload()) info += '<button type="button" class="pill media edit" id="fixEdit">Corregir letra y acordes</button>' +
+      (fixOf(id) ? '<button type="button" class="pill media edit" id="fixView">' + (FIXVIEW[id] ? "Viendo la original · ver la corregida" : "Ver la original") + "</button>" : "");
     if (s.has && SESSION.role === "admin" && s.review)
       info += '<button type="button" class="pill rvpill" id="rvPill" aria-pressed="' + (prefs.review ? "true" : "false") + '">' + s.review + " anclajes por revisar · " + (prefs.review ? "ocultar marcas" : "marcarlos") + "</button>";
     $("rinfo").innerHTML = info;
     if ($("fixView")) $("fixView").onclick = function () { FIXVIEW[id] = !FIXVIEW[id]; openSong(id, ctx); };
-    if ($("fixEdit")) $("fixEdit").onclick = function () { fixForm(id); };
-    if ($("fixOk")) $("fixOk").onclick = function () { fixIncorporate(id); };
-    if ($("fixNo")) $("fixNo").onclick = function () { fixReject(id); };
+    if ($("fixEdit")) $("fixEdit").onclick = function () { editSong(id); };
     if ($("rvPill")) $("rvPill").onclick = function () {
       prefs.review = !prefs.review; save(); applyReader(); openSong(current, ctx);
       if (prefs.review) toast("Los acordes subrayados con puntos están entre dos letras en el original: confirma sobre cuál va.");
     };
-    if ($("editCollab")) $("editCollab").onclick = function () { songForm(EXTRA.filter(function (e) { return e.id === id; })[0]); };
+    if ($("editCollab")) $("editCollab").onclick = function () { editSong(id); };
     Media.song(id);
     Metro.song(id, s.tempo);
     store.last = id; save();
@@ -1519,26 +1567,32 @@
     host.innerHTML = '<div class="gsnote"><p>Para trabajar desde este dispositivo, confirma tu contraseña de administrador. Solo hace falta una vez.</p><p><button type="button" id="gsOn" class="gobtn org">Activar la edición</button></p></div>';
     $("gsOn").onclick = function () { Media.adminPrompt().then(function (ok) { if (ok) roleChanged(); }, function (e) { toast(Media.explain(e)); }); };
   }
+  function lastSongs() {
+    var l = EXTRA.map(function (x) { return { id: x.id, t: x.title, at: verOf(x), w: (x.edited ? "Corregida" : "Nueva") + (x.who ? " · " + x.who : "") }; });
+    Object.keys(FIX).forEach(function (id) { var f = fixOf(id); if (f && BY[id]) l.push({ id: id, t: BY[id].title, at: verOf(f), w: "Corregida" + (f.who ? " · " + f.who : "") }); });
+    l.sort(function (a, b) { return b.at - a.at; });
+    return l.length ? '<h3>Lo último añadido o corregido</h3><ul class="orlist">' + l.slice(0, 8).map(function (x) { return '<li><a href="#/c/' + x.id + '">' + esc(x.t) + "</a><small>" + esc(x.w + " · " + new Date(x.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })) + "</small></li>"; }).join("") + "</ul>" : "";
+  }
   function renderOrg() {
     var b = $("gsBody"); if (!Media.canUpload()) { needEdit(b); return; }
-    var next = Agenda.upcoming().filter(function (o) { return !o.cancel; }).slice(0, 3), fx = Object.keys(FIX).filter(function (id) { return BY[id]; });
+    var next = Agenda.upcoming().filter(function (o) { return !o.cancel; }).slice(0, 3);
     b.innerHTML = '<div id="orgBox"><h2>Próximas citas</h2>' + (next.length ? next.map(function (o, i) {
         return '<div class="orcard' + (i ? "" : " first") + '" style="--tc:' + (Agenda.TYPES[o.type] || Agenda.TYPES.otro).c + '"><a class="orhead" href="#/ev/' + o.key + '"><b>' + esc(o.title || (Agenda.TYPES[o.type] || {}).n || "Cita") + "</b><small>" + esc([Agenda.longDate(o.date).replace(/ de \d{4}$/, ""), o.time, o.place].filter(Boolean).join(" · ")) + "</small></a>" +
           '<div class="asis asis-org" data-ev="' + o.key + '"></div>' + (i ? "" : '<p class="oracts"><a class="gsbtn" href="#/ev/' + o.key + '">Ver la ficha</a> <button type="button" class="gsbtn" data-oredit="' + o.key + '">Cambiar</button></p>') + "</div>"; }).join("") : '<p class="count">' + (Agenda._state().loaded ? "No hay citas previstas." : "Cargando la agenda…") + "</p>") +
       '<h2>Crear</h2><div class="orgrid"><button type="button" id="orAviso" class="gsbtn main">📢 Aviso</button><button type="button" id="orEns" class="gsbtn">🎸 Ensayo extra</button><button type="button" id="orEv" class="gsbtn">🌙 Evento</button><button type="button" id="orRule" class="gsbtn">🗓️ Horario fijo</button></div><p id="orAvisos" class="count"></p>' +
-      "<h2>Canciones</h2>" + row("➕", "Añadir una canción", "Desde un PDF, un Word, un texto o una foto", 'id="orSong"') + row("✏️", isAdm() ? "Corregir letra y acordes" : "Corregir acordes", "Elige la canción", 'id="orFix"') + row("🎧", "Subir audios y partituras", "Elige la canción", 'id="orUp"') +
-      (EXTRA.length || fx.length ? "<h3>Lo último añadido o corregido</h3><ul class=\"orlist\">" + EXTRA.map(function (x) { return '<li><a href="#/c/' + x.id + '">' + esc(x.title) + "</a><small>Nueva" + (x.who ? " · " + esc(x.who) : "") + "</small></li>"; }).concat(fx.map(function (id) { return '<li><a href="#/c/' + id + '">' + esc(BY[id].title) + "</a><small>Acordes corregidos" + (FIX[id].who ? " · " + esc(FIX[id].who) : "") + "</small></li>"; })).join("") + "</ul>" : "") + "</div>";
+      "<h2>Canciones</h2>" + row("➕", "Añadir una canción", "Desde un PDF, un Word, un texto o una foto", 'id="orSong"') + row("✏️", "Corregir letra y acordes", "Elige la canción", 'id="orFix"') + row("🎧", "Subir audios y partituras", "Elige la canción", 'id="orUp"') + row("🗑️", "Papelera", "Recuperar audios y partituras borrados", 'id="orTrash"') +
+lastSongs() + "</div>";
     Tunos.paint(); Avisos.orgInfo($("orAvisos"));
     qa("[data-oredit]", b).forEach(function (x) { x.onclick = function () { Agenda.edit(x.dataset.oredit); }; });
     $("orAviso").onclick = function () { Avisos.form(); };
     $("orEns").onclick = function () { Agenda.create("ensayo"); };
     $("orEv").onclick = function () { Agenda.create("actuacion"); };
     $("orRule").onclick = function () { Agenda.editRule(); };
+    $("orTrash").onclick = function () { Media.trashForm(); };
     $("orSong").onclick = function () { songForm(null); };
     $("orFix").onclick = function () {
       pickSong("¿Qué canción quieres corregir?", SONGS.filter(function (m) { return m.has; }), function (id) {
-        var x = EXTRA.filter(function (e) { return e.id === id; })[0];
-        if (x) songForm(x); else if (isAdm()) { location.hash = "#/administrar/cancionero"; setTimeout(function () { if ($("admSong")) { $("admSong").value = id; $("admSong").onchange(); $("admText").scrollIntoView({ block: "center" }); } }, 60); } else fixForm(id);
+        editSong(id);
       });
     };
     $("orUp").onclick = function () {
@@ -1564,14 +1618,12 @@
     var b = $("gsBody"), st = Tunos.stats(), todo = [];
     if (!Media.canUpload() && Media.enabled()) todo.push(["Activa la edición en este dispositivo", "#/organizar"]);
     if (DIRTY || PENDING_VAULT) todo.push(["Tienes cambios del cancionero sin publicar", "#/administrar/cancionero"]);
-    if (EXTRA.length) todo.push([EXTRA.length + (EXTRA.length === 1 ? " canción nueva por incorporar" : " canciones nuevas por incorporar"), "#/administrar/cancionero"]);
-    var nf = Object.keys(FIX).filter(function (id) { return BY[id]; }).length; if (nf) todo.push([nf + (nf === 1 ? " corrección de acordes por incorporar" : " correcciones de acordes por incorporar"), "#/administrar/cancionero"]);
     var nd = Media.delRequests(); if (nd) todo.push([nd + (nd === 1 ? " petición de borrado" : " peticiones de borrado"), "#/administrar/mantenimiento"]);
     if (st && st.key) todo.push(["La clave común de organizador sigue activa", "#/administrar/tunos"]);
     b.innerHTML = '<div id="admHome"><div class="gsnote' + (todo.length ? " warn" : "") + '"><b>' + (todo.length ? "Para revisar" : "✅ Todo al día") + "</b>" + todo.map(function (t) { return '<a href="' + t[1] + '">' + t[0] + " ›</a>"; }).join("") + "</div>" +
       row("👥", "Tunos", st ? st.n + (st.n === 1 ? " apuntado" : " apuntados") + (st.c === null ? "" : " · " + st.c + (st.c === 1 ? " organizador" : " organizadores")) : "Motes, organizadores y última entrada", 'href="#/administrar/tunos"') +
-      row("🕘", "Últimos cambios", "Quién hizo qué", 'href="#/administrar/cambios"') +
-      row("🎵", "Cancionero", "Revisar, editar, grupos y publicar", 'href="#/administrar/cancionero"') +
+      row("🕘", "Últimos cambios", "Quién hizo qué, y deshacerlo", 'href="#/administrar/cambios"') +
+      row("🎵", "Cancionero", "Editar, grupos, versiones y publicar", 'href="#/administrar/cancionero"') +
       row("🔑", "Accesos", "Contraseñas y enlace del calendario", 'href="#/administrar/accesos"') +
       row("🔧", "Mantenimiento", "GitHub, copias, papelera e importaciones", 'href="#/administrar/mantenimiento"') + "</div>";
     if (Media.enabled() && Date.now() - (renderAdm.at || 0) > 5000) { renderAdm.at = Date.now(); Promise.all([Tunos.refresh(), Media.loadIndex(), loadExtra(true)]).then(gestRefresh, gestRefresh); }

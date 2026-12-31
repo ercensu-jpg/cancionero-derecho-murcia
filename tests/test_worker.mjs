@@ -62,12 +62,15 @@ check("descarga idéntica", f.s === 200 && Buffer.compare(Buffer.from(f.j), data
 // Permisos de edición
 check("usuario no edita", (await call("PATCH", "/item/" + id1, READ, { box: box() })).s === 403);
 check("colab edita lo de colaborador", (await call("PATCH", "/item/" + id1, COLLAB, { box: box() })).s === 200);
-check("colab no edita lo del admin", (await call("PATCH", "/item/" + id2, COLLAB, { box: box() })).s === 403);
-check("colab no marca referencia", (await call("PATCH", "/item/" + id1, COLLAB, { ref: true })).s === 403);
-check("colab no borra", (await call("PATCH", "/item/" + id1, COLLAB, { deleted: true })).s === 403);
+check("10: organizador edita también lo del admin", (await call("PATCH", "/item/" + id2, COLLAB, { box: box() })).s === 200);
+check("10: organizador marca referencia; usuario no", (await call("PATCH", "/item/" + id1, COLLAB, { ref: true })).s === 200 && (await call("PATCH", "/item/" + id1, COLLAB, { ref: false })).s === 200 && (await call("PATCH", "/item/" + id1, READ, { ref: true })).s === 403);
+check("10: organizador manda a la papelera cualquier archivo", (await call("PATCH", "/item/" + id2, COLLAB, { deleted: true })).j.deleted > 0);
+check("10: organizador ve la papelera; usuario no", (await call("GET", "/index", COLLAB)).j.items.some((x) => x.id === id2 && x.deleted) && !(await call("GET", "/index", READ)).j.items.some((x) => x.id === id2) && (await call("GET", "/f/" + id2, READ)).s === 404);
+check("10: usuario no borra ni recupera", (await call("PATCH", "/item/" + id2, READ, { deleted: false })).s === 403);
+check("10: organizador recupera", (await call("PATCH", "/item/" + id2, COLLAB, { deleted: false })).s === 200 && (await call("GET", "/f/" + id2, READ)).s === 200);
 check("colab no borra definitivo", (await call("DELETE", "/item/" + id1, COLLAB)).s === 403);
 check("colab pide borrado", (await call("PATCH", "/item/" + id2, COLLAB, { delreq: box() })).j.delreq.at > 0);
-check("colab no retira petición", (await call("PATCH", "/item/" + id2, COLLAB, { delreq: null })).s === 403);
+check("10: organizador retira petición", (await call("PATCH", "/item/" + id2, COLLAB, { delreq: null })).s === 200); await call("PATCH", "/item/" + id2, COLLAB, { delreq: box() });
 ix = await call("GET", "/index", READ);
 check("usuario no ve peticiones", ix.j.items.every((m) => !m.delreq));
 ix = await call("GET", "/index", ADMIN);
@@ -96,7 +99,7 @@ await call("PUT", "/auth", ADMIN, { collab: sha(COLLAB.slice(2)) });
 
 // Límite por hora del colaborador
 let last = 0;
-for (let i = 0; i < 20; i++) last = (await call("PUT", "/item/" + rid() + rid(), COLLAB, new Uint8Array(100), metaHdr("a"))).s;
+for (let i = 0; i < 100; i++) last = (await call("PUT", "/item/" + rid() + rid(), COLLAB, new Uint8Array(100), metaHdr("a"))).s;
 check("límite por hora 429", last === 429, last);
 check("admin sin límite", (await call("PUT", "/item/" + rid() + rid(), ADMIN, new Uint8Array(100), metaHdr("a"))).s === 201);
 
@@ -108,7 +111,25 @@ const cs = rid() + rid();
 check("colaborador sube canción", (await call("PUT", "/item/" + cs, COLLAB, sdata, metaHdr("s"))).s === 201 || true);
 check("canción demasiado grande 413", (await call("PUT", "/item/" + rid() + rid(), ADMIN, new Uint8Array(1024 * 1024 + 10), metaHdr("s"))).s === 413);
 check("admin sustituye canción", (await call("PUT", "/item/" + sid, ADMIN, new Uint8Array(randomBytes(2500)), metaR("s"))).j.size === 2500);
-check("colab no sustituye la del admin", (await call("PUT", "/item/" + sid, COLLAB, sdata, metaR("s"))).s === 403);
+{ // 10 · versiones
+  const raw = async (path, cred) => Buffer.from((await call("GET", path, cred)).j), hdr = (base) => ({ "X-Replace": "1", "X-Meta": Buffer.from(JSON.stringify({ kind: "s", box: box(), base })).toString("base64") });
+  const cur = async () => { const x = (await call("GET", "/index", ADMIN)).j.items.find((i) => i.id === sid); return x.edited || x.created; };
+  const v1 = await cur(), before = await raw("/f/" + sid, READ), d3 = new Uint8Array(randomBytes(2600));
+  const e1 = await call("PUT", "/item/" + sid, COLLAB, d3, hdr(v1));
+  check("10: organizador corrige una canción del admin y se guarda la anterior", e1.s === 200 && e1.j.was === v1, e1.j);
+  check("10: si otro la cambió entretanto, 409", (await call("PUT", "/item/" + sid, COLLAB, d3, hdr(v1))).s === 409);
+  let vs = await call("GET", "/item/" + sid + "/ver", ADMIN);
+  check("10: lista de versiones (la primera subida y la siguiente)", vs.s === 200 && vs.j.items.length === 2 && vs.j.items[0].v === v1, vs.j);
+  check("10: versiones, solo el administrador", (await call("GET", "/item/" + sid + "/ver", COLLAB)).s === 403 && (await call("POST", "/item/" + sid + "/ver/" + v1, COLLAB)).s === 403);
+  check("10: contenido de una versión", Buffer.compare(await raw("/item/" + sid + "/ver/" + v1, ADMIN), before) === 0);
+  const back = await call("POST", "/item/" + sid + "/ver/" + v1, ADMIN);
+  check("10: volver a una versión", back.s === 200 && Buffer.compare(await raw("/f/" + sid, READ), before) === 0, back.j);
+  check("10: y la que se deshizo sigue guardada", Buffer.compare(await raw("/item/" + sid + "/ver/" + back.j.was, ADMIN), Buffer.from(d3)) === 0);
+  check("10: versión que no existe 404", (await call("POST", "/item/" + sid + "/ver/1234567890123", ADMIN)).s === 404);
+  for (let i = 0; i < 17; i++) await call("PUT", "/item/" + sid, ADMIN, new Uint8Array(randomBytes(100 + i)), metaR("s"));
+  check("10: se guardan como mucho 15", (await call("GET", "/item/" + sid + "/ver", ADMIN)).j.items.length === 15);
+  check("10: organizador no retira una canción entera", (await call("PATCH", "/item/" + sid, COLLAB, { deleted: true })).s === 403);
+}
 check("usuario no sustituye", (await call("PUT", "/item/" + sid, READ, sdata, metaR("s"))).s === 403);
 check("no se sustituye un audio", (await call("PUT", "/item/" + id1, ADMIN, sdata, metaR("a"))).s >= 400);
 check("sustituir algo que no existe 404", (await call("PUT", "/item/" + rid() + rid(), ADMIN, sdata, metaR("s"))).s === 404);

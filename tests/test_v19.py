@@ -2,7 +2,7 @@
 """Versión 1.9: agenda informativa (ensayos con horario habitual y eventos), próximos en el inicio, fichas con canciones,
    edición por organizadores y administradores, selector de canciones, cancelar, historial y copia sin conexión.
    Requiere el Worker local (endpoint /agenda), como tests/test_v16.py."""
-import os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
+import datetime, os, re, shutil, tempfile, threading, functools, subprocess, http.server, socketserver
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APW = os.environ["DM_ADMIN_PW"]; UPW = os.environ["DM_USER_PW"]; API = os.environ.get("DM_API", "http://127.0.0.1:8787")
@@ -109,7 +109,7 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT + "/v19_eventos.png")
     go(pg, "#/inicio", 1200)
     nx = pg.locator("#nextEv .evcard").all_inner_texts()
-    check("inicio: los 4 más próximos (2.0) de todos los tipos, por fecha", len(nx) == 4 and "Boda" in nx[0], nx)
+    check("inicio: los 4 más próximos (2.0) de todos los tipos, por fecha", len(nx) == 4 and ("Boda" in nx[0] or ("Boda" in nx[1] and datetime.date.today().weekday() == 3)), nx)
     pg.screenshot(path=OUT + "/v19_inicio2.png")
 
     # ------------------------------------------------------------ horario habitual

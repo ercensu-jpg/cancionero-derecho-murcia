@@ -62,10 +62,10 @@ with sync_playwright() as p:
     n = send_song(pg, IMP + "/agua_mono.docx", "Agua del pozo (versión organizador)", "Pepe")
     check("organizador: vista previa con acordes", n > 20, n)
     check("organizador: tras enviar se abre la canción", pg.is_visible("#reader") and "Agua del pozo (versión organizador)" in pg.inner_text("#rt"))
-    check("marcada «Nueva · sin revisar · enviada por Pepe»", "Nueva · sin revisar · enviada por Pepe" in pg.inner_text("#rinfo"))
+    check("marcada «Nueva · añadida por Pepe», sin «sin revisar»", "Nueva · añadida por Pepe" in pg.inner_text("#rinfo"))
     check("organizador: puede editar la suya", pg.locator("#editCollab").count() == 1)
     pg.screenshot(path=OUT + "/col_ficha.png")
-    pg.click("#editCollab"); pg.wait_for_timeout(300)
+    pg.click("#editCollab"); pg.wait_for_selector("#sfTitle")
     pg.fill("#sfTitle", "Agua del pozo (organizador)"); pg.click("#sfSend"); pg.wait_for_selector("#overlay", state="hidden", timeout=20000); pg.wait_for_timeout(1500)
     check("organizador: edición guardada", "Agua del pozo (organizador)" in pg.inner_text("#rt"))
     # 2.0: el organizador sube una partitura a su canción antes de que se incorpore
@@ -77,7 +77,7 @@ with sync_playwright() as p:
     pg.fill("#upList .upt", "Partitura subida antes de incorporar"); pg.click("#upOk"); pg.wait_for_selector("#overlay", state="hidden", timeout=30000); pg.wait_for_timeout(800)
     check("organizador: sube una partitura a su canción nueva", "Partitura subida antes de incorporar" in pg.evaluate("[...document.querySelectorAll('#stDoc option')].map(o=>o.textContent).join('|')"), colid)
     pg.goto(URL + "#/"); pg.click('#tabs [data-tab="az"]'); pg.wait_for_timeout(500)
-    check("aparece en el índice con la marca", "nueva · sin revisar" in pg.inner_text("#panel"))
+    check("aparece en el índice con la marca", "nueva" in pg.inner_text("#panel") and "sin revisar" not in pg.inner_text("#panel"))
     send_song(pg, IMP + "/agua.txt", "Canción para rechazar", "Pepe")
     logout(pg)
 
@@ -92,9 +92,9 @@ with sync_playwright() as p:
     # administrador: incorporar y rechazar
     login(pg, APW); admin_token(pg)
     xl = pg.inner_text("#admXList")
-    check("admin: lista de enviadas", "Agua del pozo (organizador)" in xl and "Canción para rechazar" in xl, xl[:120])
+    check("admin: lista de añadidas", "Agua del pozo (organizador)" in xl and "Canción para rechazar" in xl, xl[:120])
     pg.locator("#admXList .fitem", has_text="Canción para rechazar").locator('[data-xa="rej"]').click(); pg.wait_for_timeout(2500)
-    check("admin: rechazar la quita", "Canción para rechazar" not in pg.inner_text("#admXList"))
+    check("admin: retirarla la quita", "Canción para rechazar" not in pg.inner_text("#admXList"))
     pg.locator("#admXList .fitem", has_text="Agua del pozo (organizador)").locator('[data-xa="inc"]').click(); pg.wait_for_timeout(800)
     check("admin: incorporada en borrador y abierta en el editor", pg.input_value("#admTitle") == "Agua del pozo (organizador)" and "incorporada" in pg.inner_text("#admMsg"), pg.inner_text("#admMsg")[:120])
     check("admin: ya no sale en enviadas", "Agua del pozo (organizador)" not in pg.inner_text("#admXList"))

@@ -57,7 +57,7 @@ def ancho(pg): return pg.evaluate("document.documentElement.scrollWidth - innerW
 def foto(pg, n): pg.screenshot(path=OUT + "/v28_%s.png" % n, full_page=not n.startswith("horiz"))
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chromium")
-    ca, pa = dev(b, "admin", APW); pa.wait_for_timeout(2000); pa.reload(); mote(pa, "Censu"); pa.click("[data-close]"); pa.wait_for_timeout(500)
+    ca, pa = dev(b, "admin", APW); pa.wait_for_timeout(2000); pa.evaluate("localStorage.removeItem('derechoMurcia.moteLuego')"); pa.is_visible("#moIn") or pa.reload(); mote(pa, "Censu"); pa.click("[data-close]"); pa.wait_for_timeout(500)
     check("administrador: «Organizar» y «Administrar» en el inicio", botones(pa) == (1, 1)); foto(pa, "inicio_admin")
     cp, pp = crear(b, "Pelusa"); cc, pc = crear(b, "Corcho")
     check("tuno: ninguno de los dos botones", botones(pp) == (0, 0)); foto(pp, "inicio_tuno")
@@ -99,7 +99,7 @@ with sync_playwright() as p:
     pc.click("#orEns"); pc.wait_for_timeout(400); check("Ensayo extra: abre el formulario", pc.is_visible("#eOk")); cerrar(pc); pc.wait_for_timeout(200)
     pc.click("#orRule"); pc.wait_for_timeout(400); check("Horario fijo: abre el formulario", pc.is_visible("#overlay")); cerrar(pc); pc.wait_for_timeout(200)
     pc.click("#orSong"); pc.wait_for_timeout(400); check("Añadir canción: abre el formulario", pc.is_visible("#sfTitle")); cerrar(pc); pc.wait_for_timeout(200)
-    pc.click("#orFix"); pc.wait_for_timeout(300); pc.fill("#pkQ", "clavel"); pc.wait_for_timeout(200); foto(pc, "elegir"); n = pc.locator("[data-pk]").count(); pc.click('[data-pk="clavelitos"]'); pc.wait_for_timeout(600)
+    pc.click("#orFix"); pc.wait_for_timeout(300); pc.fill("#pkQ", "clavel"); pc.wait_for_timeout(200); foto(pc, "elegir"); n = pc.locator("[data-pk]").count(); pc.click('[data-pk="clavelitos"]'); pc.wait_for_selector("#fxText")
     check("Corregir: buscador de canciones y editor", n >= 1 and pc.is_visible("#overlay") and "Clavelitos" in pc.inner_text("#overlay"), n); foto(pc, "corregir"); cerrar(pc); pc.wait_for_timeout(300)
     go(pc, "#/organizar", 800); pc.click("#orUp"); pc.wait_for_timeout(300); pc.fill("#pkQ", "adelita"); pc.wait_for_timeout(200); pc.click('[data-pk="adelita"]'); pc.wait_for_timeout(2000)
     check("Subir: va a la canción y abre el formulario de subida", pc.evaluate("location.hash") == "#/c/adelita" and pc.is_visible("#overlay") and pc.locator('#overlay input[type="file"]').count() >= 1); cerrar(pc)
@@ -107,7 +107,7 @@ with sync_playwright() as p:
     go(pp, "#/ensayos", 800); check("los botones de siempre siguen: tuno sin «+», organizador con «+»", pp.locator("#agNew").count() == 0); go(pc, "#/ensayos", 800); check("  … organizador", pc.is_visible("#agNew"))
     # el administrador también organiza, y le quitan el permiso al organizador
     go(pa, "#/organizar", 1500); check("administrador: también usa Organizar", pa.locator("#orgBox").count() == 1)
-    pa.click("#orFix"); pa.wait_for_timeout(300); pa.click('[data-pk="clavelitos"]'); pa.wait_for_timeout(900); check("administrador: Corregir abre el editor de Administrar", pa.input_value("#admSong") == "clavelitos")
+    pa.click("#orFix"); pa.wait_for_timeout(300); pa.click('[data-pk="clavelitos"]'); pa.wait_for_selector("#fxText"); check("administrador: Corregir abre el mismo editor que a los organizadores", pa.is_visible("#fxText")); pa.click("#overlay [data-close]")
     # tablet y horizontal
     for n, w, h in (("tablet", 820, 1180), ("horiz", 844, 390), ("mini", 320, 568), ("mac", 1440, 900)):
         pa.set_viewport_size({"width": w, "height": h})

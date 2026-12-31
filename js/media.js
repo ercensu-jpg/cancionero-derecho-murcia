@@ -79,6 +79,7 @@
     if (k === "collab") return "Esto solo lo pueden hacer los organizadores. Los nombra el administrador.";
     if (s === 401) return isCollab() && !isAdmin() ? "La clave de organizador ya no es válida: pide la nueva al administrador." : (isAdmin() ? (X.hasToken() ? "GitHub no reconoce el token guardado." : "La contraseña de administrador ha cambiado: vuelve a activar la edición en Ajustes › Administrador.") : "El acceso a los audios aún no está activado: avisa al administrador.");
     if (s === 403) return "No tienes permiso para esto.";
+    if (s === 409) return "Otra persona ha cambiado esta canción mientras la editabas. Copia tu texto, cierra y vuelve a abrirla para no pisar lo suyo.";
     if (s === 413) return "El archivo es demasiado grande.";
     if (s === 429) return "Se han subido muchos archivos en la última hora. Prueba más tarde.";
     if (s === 507) return "El almacenamiento está casi lleno. Avisa al administrador.";
@@ -754,19 +755,19 @@
 
   /* ---------------------------------------------------------------- lista de archivos y acciones */
   function renderFiles() {
-    var l = itemsOf(song, isAdmin()), box = el("stFiles");
+    var l = itemsOf(song, canUpload()), box = el("stFiles");
     if (!l.length) { box.innerHTML = '<p class="count">No hay archivos en esta canción.</p>'; return; }
     box.innerHTML = l.map(function (m) {
       var acts = [];
       acts.push('<button type="button" data-f="open">' + (m.kind === "a" ? "Escuchar" : "Ver") + "</button>");
-      if (adminW() || (isCollab() && m.by === "c")) acts.push('<button type="button" data-f="edit">Editar</button>');
-      if (adminW()) {
+      if (canUpload()) {   // 2.9: los organizadores, con todos los archivos
+        acts.push('<button type="button" data-f="edit">Editar</button>');
         acts.push('<button type="button" data-f="ref">' + (m.ref ? "Quitar «de referencia»" : "Marcar «de referencia»") + "</button>");
         acts.push(m.deleted ? '<button type="button" data-f="restore">Recuperar</button>' : '<button type="button" data-f="trash" class="danger">A la papelera</button>');
         if (m.delreq) acts.push('<button type="button" data-f="keep">Descartar petición</button>');
-      } else if (isCollab() && !m.delreq) acts.push('<button type="button" data-f="ask">Pedir que se borre</button>');
+      }
       return '<div class="fitem' + (m.deleted ? " del" : "") + '" data-id="' + m.id + '"><b>' + X.esc(label(m)) + "</b>" + (isNew(m) ? ' <span class="nuevo">nuevo</span>' : "") +
-        '<small>' + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + (m.dur ? " · " + fmtT(m.dur) : "") + " · " + (m.by === "a" ? "admin." : "colab.") + (m.who ? " " + X.esc(m.who) : "") + " · " + fmtD(m.created) + "</small>" +
+        '<small>' + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + (m.dur ? " · " + fmtT(m.dur) : "") + " · " + (m.by === "a" ? "admin." : "organiz.") + (m.who ? " " + X.esc(m.who) : "") + " · " + fmtD(m.created) + "</small>" +
         (m.desc ? "<p>" + X.esc(m.desc) + "</p>" : "") +
         (m.deleted ? '<p class="pend">En la papelera desde el ' + fmtD(m.deleted) + " (se borra a los 30 días).</p>" : "") +
         (m.delreq ? '<p class="pend">Borrado pedido' + (m.reqBy ? " por " + X.esc(m.reqBy) : "") + (m.reason ? ": «" + X.esc(m.reason) + "»" : "") + "</p>" : "") +
@@ -777,10 +778,9 @@
         var id = b.closest("[data-id]").dataset.id, m = (IDX || []).filter(function (x) { return x.id === id; })[0], f = b.dataset.f;
         if (f === "open") { if (m.kind === "a") { selectAudio(id, 0); } else { el("stDoc").value = id; showDoc(id); } window.scrollTo(0, 0); return; }
         if (f === "edit") return editForm(m);
-        if (f === "ask") return askDelete(m);
         var body = f === "ref" ? { ref: !m.ref } : f === "trash" ? { deleted: true } : f === "restore" ? { deleted: false } : { delreq: null };
-        if (f === "trash" && !window.confirm("¿Mover «" + m.title + "» a la papelera? Se podrá recuperar durante 30 días desde Administrar › Mantenimiento.")) return;
-        patch(m, body, "admin");
+        if (f === "trash" && !window.confirm("¿Mover «" + m.title + "» a la papelera? Deja de verse para toda la tuna. Se puede recuperar durante 30 días en Organizar › Papelera.")) return;
+        patch(m, body, "collab").then(function () { logDel(m, f); }, function () { /* ya avisado */ });
       };
     });
   }
@@ -804,22 +804,8 @@
         var t = $("upTitle").value.trim(); if (!t) { $("upMsg").textContent = "Falta el título."; return; }
         var d = { song: m.song, cat: $("upCat").value, inst: $("upInst").value, title: t, desc: $("upDesc").value.trim(), who: m.who, mime: m.mime, name: m.name, dur: m.dur };
         $("upOk").disabled = true;
-        seal(d, "m:" + m.id).then(function (box) { return patch(m, { box: box }, isAdmin() ? "admin" : "collab"); }).then(close, function (e) { $("upMsg").textContent = explain(e); $("upOk").disabled = false; });
-      };
-    });
-  }
-  function askDelete(m) {
-    X.overlay('<div class="ovform"><h2 id="ovTitle">Pedir que se borre</h2><p>«' + X.esc(m.title) + '». El administrador decidirá.</p>' +
-      '<label for="dqWhy">Motivo</label><textarea id="dqWhy" rows="3" maxlength="400"></textarea>' +
-      '<label for="dqWho">Tu nombre</label><input id="dqWho" type="text" maxlength="40" value="' + X.esc(lsGet(NAME) || "") + '">' +
-      '<p><button type="button" id="dqOk">Enviar petición</button></p><p><button type="button" data-close>Cancelar</button></p><p id="dqMsg" class="status"></p></div>', function (o, close) {
-      $("dqOk").onclick = function () {
-        var why = $("dqWhy").value.trim(), who = $("dqWho").value.trim();
-        if (!why) { $("dqMsg").textContent = "Escribe el motivo."; return; }
-        if (who) lsSet(NAME, who);
-        $("dqOk").disabled = true;
-        seal({ reason: why, by: who }, "d:" + m.id).then(function (box) { return patch(m, { delreq: box }, "collab"); })
-          .then(function () { close(); X.toast("Petición enviada al administrador"); }, function (e) { $("dqMsg").textContent = explain(e); $("dqOk").disabled = false; });
+        seal(d, "m:" + m.id).then(function (box) { return patch(m, { box: box }, "collab"); }).then(function () {
+          Tunos.log("Cambió los datos de «" + t + "» (" + X.songTitle(m.song) + ")", { k: "mt", id: m.id, p: { song: m.song, cat: m.cat, inst: m.inst, title: m.title, desc: m.desc, who: m.who, mime: m.mime, name: m.name, dur: m.dur } }); close(); }, function (e) { $("upMsg").textContent = explain(e); $("upOk").disabled = false; });
       };
     });
   }
@@ -931,7 +917,7 @@
             .then(function (r) { var out = new Uint8Array(12 + r[0].byteLength); out.set(iv, 0); out.set(new Uint8Array(r[0]), 12); return { body: out, box: r[1] }; });
         }).then(function (enc) {
           return cred(adminW() ? "admin" : "collab").then(function (c) { return send(id, enc.body, { kind: kind, box: enc.box }, c, function (p) { prog("subiendo " + Math.round(p * 100) + " %"); }); });
-        }).then(function () { f.done = true; f.error = null; uploaded++; lastId = id; lastKind = kind; },
+        }).then(function () { f.done = true; f.id = id; f.error = null; uploaded++; lastId = id; lastKind = kind; },
           function (e) { f.error = e && e.kind === "imagen" ? "no se pudo abrir la foto; guárdala como JPG o PDF" : e && e.status === 413 ? "demasiado grande" : explain(e); });
       }
       $("upOk").onclick = function () {
@@ -946,7 +932,7 @@
           busy = false; draw(); badge(); render();
           var bad = files.filter(function (f) { return f.error && !f.done; }).length;
           if (!bad) {
-            Tunos.log("Subió " + (todo.length > 1 ? todo.length + " archivos" : "«" + todo[0].title.trim() + "»") + " a " + X.songTitle(song));
+            Tunos.log("Subió " + (todo.length > 1 ? todo.length + " archivos" : "«" + todo[0].title.trim() + "»") + " a " + X.songTitle(song), { k: "up", ids: files.filter(function (f) { return f.id; }).map(function (f) { return f.id; }) });
             close(); X.toast(todo.length > 1 ? "Subidos " + todo.length + " archivos" : "Subido: " + todo[0].title.trim());
             if (todo.length === 1 && lastId) { if (lastKind === "a") selectAudio(lastId, 0); else { el("stDoc").value = lastId; showDoc(lastId); } }
           } else { $("upMsg").className = "status bad"; $("upMsg").textContent = (todo.length - bad) + " subidos. " + bad + " con problemas (en rojo): corrígelos y pulsa «Subir» para reintentar, o quítalos de la lista."; }
@@ -980,17 +966,32 @@
   /* Lista de canciones enviadas (sin papelera), con su contenido. */
   function loadSongs(force) {
     if (!API) return Promise.resolve([]);
-    return loadIndex(force).then(function (list) {
-      var ss = list.filter(function (m) { return m.kind === "s" && !m.deleted; });
+    return Promise.all([loadIndex(force), cachedSongs()]).then(function (r0) {
+      var list = r0[0], ss = list.filter(function (m) { return m.kind === "s" && !m.deleted; });
       return Promise.all(ss.map(function (m) {
         var key = m.id + ":" + (m.edited || m.created);
         if (SCACHE[key]) return Promise.resolve(SCACHE[key]);
         return fetchJSON(m).then(function (song) { var x = { item: m.id, title: m.title, who: m.who || "", by: m.by, created: m.created, edited: m.edited, song: song, cat: m.cat || "cancion", fix: m.fix || "", note: m.note || "" }; SCACHE[key] = x; return x; }, function () { return null; });
       }));
-    }).then(function (l) { return l.filter(Boolean); });
+    }).then(function (l) { l = l.filter(Boolean); keepSongs(l); return l; });
   }
+  /* 2.9: lo que añaden o corrigen los organizadores vale como el cancionero, así que también tiene que verse sin conexión y nada más
+     abrir. Se guarda una copia en el dispositivo, cifrada con la clave del cancionero. */
+  var SONGS_CACHE = "tunapp-songs", kept = "", cachedP = null;
+  function cachedSongs() {
+    if (cachedP) return cachedP;
+    if (!window.caches) return (cachedP = Promise.resolve([]));
+    return (cachedP = caches.open(SONGS_CACHE).then(function (c) { return c.match("songs.json"); }).then(function (r) { return r ? r.json() : null; })
+      .then(function (b) { return b ? open(b, "songs") : []; }).then(function (l) { l.forEach(function (x) { SCACHE[x.item + ":" + (x.edited || x.created)] = x; }); return l; })
+      .catch(function () { return []; }));
+  }
+  function keepSongs(l) {
+    var k = songsSig(l); if (!window.caches || k === kept) return; kept = k;
+    seal(l, "songs").then(function (b) { return caches.open(SONGS_CACHE).then(function (c) { return c.put("songs.json", new Response(JSON.stringify(b), { headers: { "Content-Type": "application/json" } })); }); }).catch(function () { kept = ""; });
+  }
+  function songsSig(l) { return l.map(function (x) { return x.item + ":" + (x.edited || x.created); }).sort().join("|"); }
   /* Enviar (o sustituir, con item) una canción. */
-  function sendSong(song, title, who, item, extra) {
+  function sendSong(song, title, who, item, extra, base) {
     if (!canUpload()) return Promise.reject(err(isAdmin() ? "admin" : "collab"));
     var id = item || rid(), iv = crypto.getRandomValues(new Uint8Array(12)), meta = Object.assign({ title: title, who: who, cat: "cancion", mime: "application/json" }, extra || {});
     if (who) lsSet(NAME, who);
@@ -1002,14 +1003,43 @@
             var x = new XMLHttpRequest();
             x.open("PUT", API + "/item/" + id);
             x.setRequestHeader("Authorization", "Bearer " + c);
-            x.setRequestHeader("X-Meta", btoa(JSON.stringify({ kind: "s", box: r[1] })));
+            x.setRequestHeader("X-Meta", btoa(JSON.stringify({ kind: "s", box: r[1], base: base || undefined })));
             if (item) x.setRequestHeader("X-Replace", "1");
-            x.onload = function () { if (x.status >= 200 && x.status < 300) res(id); else rej(err("http", x.status)); };
+            x.onload = function () { if (x.status >= 200 && x.status < 300) { var was = 0; try { was = JSON.parse(x.responseText).was || 0; } catch (e) { /* servidor anterior */ } res({ id: id, was: was }); } else rej(err("http", x.status)); };
             x.onerror = function () { rej(err("red")); };
             x.send(new Blob([out], { type: "application/octet-stream" }));
           });
         });
       }).then(function (id2) { return loadIndex(true).then(function () { return id2; }); });
+  }
+  /* 2.9 · Versiones de una canción (solo el administrador) */
+  function versions(item) {
+    return api("GET", "/item/" + item + "/ver", "admin").then(function (r) { return r.json(); }).then(function (j) {
+      return Promise.all(j.items.map(function (v) { return open(v.box, "m:" + item).then(function (d) { return { v: v.v, who: d.who || "", title: d.title || "" }; }, function () { return null; }); })).then(function (l) { return { now: j.now, items: l.filter(Boolean) }; });
+    });
+  }
+  function version(item, v) {
+    return api("GET", "/item/" + item + "/ver/" + v, "admin").then(function (r) { return r.arrayBuffer(); }).then(function (b) { var u8 = new Uint8Array(b);
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12), additionalData: te.encode("f:" + item) }, X.session().key, u8.subarray(12)); }).then(function (p) { return JSON.parse(td.decode(p)); });
+  }
+  function logDel(m, f) {
+    var n = "«" + m.title + "»" + (m.kind === "s" ? "" : " de " + X.songTitle(m.song));
+    if (f === "trash") Tunos.log("Mandó a la papelera " + n, { k: "tr", id: m.id }); else if (f === "restore") Tunos.log("Recuperó de la papelera " + n, { k: "nw", id: m.id });
+  }
+  /* 2.9 · Papelera de archivos: la ven organizadores y administrador. */
+  function trash() { return (IDX || []).filter(function (m) { return m.deleted && m.kind !== "s"; }).sort(function (a, b) { return b.deleted - a.deleted; }); }
+  function trashForm() {
+    X.overlay('<h2 id="ovTitle">Papelera</h2><p>Audios y partituras borrados. Desaparecen del todo a los 30 días.</p><div id="tpL"></div><p id="tpMsg" class="status" aria-live="polite"></p><p><button type="button" data-close>Cerrar</button></p>', function () {
+      var draw = function () {
+        var l = trash(); if (!$("tpL")) return;
+        $("tpL").innerHTML = l.length ? l.map(function (m) { return '<div class="fitem"><b>' + X.esc(label(m)) + "</b><small>" + X.esc(X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · borrado el " + fmtD(m.deleted) + '</small><div class="facts"><button type="button" data-tp="' + m.id + '">Recuperar</button></div></div>'; }).join("") : "<p><b>Está vacía.</b></p>";
+        qa("[data-tp]", $("tpL")).forEach(function (b) { b.onclick = function () {
+          var m = l.filter(function (x) { return x.id === b.dataset.tp; })[0]; b.disabled = true;
+          api("PATCH", "/item/" + m.id, "collab", { deleted: false }).then(function () { logDel(m, "restore"); return loadIndex(true); }).then(function () { X.toast("«" + m.title + "» recuperado"); draw(); }, function (e) { b.disabled = false; $("tpMsg").textContent = explain(e); });
+        }; });
+      };
+      draw(); loadIndex(true).then(draw, function (e) { if ($("tpMsg")) $("tpMsg").textContent = explain(e); });
+    }, { wide: true });
   }
   function trashItem(item) { return api("PATCH", "/item/" + item, "admin", { deleted: true }).then(function () { return loadIndex(true); }); }
 
@@ -1093,10 +1123,10 @@
           (a.read ? "Acceso de la tuna activado." : "⚠️ El acceso de la tuna aún no está activado.") + " " + (a.collab ? "Hay clave de organizador." : "No hay clave de organizador: nadie más puede subir.");
         var reqs = l.filter(function (m) { return m.delreq && !m.deleted; }), trash = l.filter(function (m) { return m.deleted; });
         var row = function (m, btns) {
-          return '<div class="fitem" data-id="' + m.id + '"><b>' + X.esc(m.title) + "</b><small>" + X.esc(m.kind === "s" ? "Canción nueva" : X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + "</small>" +
+          return '<div class="fitem" data-id="' + m.id + '"><b>' + X.esc(m.title) + "</b><small>" + X.esc(m.kind === "s" ? (m.cat === "correccion" ? "Corrección" : "Canción añadida") : X.songTitle(m.song)) + " · " + X.esc(catName(m.kind, m.cat)) + " · " + fmtMB(m.size) + "</small>" +
             (m.delreq ? '<p class="pend">' + (m.reqBy ? X.esc(m.reqBy) + ": " : "") + "«" + X.esc(m.reason || "") + "»</p>" : "") + '<div class="facts">' + btns + "</div></div>";
         };
-        $("amLists").innerHTML = "<p><b>Peticiones de borrado</b> (" + reqs.length + ")</p>" + (reqs.map(function (m) { return row(m, '<button type="button" data-a="trash" class="danger">A la papelera</button> <button type="button" data-a="keep">Descartar petición</button>'); }).join("") || '<p class="count">Ninguna.</p>') +
+        $("amLists").innerHTML = (reqs.length ? "<p><b>Peticiones de borrado</b> (" + reqs.length + ")</p>" : "") + (reqs.map(function (m) { return row(m, '<button type="button" data-a="trash" class="danger">A la papelera</button> <button type="button" data-a="keep">Descartar petición</button>'); }).join("")) +
           "<p><b>Papelera</b> (" + trash.length + ") — se vacía sola a los 30 días.</p>" + (trash.map(function (m) { return row(m, '<button type="button" data-a="restore">Recuperar</button> <button type="button" data-a="purge" class="danger">Borrar ya</button>'); }).join("") || '<p class="count">Vacía.</p>');
         qa("[data-a]", $("amLists")).forEach(function (b) {
           b.onclick = function () {
@@ -1106,7 +1136,7 @@
               return api("DELETE", "/item/" + id, "admin").then(refresh).then(function () { out("Borrado definitivamente."); }, function (e) { out(explain(e), true); });
             }
             var body = a2 === "trash" ? { deleted: true } : a2 === "restore" ? { deleted: false } : { delreq: null };
-            api("PATCH", "/item/" + id, "admin", body).then(refresh).then(function () { out("Hecho."); if (song) { badge(); if (on) render(); } }, function (e) { out(explain(e), true); });
+            api("PATCH", "/item/" + id, "admin", body).then(refresh).then(function () { out("Hecho."); logDel(m, a2); if (m.kind === "s" && X.songsChanged) X.songsChanged(); if (song) { badge(); if (on) render(); } }, function (e) { out(explain(e), true); });
           };
         });
       }).catch(function (e) { $("amState").textContent = explain(e); });
@@ -1129,6 +1159,7 @@
 
   window.Media = { printDoc: printDoc, loadIndex: loadIndex, delRequests: function () { return isAdmin() ? (IDX || []).filter(function (m) { return m.delreq && !m.deleted; }).length : 0; },
     openUpload: function () { if (!on) toggle(true); uploadForm(); },
+    cachedSongs: cachedSongs, songsSig: songsSig, versions: versions, version: version, trash: trash, trashForm: trashForm, catName: catName,
     enabled: function () { return !!API; }, base: function () { return API; },
     loadSongs: loadSongs, sendSong: sendSong, trashItem: trashItem, canUpload: canUpload, isCollab: isCollab, explain: explain,
     adminOn: adminOn, adminPrompt: adminPrompt, adminReady: adminW, setAliases: function (a) { ALIAS = a || {}; },
@@ -1144,7 +1175,7 @@
     studying: function () { return on; },
     settingsHTML: settingsHTML, bindSettings: bindSettings,
     adminHTML: adminHTML, bindAdmin: bindAdmin,
-    reset: function () { IDX = null; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
+    reset: function () { IDX = null; cachedP = null; kept = ""; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
     _state: function () { return { on: on, song: song, audio: curAudio, doc: curDoc, A: A, B: B, loop: loop, rate: currentRate(), t: audio && audio.currentTime, items: (IDX || []).length, zoom: zoom, staves: units().length, full: full.on }; }
   };
 })();

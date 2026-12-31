@@ -89,17 +89,34 @@
   }
   /* Guardar un cambio: se parte siempre de la última versión del servidor; si otro guardó entre medias, se repite sobre la suya. */
   function save(change, okMsg, about) {
-    var tries = 0;
+    var tries = 0, un = null;
     var attempt = function () {
       return X.media.api("GET", "/agenda").then(function (r) { return r.json(); }).then(function (j) {
-        return decode(j).then(function (d) { var nd = JSON.parse(JSON.stringify(d)); change(nd); return X.media.seal(nd, AD).then(function (box) { return { base: j.v || 0, box: box, data: nd }; }); });
+        return decode(j).then(function (d) { var nd = JSON.parse(JSON.stringify(d)); change(nd); return X.media.seal(nd, AD).then(function (box) { return { base: j.v || 0, box: box, data: nd, un: diff(d, nd) }; }); });
       }).then(function (p) {
         return X.media.api("PUT", "/agenda", "collab", { base: p.base, box: p.box }).then(function (r) { return r.json(); }).then(function (res) {
-          D = p.data; V = res.v; lastFetch = Date.now(); lsSet(KEY, JSON.stringify({ v: res.v, updated: res.updated, box: p.box }));
+          un = p.un; D = p.data; V = res.v; lastFetch = Date.now(); lsSet(KEY, JSON.stringify({ v: res.v, updated: res.updated, box: p.box }));
         });
       }).catch(function (e) { if (e && e.status === 409 && ++tries < 3) return attempt(); throw e; });
     };
-    return attempt().then(function () { X.toast(okMsg || "Guardado"); Tunos.log((okMsg || "Agenda") + (about ? ": " + about : "")); refresh(); }, function (e) { X.toast("No se pudo guardar: " + X.media.explain(e)); throw e; });
+    return attempt().then(function () { if (okMsg !== null) { X.toast(okMsg || "Guardado"); Tunos.log((okMsg || "Agenda") + (about ? ": " + about : ""), un && un.c.length ? un : null); } refresh(); return un; }, function (e) { X.toast("No se pudo guardar: " + X.media.explain(e)); throw e; });
+  }
+  /* 2.9 · Para poder deshacer: cómo estaba antes cada cita que cambia. [qué, clave, valor anterior (null = no existía)] */
+  function diff(a, b) {
+    var c = [], J = JSON.stringify, by = function (d) { var o = {}; (d.events || []).forEach(function (e) { o[e.id] = e; }); return o; };
+    var cmpAll = function (t, x, y) { Object.keys(Object.assign({}, x, y)).forEach(function (k) { if (J(x[k]) !== J(y[k])) c.push([t, k, x[k] === undefined ? null : x[k]]); }); };
+    if (J(a.rule) !== J(b.rule)) c.push(["rule", "", a.rule === undefined ? null : a.rule]);
+    cmpAll("exc", a.exc || {}, b.exc || {}); cmpAll("ev", by(a), by(b));
+    return { k: "ag", c: c };
+  }
+  function undo(un) {
+    return save(function (d) {
+      un.c.forEach(function (x) {
+        if (x[0] === "rule") { if (x[2] === null) delete d.rule; else d.rule = x[2]; }
+        else if (x[0] === "exc") { if (x[2] === null) delete d.exc[x[1]]; else d.exc[x[1]] = x[2]; }
+        else { d.events = d.events.filter(function (e) { return e.id !== x[1]; }); if (x[2]) d.events.push(x[2]); }
+      });
+    }, null);
   }
   function canEdit() { return X.media.enabled() && X.media.canUpload(); }
   /* Administrador en un dispositivo donde aún no ha confirmado su contraseña (sesión recordada): botón para activar la edición. */
@@ -469,7 +486,7 @@
     init: function (ctx) { X = ctx; },
     settingsHTML: function () { return X && X.media.enabled() ? '<h2>Calendario de la tuna</h2><p>Los ensayos y eventos en el calendario de tu móvil, con sus cambios.</p><p><button type="button" id="calSet">' + (calDone() ? "Ver la suscripción" : "Suscribirme al calendario") + "</button></p>" : ""; },
     bindSettings: function () { if ($("calSet")) $("calSet").onclick = subscribe; },
-    edit: function (k) { var o = find(k); if (o) editEvent(o); }, create: function (t) { editEvent(null, t); }, editRule: function () { editRule(); },
+    undo: undo, edit: function (k) { var o = find(k); if (o) editEvent(o); }, create: function (t) { editEvent(null, t); }, editRule: function () { editRule(); },
     load: load, refresh: refresh, renderNext: renderNext,
     route: function (hash) {
       var m = /^#\/ev\/([\w-]+)$/.exec(hash);

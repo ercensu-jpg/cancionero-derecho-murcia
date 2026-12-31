@@ -1012,3 +1012,14 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 }
 .gobtn{white-space:nowrap}
 .adm .box p>button{margin-top:6px}
+
+/* 2.9 · Deshacer */
+.adm .tuun{display:block;margin:6px 0 0;min-height:38px;padding:0 14px}
+.tuund{display:inline-block;margin-left:6px;color:#8fd6a4;font-size:13px}
+#overlay .fitem{background:#f4f4f4;border:1px solid #d5d5d5;color:#222;text-align:left}
+#overlay .fitem b{color:#111}
+#overlay .fitem small{color:#555}
+#overlay .preview{text-align:left}
+#overlay .preview .dgrow,#overlay .preview .smeta,#overlay .preview .legend,#overlay .preview .sfoot{display:none}
+#overlay .preview .stitle{text-align:left}
+.fixform p button{margin-top:6px}

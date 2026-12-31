@@ -70,7 +70,7 @@
       b.onclick = function () {
         if (!window.confirm("¿Borrar este aviso del tablón?")) return;
         b.disabled = true;
-        X.media.api("DELETE", "/avisos/" + b.dataset.del, "collab").then(function () { var a0 = (A || []).filter(function (a) { return a.id === b.dataset.del; })[0]; Tunos.log("Aviso borrado" + (a0 ? ": " + a0.text.slice(0, 100) : "")); X.toast("Aviso borrado"); return fetchNow(); }, function (e) { b.disabled = false; X.toast("No se pudo borrar: " + X.media.explain(e)); });
+        X.media.api("DELETE", "/avisos/" + b.dataset.del, "collab").then(function () { var a0 = (A || []).filter(function (a) { return a.id === b.dataset.del; })[0]; Tunos.log("Aviso borrado" + (a0 ? ": " + a0.text.slice(0, 100) : ""), a0 ? { k: "ax", id: a0.id, text: a0.text, exp: a0.exp, who: a0.who || "" } : null); X.toast("Aviso borrado"); return fetchNow(); }, function (e) { b.disabled = false; X.toast("No se pudo borrar: " + X.media.explain(e)); });
       };
     });
     bell();
@@ -96,7 +96,7 @@
         if (push && !window.confirm("¿Enviar este aviso como notificación a los móviles de la tuna?")) return;
         $("avOk").disabled = true;
         publish(text, expMs, push).then(function (res) {
-          Tunos.log("Aviso publicado" + (push ? " y notificado" : "") + ": " + text.slice(0, 100));
+          Tunos.log("Aviso publicado" + (push ? " y notificado" : "") + ": " + text.slice(0, 100), res && res.id ? { k: "av", id: res.id, text: text, exp: expMs, who: X.media.who() || "" } : null);
           X.toast(push ? (res && res.push ? "Aviso publicado y enviado a " + res.push.ok + (res.push.ok === 1 ? " móvil" : " móviles") : "Aviso publicado") : "Aviso publicado en el tablón");
           close(); fetchNow();
         }, function (e) { $("avOk").disabled = false; X.toast("No se pudo publicar: " + X.media.explain(e)); });
@@ -104,9 +104,9 @@
     }, { wide: true, sticky: true });
   }
   /* El aviso se cifra ligado a su identificador (no se puede cambiar de sitio); el identificador lo propone el móvil. */
-  function publish(text, expMs, push) {
+  function publish(text, expMs, push, who) {
     var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    return X.media.seal({ text: text, who: X.media.who() || "" }, AD + ":" + id).then(function (box) {
+    return X.media.seal({ text: text, who: who === undefined ? X.media.who() || "" : who }, AD + ":" + id).then(function (box) {
       return X.media.api("POST", "/avisos", "collab", { id: id, box: box, exp: expMs, push: push ? { body: text.slice(0, 400 - Tunos.sign().length) + Tunos.sign() } : null });
     }).then(function (r) { return r.json(); });
   }
@@ -252,6 +252,11 @@
     bindSettings: function () { bellIn($("avBellSet"), false); },
     show: function () { draw(); load(); },
     form: form,
+    undo: function (un) {
+      if (un.k === "av") return X.media.api("DELETE", "/avisos/" + un.id, "collab").then(function () { fetchNow(); return { k: "ax", id: un.id, text: un.text, exp: un.exp, who: un.who }; }, function (e) { if (e && e.status === 404) e.msg = "ese aviso ya no está."; throw e; });
+      if (un.exp <= Date.now()) return Promise.reject({ msg: "ese aviso ya había caducado." });
+      return publish(un.text, un.exp, false, un.who || "").then(function (r) { fetchNow(); return { k: "av", id: r.id, text: un.text, exp: un.exp, who: un.who }; });
+    },
     orgInfo: function (el) { if (!el) return; X.media.api("GET", "/push/count", "collab").then(function (r) { return r.json(); }).then(function (j) { if (el.isConnected) el.textContent = "Avisos activados en " + j.n + (j.n === 1 ? " móvil" : " móviles") + (j.rem && j.rem.next ? ". Próximo recordatorio: " + new Date(j.rem.next.at).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "") + "."; }, function () { /* sin conexión */ }); },
     load: load, agendaChanged: agendaChanged, adminInfo: adminInfo,
     reset: function () { A = null; lastFetch = 0; remDone = ""; },

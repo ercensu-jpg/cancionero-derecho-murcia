@@ -267,3 +267,14 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - «⋯ Más» ya no tiene Administración. En Ajustes, la clave común solo sale mientras exista.
 - En el servidor y en el código se conserva el nombre interno `collab`.
 - Prueba: `tests/test_v28.py` (`DM_MOTE=1`).
+
+## Versión 2.9 (autonomía de los organizadores y deshacer) · Worker 10
+
+- **Sin visto bueno:** las canciones añadidas y las correcciones (`cat: correccion`, `fix: <id>`) valen al momento. Hay una sola corrección por canción, que cualquiera puede sustituir. Si el administrador guarda la canción en el editor, `fixFrom` y `fixAt` indican qué corrección ya está dentro del cancionero; una corrección posterior vuelve a mandar.
+- **No se pisan:** al sustituir, el móvil manda la versión de la que partía (`base` en `X-Meta`); si no coincide, 409.
+- **Versiones:** `h/<id>/<fecha>.bin|.json`, como mucho 15 por canción. `GET /item/<id>/ver`, `GET|POST /item/<id>/ver/<v>` (solo administrador).
+- **Organizadores en el servidor:** editan, marcan de referencia, borran y recuperan cualquier archivo; no retiran canciones ni correcciones enteras (`kind s`) ni borran definitivamente. Límite: 100 subidas por hora entre todos.
+- **Deshacer:** cada apunte de `/log` lleva, cifrado, cómo deshacerlo (`un`) y, si deshace otro, su fecha (`ref`).
+- **Sin conexión:** copia cifrada de lo añadido y corregido en la caché `tunapp-songs`.
+- «Descargar contenido en claro» incluye lo corregido y lo añadido (`extra`).
+- Pruebas: `tests/test_v29.py` (`DM_MOTE=1`) y `tests/test_worker.mjs`.
