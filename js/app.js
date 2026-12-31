@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var CFG = { owner: "ercensu-jpg", repo: "cancionero-derecho-murcia", branch: "main", path: "data/vault.json" };
-  var APPVER = "2.9";
+  var APPVER = "2.10";
   var $ = function (id) { return document.getElementById(id); };
   var qa = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
   var esc = Render.esc;
@@ -456,7 +456,7 @@
     var st = store.status[s.id] || 0, fav = store.fav.indexOf(s.id) >= 0;
     var meta = (fav ? "★ " : "") + (st ? STATUS[st] + "<br>" : "") + (s.has ? "dif. " + s.diff : '<span class="pdb">ficha pendiente</span>');
     return '<button type="button" class="song" data-id="' + s.id + '"><span class="num">' + (label || code(s)) +
-      '</span><span class="t">' + esc(s.title) + (isFresh(s) ? ' <span class="nuevo">nueva</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
+      '</span><span class="t">' + esc(s.title) + (isFresh(s) ? ' <span class="nuevo">nueva</span>' : "") + (mediaReady && Media.enabled() && Media.newNotes(s.id) ? ' <span class="nuevo">✏️ anotaciones nuevas</span>' : "") + '</span><span class="m">' + meta + "</span></button>";
   }
   function filtered(list) { var q = norm($("q").value.trim()); return q ? list.filter(function (s) { return norm(s.title).indexOf(q) >= 0; }) : list; }
   function tabsHint() { var t = $("tabs"); t.classList.toggle("more", t.scrollWidth - t.clientWidth - t.scrollLeft > 8); }
@@ -1084,16 +1084,16 @@
     loadExtra.at = Date.now();
     return Media.loadSongs(force).then(function (list) { applyExtra(list, false); }, function () { /* sin conexión: valen las guardadas en el dispositivo */ });
   }
-  var extraSig = null;
+  var extraSig = null, noteSig = "";
   function applyExtra(list, cached) {
-      var sig = Media.songsSig(list), same = sig === extraSig; extraSig = sig;
+      var sig = Media.songsSig(list), same = sig === extraSig, ns = Media.notesSig(), nn = ns !== noteSig; extraSig = sig; noteSig = ns;
       FIX = {};
       list.filter(function (x) { return x.cat === "correccion" && x.fix; }).forEach(function (x) {
         var prev = FIX[x.fix]; if (!prev || verOf(x) > verOf(prev)) FIX[x.fix] = x;
       });
       EXTRA = list.filter(function (x) { return x.cat !== "correccion"; }).map(function (x) { return Object.assign({ id: "col-" + x.item }, x); });
       if (!cached) extraLoaded = true;
-      if (same) { if (admOn()) { renderXList(); renderFixList(); } gestRefresh(); return; }   // nada nuevo: no se repinta (ni se pierde el sitio en la página)
+      if (same) { if (admOn()) { renderXList(); renderFixList(); } if (nn && !$("home").hidden && tab !== "settings") renderHome(); gestRefresh(); return; }   // nada nuevo: no se repinta (ni se pierde el sitio en la página)
       buildIndex();
       if (current && BY[current]) openSong(current, ctx);
       else if (/^#\/c\/col-/.test(location.hash)) route();
@@ -1250,7 +1250,7 @@
   /* 2.9 · Deshacer un cambio del registro. Devuelve cómo deshacer lo deshecho. */
   function undoKeys(u) {
     if (!u) return [];
-    return u.k === "ag" ? u.c.map(function (x) { return x[0] + ":" + x[1]; }) : u.ids ? u.ids.map(function (i) { return "i:" + i; }) : [(u.k === "av" || u.k === "ax" ? "a:" : "i:") + u.id];
+    return u.k === "ag" ? u.c.map(function (x) { return x[0] + ":" + x[1]; }) : u.ids ? u.ids.map(function (i) { return "i:" + i; }) : [(u.k === "av" || u.k === "ax" ? "a:" : u.k === "nt" ? "n:" : "i:") + u.id];
   }
   function undo(u) {
     var patch = function (id, b) { return Media.api("PATCH", "/item/" + id, "admin", b); };
@@ -1258,6 +1258,7 @@
     var fresh = function (back) { return loadExtra(true).then(function () { return back; }); };
     if (u.k === "ag") return Agenda.undo(u);
     if (u.k === "av" || u.k === "ax") return Avisos.undo(u);
+    if (u.k === "nt") return Notas.restore(u.id, u.v).catch(gone);
     if (u.k === "up") return u.ids.reduce(function (p, i) { return p.then(function () { return patch(i, { deleted: true }); }); }, Promise.resolve()).then(function () { return fresh({ k: "dn", id: u.ids[0], ids: u.ids }); }).catch(gone);
     if (u.k === "dn") return u.ids.reduce(function (p, i) { return p.then(function () { return patch(i, { deleted: false }); }); }, Promise.resolve()).then(function () { return fresh({ k: "up", ids: u.ids }); }).catch(gone);
     if (u.k === "nw") return patch(u.id, { deleted: true }).then(function () { return fresh({ k: "tr", id: u.id }); }).catch(gone);

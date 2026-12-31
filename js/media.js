@@ -117,13 +117,13 @@
   }
 
   /* ---------------------------------------------------------------- índice */
-  var IDX = null, IDXAT = 0, loading = null, used = 0, quota = 0;
+  var NT = {}, resumed = false, IDX = null, IDXAT = 0, loading = null, used = 0, quota = 0;
   function loadIndex(force) {
     if (!API) return Promise.resolve([]);
     if (IDX && !force && Date.now() - IDXAT < 60000) return Promise.resolve(IDX);
     if (loading) return loading;
     loading = registerRead().then(function () { return api("GET", "/index"); }).then(function (r) { return r.json(); }).then(function (j) {
-      used = j.used; quota = j.quota;
+      used = j.used; quota = j.quota; NT = j.nt || {};
       return Promise.all(j.items.map(function (m) {
         return open(m.box, "m:" + m.id).then(function (d) {
           var it = Object.assign({}, m, d);
@@ -131,7 +131,7 @@
         }, function () { return null; });
       }));
     }).then(function (list) {
-      IDX = list.filter(Boolean); IDXAT = Date.now(); loading = null; return IDX;
+      IDX = list.filter(Boolean); IDXAT = Date.now(); loading = null; if (!resumed && canUpload()) { resumed = true; setTimeout(Notas.resume, 800); } return IDX;
     }, function (e) { loading = null; throw e; });
     return loading;
   }
@@ -219,7 +219,7 @@
     if (p) {
       if (!l.length && !canUpload()) p.remove();
       else p.innerHTML = '<span class="sbi" aria-hidden="true">🎧</span><span><b>Audios y partituras</b><small>' +
-        (l.length ? na + " audio" + (na === 1 ? "" : "s") + " · " + nd + (nd === 1 ? " partitura o documento" : " partituras y documentos") + (l.some(isNew) ? " · hay novedades" : "") : "Aún no hay: toca para añadir") + "</small></span>";
+        (l.length ? na + " audio" + (na === 1 ? "" : "s") + " · " + nd + (nd === 1 ? " partitura o documento" : " partituras y documentos") + (l.some(function (m) { return Notas.isNew(m.id); }) ? " · ✏️ anotaciones nuevas" : l.some(isNew) ? " · hay novedades" : "") : "Aún no hay: toca para añadir") + "</small></span>";
     }
   }
   function toggle(v) {
@@ -253,7 +253,7 @@
       zoom = mem.zoom || 1;
     }
     el("stDoc").innerHTML = '<option value="guitar">Guitarra y letra (ficha)</option>' + docs.map(function (m) {
-      return '<option value="' + m.id + '">' + X.esc(label(m)) + (isNew(m) ? " · nuevo" : "") + "</option>";
+      return '<option value="' + m.id + '">' + X.esc(label(m)) + (Notas.isNew(m.id) ? " · ✏️ anotaciones nuevas" : isNew(m) ? " · nuevo" : "") + "</option>";
     }).join("");
     el("stDoc").value = curDoc;
     // audios
@@ -281,7 +281,7 @@
     var host = el("stDocHost"), nd = (IDX || []).filter(function (x) { return x.id === id; })[0], can = !!nd && (/pdf/.test(nd.mime) || /^image\//.test(nd.mime));
     if (Notas.doc() !== id) Notas.stop();   // 2.4: al cambiar de partitura se deja de anotar
     el("ntBtn").hidden = !can; el("stNotes").hidden = !can;
-    staves = [];
+    staves = []; el("ntInfo").hidden = true;
     if (id === "guitar") { el("host").hidden = false; host.hidden = true; host.innerHTML = ""; zoomButtons(); if (!quiet) { stSet(song, { doc: "guitar", inst: "Guitarra" }); X.layout(); } return; }
     var m = (IDX || []).filter(function (x) { return x.id === id; })[0]; if (!m) return showDoc("guitar");
     stSet(song, { doc: id, inst: m.inst || "" });
@@ -706,7 +706,7 @@
     el("stMetro").onclick = function () { menu(false); window.Metro.open(); };
     el("stTuner").onclick = function () { menu(false); window.Tuner.open(); };
     el("stPrint").onclick = function () { menu(false); printDoc(); };
-    Notas.init({ toast: X.toast, overlay: X.overlay, esc: X.esc, download: X.download, onStop: function () { el("ntBtn").setAttribute("aria-pressed", "false"); } });
+    Notas.init({ media: window.Media, isAdmin: isAdmin, songTitle: function (id) { return X.songTitle(id); }, log: function (t, u) { Tunos.log(t, u); }, who: function () { return Tunos.name() || lsGet(NAME) || ""; }, onSeen: function () { badge(); }, toast: X.toast, overlay: X.overlay, esc: X.esc, download: X.download, onStop: function () { el("ntBtn").setAttribute("aria-pressed", "false"); } });
     var docMeta = function () { var m = (IDX || []).filter(function (x) { return x.id === curDoc; })[0]; return m ? { id: m.id, title: m.title, song: song } : null; };
     el("ntBtn").onclick = function () {
       if (Notas.active()) { Notas.stop(); return; }
@@ -1157,7 +1157,11 @@
     refresh();
   }
 
-  window.Media = { printDoc: printDoc, loadIndex: loadIndex, delRequests: function () { return isAdmin() ? (IDX || []).filter(function (m) { return m.delreq && !m.deleted; }).length : 0; },
+  /* 2.10 · Versión de las anotaciones de la tuna que tiene el servidor (y canciones con anotaciones sin ver). */
+  function noteV(id, v) { if (v) NT[id] = v; return NT[id] || 0; }
+  function newNotes(sid) { return itemsOf(sid).some(function (m) { return m.kind === "d" && Notas.isNew(m.id); }); }
+  function notesSig() { return Object.keys(NT).filter(function (i) { return Notas.isNew(i); }).sort().map(function (i) { return i + NT[i]; }).join("|"); }
+  window.Media = { noteV: noteV, newNotes: newNotes, notesSig: notesSig, printDoc: printDoc, loadIndex: loadIndex, delRequests: function () { return isAdmin() ? (IDX || []).filter(function (m) { return m.delreq && !m.deleted; }).length : 0; },
     openUpload: function () { if (!on) toggle(true); uploadForm(); },
     cachedSongs: cachedSongs, songsSig: songsSig, versions: versions, version: version, trash: trash, trashForm: trashForm, catName: catName,
     enabled: function () { return !!API; }, base: function () { return API; },
@@ -1175,7 +1179,7 @@
     studying: function () { return on; },
     settingsHTML: settingsHTML, bindSettings: bindSettings,
     adminHTML: adminHTML, bindAdmin: bindAdmin,
-    reset: function () { IDX = null; cachedP = null; kept = ""; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
+    reset: function () { NT = {}; resumed = false; IDX = null; cachedP = null; kept = ""; registered = null; readTok = null; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; order = []; pdfDocs = {}; },
     _state: function () { return { on: on, song: song, audio: curAudio, doc: curDoc, A: A, B: B, loop: loop, rate: currentRate(), t: audio && audio.currentTime, items: (IDX || []).length, zoom: zoom, staves: units().length, full: full.on }; }
   };
 })();

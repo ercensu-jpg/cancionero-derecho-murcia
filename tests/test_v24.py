@@ -86,7 +86,7 @@ with sync_playwright() as p:
     pdf = state(pg)["doc"]
     ok("con la partitura abierta sale el botón ✏️", pg.is_visible("#ntBtn"))
     pg.click("#ntBtn"); pg.wait_for_timeout(400); H = Hand(pg)
-    ok("barra: lápiz, subrayador, sellos, goma, deshacer, rehacer, dedo y Listo", pg.is_visible("#ntBar") and pg.locator("#ntBar .ntrow:first-child button").count() == 8)
+    ok("barra: lápiz, subrayador, sellos, goma, deshacer, rehacer, dedo y Listo", pg.is_visible("#ntBar") and pg.locator("#ntBar .ntrow:not(.ntopt) button").count() == 8)
     ok("sin lápiz conocido, el dedo escribe", pg.get_attribute('#ntBar [data-a="d"]', "aria-pressed") == "true")
     x, y, w, h = box(pg); y0 = max(y, 0) + 200
 

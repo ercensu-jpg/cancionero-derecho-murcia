@@ -6,6 +6,10 @@
  * Entrada: el lápiz óptico (y el ratón) escribe siempre. El dedo mueve la página si se ha usado un lápiz; si no, escribe con uno
  * y mueve con dos. Mientras el lápiz está cerca o apoyado, los toques de la mano no hacen nada (palma).
  *
+ * 2.10 · Dos capas: la mía («Solo para mí», como hasta ahora) y la de la tuna, una sola por partitura, que ven todos y escriben los
+ * organizadores. La de la tuna se guarda aquí con la clave «T<id>» ({…, v: versión del servidor, base: páginas de esa versión, pend: hay
+ * cambios sin enviar, who, at}) y se envía al pulsar «Listo» o salir. Si otro la cambió entretanto, se unen las dos.
+ *
  * Datos por documento: { id, song, title, updated, pages: { "1": [ {i, t:"p"|"h", c, w, d:[x,y,p,…]} | {i, t:"s", s, c, z, x, y} ] } } */
 (function () {
   "use strict";
@@ -15,6 +19,7 @@
   var STAMPS = [["pp", "pp"], ["p", "p"], ["mp", "mp"], ["mf", "mf"], ["f", "f"], ["ff", "ff"], ["<", "Creciendo (regulador)"], [">", "Disminuyendo (regulador)"], ["cresc.", "cresc."], ["dim.", "dim."], ["’", "Respiración"], ["► entra", "Entrada"], ["¡ojo!", "¡Ojo!"]];
   var X = null, on = false, doc = "", meta = {}, DOCS = {}, undo = [], redo = [], cur = null, live = null, lctx = null, host = null, bar = null;
   var P = { tool: "p", col: { p: 0, h: 0, s: 0 }, size: { p: 1, h: 1, s: 1, e: 1 }, stamp: "p", pen: false, finger: null, hide: false };
+  var layer = "m", TK = "T", SEEN = "derechoMurcia.notasVistas", busyP = {};
   var near = false, nearT = 0, penDown = false, pan = null;
   var $ = function (id) { return document.getElementById(id); };
   try { Object.assign(P, JSON.parse(localStorage.getItem(PREF) || "{}")); } catch (e) { /* por defecto */ }
@@ -49,10 +54,12 @@
     clearTimeout(saveT); var ids = Object.keys(dirty); dirty = {};
     return Promise.all(ids.map(function (id) {
       var d = load.now[id]; if (!d) return null;
-      return tx("readwrite", function (s) { return count(d) ? s.put(d) : s.delete(id); });
+      return tx("readwrite", function (s) { return count(d) || d.v || d.pend ? s.put(d) : s.delete(id); });
     })).catch(function () { X.toast("No se han podido guardar las notas en este dispositivo"); });
   }
-  function touch(id) { var d = load.now[id]; d.updated = Date.now(); if (meta.id === id) { d.song = meta.song; d.title = meta.title; } dirty[id] = 1; clearTimeout(saveT); saveT = setTimeout(flush, 250); if (window.Sync) Sync.changed(); }
+  function touch(id) { var d = load.now[id]; d.updated = Date.now(); if (meta.id === rid(id)) { d.song = meta.song; d.title = meta.title; } dirty[id] = 1; clearTimeout(saveT); saveT = setTimeout(flush, 250); if (isT(id)) d.pend = true; else if (window.Sync) Sync.changed(); }
+  function isT(id) { return id.charAt(0) === TK; }
+  function rid(id) { return isT(id) ? id.slice(1) : id; }
   function count(d) { return Object.keys((d && d.pages) || {}).reduce(function (n, k) { return n + d.pages[k].length; }, 0); }
 
   /* ---------------------------------------------------------------- trazo → curva (igual en pantalla y al imprimir) */
@@ -86,22 +93,30 @@
   }
   function draw(svg) {
     var d = load.now[svg.dataset.doc]; svg.textContent = "";
-    if (d && !P.hide) (d.pages[svg.dataset.n] || []).forEach(function (it) { svg.appendChild(node(it)); });
+    if (d && !(isT(svg.dataset.doc) ? P.hideT : P.hide)) (d.pages[svg.dataset.n] || []).forEach(function (it) { svg.appendChild(node(it)); });
   }
-  function svgOf(n) { return host && host.querySelector('.ntsvg[data-n="' + n + '"]'); }
-  function drawAll() { if (host) Array.prototype.forEach.call(host.querySelectorAll(".ntsvg"), draw); }
+  function svgOf(n) { return host && host.querySelector((layer === "t" ? ".nttuna" : ".ntsvg") + '[data-n="' + n + '"]'); }
+  function drawAll() { if (host) Array.prototype.forEach.call(host.querySelectorAll(".ntsvg,.nttuna"), draw); info(); }
   /* La llama el modo estudio al pintar cada página. */
   function page(el, id, n) {
-    var wrap = el.parentNode, old = wrap.querySelector(".ntsvg"); if (old) old.remove();
-    var s = document.createElementNS(NS, "svg"); s.setAttribute("class", "ntsvg"); s.dataset.doc = id; s.dataset.n = n; s.setAttribute("aria-hidden", "true"); s.setAttribute("preserveAspectRatio", "none");
+    Array.prototype.forEach.call(el.parentNode.querySelectorAll(".ntsvg,.nttuna"), function (o) { o.remove(); });
+    sheet(el, TK + id, n, "nttuna"); sheet(el, id, n, "ntsvg");   // debajo, la de la tuna; encima, la mía
+    if (+n === 1) { shown = id; info(); pull(id).then(function () { if (shown === id) { see(id); info(); } }); }
+  }
+  var shown = "";
+  function sheet(el, id, n, cls) {
+    var wrap = el.parentNode, s = document.createElementNS(NS, "svg"); s.setAttribute("class", cls); s.dataset.doc = id; s.dataset.n = n; s.setAttribute("aria-hidden", "true"); s.setAttribute("preserveAspectRatio", "none");
     var fit = function () { var w = el.offsetWidth, h = el.offsetHeight; if (!w || !h) return; s.setAttribute("viewBox", "0 0 1000 " + r1(1000 * h / w)); s.style.left = el.offsetLeft + "px"; s.style.top = el.offsetTop + "px"; s.style.width = w + "px"; s.style.height = h + "px"; };
     fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(el);
     wrap.appendChild(s); load(id).then(function () { draw(s); });
   }
   /* Para imprimir: dibuja las notas sobre la página ya pintada en un lienzo. */
   function paint(cx, id, n, w) {
+    return paintOne(cx, TK + id, n, w, P.hideT).then(function () { return paintOne(cx, id, n, w, P.hide); });
+  }
+  function paintOne(cx, id, n, w, hide) {
     return load(id).then(function (d) {
-      if (P.hide) return; cx.save(); cx.scale(w / 1000, w / 1000); cx.lineCap = cx.lineJoin = "round"; cx.textAlign = "center";
+      if (hide) return; cx.save(); cx.scale(w / 1000, w / 1000); cx.lineCap = cx.lineJoin = "round"; cx.textAlign = "center";
       (d.pages[n] || []).forEach(function (it) {
         cx.strokeStyle = cx.fillStyle = it.c; cx.globalAlpha = it.t === "h" ? 0.45 : 1; cx.globalCompositeOperation = it.t === "h" ? "multiply" : "source-over";
         if (it.t !== "s") runs(it).forEach(function (r) { cx.lineWidth = r.w; cx.stroke(new Path2D(r.d)); });
@@ -162,7 +177,7 @@
     if (pen && !P.pen) { P.pen = true; savePref(); bar.dataset.k = ""; modes(); if (P.finger === null) X.toast("Lápiz detectado: escribe con él y mueve la página con el dedo"); }
     if (pen) { penDown = true; hover(); if (cur && cur.type === "touch") abort(); }
     if (cur || (mouse && e.button !== 0) || (!pen && !mouse && (!fingerDraws() || !e.isPrimary || near))) return;
-    var pg = e.target.closest && e.target.closest(".stpage"), s = pg && pg.querySelector(".ntsvg"); if (!s || !load.now[doc] || s.dataset.doc !== doc) return;
+    var pg = e.target.closest && e.target.closest(".stpage"), s = pg && pg.querySelector(layer === "t" ? ".nttuna" : ".ntsvg"); if (!s || !load.now[doc] || s.dataset.doc !== doc) return;
     e.preventDefault(); try { host.setPointerCapture(e.pointerId); } catch (x) { /* simulado */ }
     var r = s.getBoundingClientRect(), tool = pen && (e.button === 5 || e.buttons & 34) ? "e" : P.tool;   // goma del Surface Pen o botón lateral: borra
     var c = cur = { id: e.pointerId, type: e.pointerType, n: s.dataset.n, r: r, k: 1000 / r.width, tool: tool, t0: Date.now(), done: 0 };
@@ -228,19 +243,22 @@
   function btn(a, k, l, inner) { return '<button type="button" ' + a + '="' + k + '" aria-label="' + l + '" title="' + l + '">' + (inner || '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + "</svg>") + "</button>"; }
   function build() {
     bar = document.createElement("div"); bar.id = "ntBar"; bar.className = "ntbar"; bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Anotar en la partitura");
-    bar.innerHTML = '<div class="ntrow">' + btn("data-t", "p", "Lápiz") + btn("data-t", "h", "Subrayador") + btn("data-t", "s", "Sellos", "<i>mf</i>") + btn("data-t", "e", "Goma: borra el trazo o sello que toca") + "<span></span>" + btn("data-a", "u", "Deshacer") + btn("data-a", "r", "Rehacer") + btn("data-a", "d", "Escribir con el dedo") + '<button type="button" data-a="ok" class="ntok">Listo</button></div><div class="ntrow ntopt"></div>';
+    bar.innerHTML = '<div class="ntwho" role="group" aria-label="Quién las ve"><button type="button" data-l="m">Solo para mí</button><button type="button" data-l="t">Para toda la tuna</button></div><div class="ntrow">' + btn("data-t", "p", "Lápiz") + btn("data-t", "h", "Subrayador") + btn("data-t", "s", "Sellos", "<i>mf</i>") + btn("data-t", "e", "Goma: borra el trazo o sello que toca") + "<span></span>" + btn("data-a", "u", "Deshacer") + btn("data-a", "r", "Rehacer") + btn("data-a", "d", "Escribir con el dedo") + '<button type="button" data-a="ok" class="ntok">Listo</button></div><div class="ntrow ntopt"></div>';
     $("reader").insertBefore(bar, $("host"));
     bar.onclick = function (e) {
       var b = e.target.closest("button"); if (!b) return; var a = b.dataset;
+      if (a.l) { setLayer(a.l); return; }
       if (a.t) P.tool = a.t; if (a.c) P.col[P.tool] = +a.c; if (a.z) P.size[P.tool] = +a.z; if (a.s) P.stamp = a.s;
       if (a.a === "u") step(undo, redo); if (a.a === "r") step(redo, undo);
       if (a.a === "d") { P.finger = !fingerDraws(); X.toast(P.finger ? "El dedo escribe; mueve la página con dos dedos" : "El dedo mueve la página; escribe con el lápiz"); }
-      if (a.a === "ok") { stop(); if (!P.told && !Sync.on() && Object.keys((load.now[doc] || { pages: {} }).pages).length) { P.told = true; savePref(); X.toast("Guardado en este dispositivo. Para verlo también en los demás: ⋯ › «Mis notas…»"); } return; }
+      if (a.a === "ok") { stop(); if (layer === "m" && !P.told && !Sync.on() && Object.keys((load.now[doc] || { pages: {} }).pages).length) { P.told = true; savePref(); X.toast("Guardado en este dispositivo. Para verlo también en los demás: ⋯ › «Mis notas…»"); } return; }
       savePref(); modes();
     };
   }
   function buttons() { if (!bar) return; bar.querySelector('[data-a="u"]').disabled = !undo.length; bar.querySelector('[data-a="r"]').disabled = !redo.length; }
   function modes() {
+    bar.querySelector(".ntwho").hidden = !can(); bar.classList.toggle("tuna", layer === "t"); if (host) host.classList.toggle("fortuna", on && layer === "t");
+    Array.prototype.forEach.call(bar.querySelectorAll("[data-l]"), function (b) { b.setAttribute("aria-pressed", b.dataset.l === layer ? "true" : "false"); });
     var t = P.tool, k = t + JSON.stringify([P.col[t], P.size[t], P.stamp]);
     Array.prototype.forEach.call(bar.querySelectorAll("[data-t]"), function (b) { b.setAttribute("aria-pressed", b.dataset.t === t ? "true" : "false"); });
     bar.querySelector('[data-a="d"]').setAttribute("aria-pressed", fingerDraws() ? "true" : "false");
@@ -255,17 +273,115 @@
     buttons();
   }
   function start(m) {
-    if (on) return; meta = m; doc = m.id; undo = []; redo = []; on = true; P.hide = false; savePref();
-    host.classList.add("noting"); document.body.classList.add("noting"); bar.hidden = false; bar.dataset.k = ""; modes(); liveOn();
+    if (on) return; meta = m; layer = "m"; doc = m.id; undo = []; redo = []; on = true; P.hide = false; savePref();
+    host.classList.add("noting"); document.body.classList.add("noting"); bar.hidden = false; bar.dataset.k = ""; modes(); liveOn(); info();
     load(doc).then(drawAll);
     db().catch(function () { X.toast("Este navegador no deja guardar las notas: se perderán al cerrar"); });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* nada */ });
   }
   function stop() {
     if (!on) return; if (cur) { if (cur.type === "touch") abort(); else finish(); }
-    on = false; penDown = near = false; pan = null; clearTimeout(nearT); host.classList.remove("noting", "ntfinger", "ntnear"); document.body.classList.remove("noting"); bar.hidden = true; flush();
+    var pub = layer === "t"; on = false; layer = "m"; doc = meta.id || ""; penDown = near = false; pan = null; clearTimeout(nearT); host.classList.remove("noting", "ntfinger", "ntnear", "fortuna"); document.body.classList.remove("noting"); bar.hidden = true; flush();
     if (live) { live.remove(); live = null; }
-    if (X.onStop) X.onStop();
+    if (X.onStop) X.onStop(); info();
+    if (pub) publish(meta.id);
+  }
+
+  /* ---------------------------------------------------------------- 2.10 · la capa de la tuna */
+  function can() { return !!X.media && X.media.enabled() && X.media.canUpload(); }
+  function setLayer(l) {
+    if (l === layer || (l === "t" && !can())) return;
+    if (cur) { if (cur.type === "touch") abort(); else finish(); }
+    if (layer === "t") publish(meta.id);
+    layer = l; doc = l === "t" ? TK + meta.id : meta.id; undo = []; redo = [];
+    if (l === "t") { P.hideT = false; X.toast("Lo que anotes ahora lo verá toda la tuna al pulsar «Listo»"); pull(meta.id, true); }
+    load(doc).then(function () { drawAll(); modes(); });
+  }
+  function jget(k) { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } }
+  function see(id) {
+    var d = load.now[TK + id]; if (!d || !d.v || P.hideT) return;
+    var s = jget(SEEN); if (s[id] >= d.v) return; s[id] = d.v; try { localStorage.setItem(SEEN, JSON.stringify(s)); } catch (e) { /* nada */ }
+    if (X.onSeen) X.onSeen();
+  }
+  function isNew(id) { var v = X.media ? X.media.noteV(id) : 0; return v > (jget(SEEN)[id] || 0) && Date.now() - v < 30 * 86400000; }
+  function copy(o) { return JSON.parse(JSON.stringify(o || {})); }
+  function same(a, b) {
+    var f = function (p) { return JSON.stringify(Object.keys(p || {}).sort().map(function (n) { return [n, p[n].slice().sort(function (x, y) { return x.i < y.i ? -1 : 1; })]; })); };
+    return f(a) === f(b);
+  }
+  /* Trae la última versión. Si aquí hay cambios sin enviar, los une con ella (lo nuevo de cada uno y lo que cada uno borró). */
+  function pull(id, force) {
+    if (!X.media || !X.media.enabled()) return Promise.resolve();
+    return load(TK + id).then(function (d) {
+      if (d.pend && !can()) { d.pages = copy(d.base); d.pend = false; dirty[TK + id] = 1; flush(); drawAll(); }   // ya no es organizador: lo suyo sin enviar no cuenta
+      if (!force && (X.media.noteV(id) || 0) <= (d.v || 0)) return;
+      return X.media.api("GET", "/notas/" + id).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.v || j.v === d.v) return;
+        return X.media.unseal(j.box, "nt:" + id).then(function (o) { return idle().then(function () { return o; }); }).then(function (o) {
+          var rem = cleanDoc({ id: id, pages: o.pages || {} }); if (!rem) return;
+          var was = d.pages; d.pages = d.pend ? Sync._mergeNotes({ pages: d.base || {} }, d, rem).pages : copy(rem.pages);
+          d.v = j.v; d.base = copy(rem.pages); d.who = String(o.who || "").slice(0, 40); d.at = j.v; d.song = d.song || o.song || ""; d.title = d.title || o.title || "";
+          if (d.pend && same(d.pages, d.base)) d.pend = false;
+          if (on && layer === "t" && meta.id === id && !same(was, d.pages)) { undo = []; redo = []; buttons(); }
+          dirty[TK + id] = 1; flush(); drawAll();
+        });
+      });
+    }).catch(function () { /* sin conexión: se ve lo último que haya aquí */ });
+  }
+  function idle() { return cur ? new Promise(function (r) { setTimeout(r, 150); }).then(idle) : Promise.resolve(); }   // nunca a mitad de un trazo
+  /* Envía lo anotado para la tuna. Una versión por cada vez que se anota, no por cada trazo. */
+  function publish(id, quiet) {
+    if (busyP[id]) return busyP[id].then(function () { return publish(id, quiet); });
+    var d = load.now[TK + id]; if (!d || !d.pend) return Promise.resolve(false);
+    if (d.v !== undefined && same(d.pages, d.base)) { d.pend = false; dirty[TK + id] = 1; flush(); return Promise.resolve(false); }
+    if (!d.v && !count(d)) { d.pend = false; dirty[TK + id] = 1; flush(); return Promise.resolve(false); }
+    var tries = 0, go = function () {
+      var pages = copy(d.pages), who = X.who();
+      return X.media.seal({ pages: pages, who: who, song: d.song, title: d.title }, "nt:" + id).then(function (box) { return X.media.api("PUT", "/notas/" + id, "collab", { base: d.v || 0, box: box }); }).then(function (r) { return r.json(); }).then(function (j) {
+        d.v = d.at = j.v; d.base = pages; d.who = who; d.pend = !same(d.pages, pages); dirty[TK + id] = 1; flush(); X.media.noteV(id, j.v); see(id); info();
+        X.log("Anotó «" + (d.title || "una partitura") + "» de " + (X.songTitle(d.song) || d.song) + " para toda la tuna", { k: "nt", id: id, v: j.was || 0 });
+        if (!quiet) X.toast("Publicado: ya lo ve toda la tuna"); return true;
+      }, function (e) { if (e.status === 409 && ++tries < 5) return pull(id, true).then(go); throw e; });
+    };
+    busyP[id] = go().catch(function (e) {
+      if (!quiet) X.toast(e.kind === "red" ? "Sin conexión: tus anotaciones para la tuna se enviarán cuando vuelva" : "No se pudieron publicar las anotaciones: " + (e.status === 413 || e.status === 400 ? "hay demasiadas en esta partitura." : X.media.explain(e)));
+      return false;
+    }).then(function (r) { delete busyP[id]; return r; });
+    return busyP[id];
+  }
+  /* Lo que quedó sin enviar (sin conexión o al cerrar la app a medias). */
+  function resume() {
+    if (!can()) return Promise.resolve();
+    return tx("readonly", function (s) { return s.getAll(); }).catch(function () { return []; }).then(function (l) {
+      return (l || []).filter(function (d) { return isT(d.id) && d.pend; }).reduce(function (p, d) { return p.then(function () { return on && doc === d.id ? null : load(d.id).then(function () { return publish(rid(d.id), true); }).then(function (r) { if (r) X.toast("Enviadas las anotaciones para la tuna que estaban pendientes"); }); }); }, Promise.resolve());
+    });
+  }
+  /* Franja sobre la partitura: avisa de que hay anotaciones de la tuna y permite ocultarlas. */
+  function info() {
+    var b = $("ntInfo"), d = load.now[TK + shown], n = d ? count(d) : 0; if (!b) return;
+    b.hidden = !n || !host || host.hidden || on; if (b.hidden) return;
+    b.innerHTML = "<span>✏️ <b>Anotaciones de la tuna</b>" + (d.who || d.at ? " · " + X.esc([d.who, d.at ? new Date(d.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : ""].filter(Boolean).join(", ")) : "") + (d.pend ? " · sin enviar" : "") + '</span><button type="button" id="ntTog">' + (P.hideT ? "Ver" : "Ocultar") + "</button>";
+    $("ntTog").onclick = function () { P.hideT = !P.hideT; savePref(); drawAll(); see(shown); };
+  }
+  /* Volver a una versión (v = 0: dejarla sin anotaciones). Solo el administrador; lo usa también «Deshacer». */
+  function restore(id, v) {
+    var call = v ? X.media.api("POST", "/notas/" + id + "/ver/" + v, "admin") : X.media.api("GET", "/notas/" + id).then(function (r) { return r.json(); }).then(function (j) {
+      return X.media.seal({ pages: {}, who: X.who() }, "nt:" + id).then(function (box) { return X.media.api("PUT", "/notas/" + id, "collab", { base: j.v, box: box }); }); });
+    return call.then(function (r) { return r.json(); }).then(function (j) { X.media.noteV(id, j.v); return pull(id, true).then(function () { see(id); return { k: "nt", id: id, v: j.was }; }); });
+  }
+  function versions(m) {
+    X.overlay('<h2 id="ovTitle">Versiones de las anotaciones</h2><div id="nvL"><p>Cargando…</p></div><p id="nvMsg" class="status" aria-live="polite"></p><p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
+      var fmt = function (v) { return new Date(v).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }, bad = function (e) { if ($("nvMsg")) { $("nvMsg").className = "status bad"; $("nvMsg").textContent = X.media.explain(e); } };
+      X.media.api("GET", "/notas/" + m.id + "/ver", "admin").then(function (r) { return r.json(); }).then(function (j) {
+        return Promise.all(j.items.map(function (x) { return X.media.unseal(x.box, "nt:" + m.id).then(function (d) { return { v: x.v, who: d.who || "", n: count(d) }; }, function () { return null; }); })).then(function (l) {
+          l = l.filter(Boolean); if (!$("nvL")) return;
+          $("nvL").innerHTML = l.length ? l.map(function (x) { return '<div class="fitem"><b>' + fmt(x.v) + "</b><small>" + X.esc((x.who || "Sin nombre") + " · " + x.n + (x.n === 1 ? " anotación" : " anotaciones")) + '</small><div class="facts"><button type="button" data-nv="' + x.v + '">Volver a esta</button></div></div>'; }).join("") : "<p>No hay versiones anteriores.</p>";
+          Array.prototype.forEach.call($("nvL").querySelectorAll("[data-nv]"), function (b) { b.onclick = function () {
+            if (!window.confirm("¿Volver a las anotaciones del " + fmt(+b.dataset.nv) + "? Las ve toda la tuna al momento. Las de ahora quedan guardadas.")) return;
+            restore(m.id, +b.dataset.nv).then(function (back) { X.log("Volvió a unas anotaciones anteriores de «" + m.title + "»", back); close(); X.toast("Hecho: ya se ven esas anotaciones"); }, bad); }; });
+        });
+      }).catch(bad);
+    }, { wide: true });
   }
 
   /* ---------------------------------------------------------------- «Mis notas»: ver u ocultar, copia y paso a otro dispositivo */
@@ -290,6 +406,7 @@
   }
   function exportAll() {
     return flush().then(function () { return tx("readonly", function (s) { return s.getAll(); }); }).then(function (l) {
+      l = l.filter(function (d) { return !isT(d.id) && count(d); });   // solo las mías
       if (!l.length) { X.toast("Todavía no tienes notas"); return; }
       var d = new Date(), name = "TunApp_mis_notas_" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ".json", text = JSON.stringify({ format: "tunapp-notas", version: 1, exported: d.toISOString(), docs: l });
       var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -312,15 +429,18 @@
     })); }).then(flush).then(function () { drawAll(); return { docs: l.length, added: added }; });
   }
   function panel(m) {
-    var go = m ? load(m.id) : Promise.resolve(null);
+    var go = m ? load(TK + m.id).then(function () { return load(m.id); }) : Promise.resolve(null);
     go.then(function (d) {
-      var n = d ? count(d) : 0;
-      X.overlay('<h2 id="ovTitle">Mis notas</h2><p>Tus notas <b>solo las ves tú</b>' + (Sync.on() ? " y se guardan <b>con tu código</b>, iguales en todos tus dispositivos." : ", y ahora se guardan <b>solo en este dispositivo</b>.") + "</p>" +
+      var n = d ? count(d) : 0, T = m && load.now[TK + m.id], nt = T ? count(T) : 0;
+      X.overlay('<h2 id="ovTitle">Notas de esta partitura</h2>' + (nt || (T && T.v && X.isAdmin()) ? "<h3>De la tuna</h3><p>" + (nt ? "Las escriben los organizadores y las ve toda la tuna." + (T.who ? " Última vez: " + X.esc(T.who) + ", " + new Date(T.at).toLocaleDateString("es-ES") + "." : "") : "Ahora mismo no hay.") + "</p><p>" +
+        (nt ? '<button type="button" id="ntHideT">' + (P.hideT ? "Mostrar las de la tuna" : "Ocultar las de la tuna") + "</button> " : "") + (X.isAdmin() && can() ? '<button type="button" id="ntVers">Versiones anteriores</button>' : "") + "</p>" : "") + '<h3>Mías</h3><p>Tus notas <b>solo las ves tú</b>' + (Sync.on() ? " y se guardan <b>con tu código</b>, iguales en todos tus dispositivos." : ", y ahora se guardan <b>solo en este dispositivo</b>.") + "</p>" +
         '<p><button type="button" id="ntSync">' + (Sync.on() ? "Mi código" : "Tenerlas en todos mis dispositivos") + "</button></p>" +
         '<p><button type="button" id="ntHide">' + (P.hide ? "Mostrar mis notas" : "Ocultar mis notas") + "</button></p>" +
         "<h3>Copia en un archivo</h3>" + '<p class="count">' + (Sync.on() ? "Por si quieres guardar una copia aparte." : "Si no usas código y borras la app o cambias de tablet, las notas se pierden.") + " Al cargar una copia, se añade a lo que ya haya, sin borrar nada.</p>" +
         '<p><button type="button" id="ntExp">Guardar una copia</button> <button type="button" id="ntImp">Cargar una copia</button><input type="file" id="ntFile" accept=".json,application/json" hidden></p>' +
         (n ? '<p><button type="button" id="ntDel">Borrar mis notas de esta partitura (' + n + ")</button></p>" : "") + '<p><button type="button" data-close>Cerrar</button></p>', function (o, close) {
+        if ($("ntHideT")) $("ntHideT").onclick = function () { P.hideT = !P.hideT; savePref(); drawAll(); see(m.id); close(); X.toast(P.hideT ? "Anotaciones de la tuna ocultas" : "Anotaciones de la tuna a la vista"); };
+        if ($("ntVers")) $("ntVers").onclick = function () { versions(m); };
         $("ntHide").onclick = function () { P.hide = !P.hide; savePref(); drawAll(); close(); X.toast(P.hide ? "Notas ocultas" : "Notas a la vista"); };
         $("ntSync").onclick = Sync.panel;
         $("ntExp").onclick = exportAll;
@@ -339,7 +459,7 @@
 
   /* 2.5 · Lo que usa sync.js para llevar las notas a los demás dispositivos. */
   function ready() {   // carga en memoria todo lo que hay guardado
-    return flush().then(function () { return tx("readonly", function (s) { return s.getAll(); }); }).catch(function () { return []; }).then(function (l) { return Promise.all((l || []).map(function (d) { return load(d.id); })); });
+    return flush().then(function () { return tx("readonly", function (s) { return s.getAll(); }); }).catch(function () { return []; }).then(function (l) { return Promise.all((l || []).filter(function (d) { return !isT(d.id); }).map(function (d) { return load(d.id); })); });
   }
   function apply(id, d) {
     var put = function (m) {
@@ -351,7 +471,8 @@
   }
 
   window.Notas = {
-    ready: ready, apply: apply, ids: function () { return Object.keys(load.now).filter(function (i) { return count(load.now[i]); }); },
+    isNew: isNew, restore: restore, resume: resume, publish: publish, pull: pull,
+    ready: ready, apply: apply, ids: function () { return Object.keys(load.now).filter(function (i) { return !isT(i) && count(load.now[i]); }); },
     data: function (id) { if (cur && doc === id) return null; var d = load.now[id]; return d ? { id: id, song: d.song, title: d.title, pages: d.pages } : { id: id, song: "", title: "", pages: {} }; },
     cleanOne: function (d) { return cleanDoc(d) || { id: "", song: "", title: "", pages: {} }; },
     init: function (ctx) {
@@ -363,11 +484,12 @@
       ["contextmenu", "dragstart", "selectstart"].forEach(function (t) { host.addEventListener(t, function (e) { if (on) e.preventDefault(); }); });
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden" && saveT) flush(); });
       window.addEventListener("pagehide", flush);
+      window.addEventListener("online", function () { setTimeout(resume, 1500); });
     },
     page: page, paint: paint, start: start, stop: stop, key: key, panel: panel,
-    active: function () { return on; }, doc: function () { return on ? doc : ""; },
-    has: function (id) { return load(id).then(function (d) { return !P.hide && count(d) > 0; }); },
+    active: function () { return on; }, doc: function () { return on ? meta.id : ""; },
+    has: function (id) { return Promise.all([load(id), load(TK + id)]).then(function (a) { return (!P.hide && count(a[0]) > 0) || (!P.hideT && count(a[1]) > 0); }); },
     blocks: function (e) { return on && (e.pointerType !== "touch" || fingerDraws()); },   // toques que no deben pasar página
-    _import: importText, _state: function () { return { on: on, prefs: P, undo: undo.length, redo: redo.length, data: load.now[doc], near: near }; }
+    _import: importText, _state: function () { return { on: on, prefs: P, undo: undo.length, redo: redo.length, data: load.now[doc], near: near, layer: layer, tuna: load.now[TK + (meta.id || shown)] }; }
   };
 })();

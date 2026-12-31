@@ -133,6 +133,28 @@ check("admin sustituye canción", (await call("PUT", "/item/" + sid, ADMIN, new 
 check("usuario no sustituye", (await call("PUT", "/item/" + sid, READ, sdata, metaR("s"))).s === 403);
 check("no se sustituye un audio", (await call("PUT", "/item/" + id1, ADMIN, sdata, metaR("a"))).s >= 400);
 check("sustituir algo que no existe 404", (await call("PUT", "/item/" + rid() + rid(), ADMIN, sdata, metaR("s"))).s === 404);
+{ // 11 · anotaciones de la tuna
+  const d = rid() + rid(), au = rid() + rid();
+  await call("PUT", "/item/" + d, ADMIN, new Uint8Array(200), metaHdr("d")); await call("PUT", "/item/" + au, ADMIN, new Uint8Array(200), metaHdr("a"));
+  check("11: partitura sin anotaciones", (await call("GET", "/notas/" + d, READ)).j.v === 0);
+  check("11: usuario no escribe", (await call("PUT", "/notas/" + d, READ, { base: 0, box: box() })).s === 403);
+  check("11: en un audio no", (await call("PUT", "/notas/" + au, ADMIN, { base: 0, box: box() })).s === 404);
+  const b1 = box(), b2 = box(), n1 = await call("PUT", "/notas/" + d, COLLAB, { base: 0, box: b1 });
+  check("11: organizador escribe; usuario lo lee", n1.s === 200 && n1.j.was === 0 && (await call("GET", "/notas/" + d, READ)).j.box.ct === b1.ct, n1.j);
+  check("11: partiendo de otra versión, 409", (await call("PUT", "/notas/" + d, COLLAB, { base: 0, box: b2 })).s === 409);
+  const n2 = await call("PUT", "/notas/" + d, ADMIN, { base: n1.j.v, box: b2 });
+  check("11: el índice dice de cuándo son", (await call("GET", "/index", READ)).j.nt[d] === n2.j.v);
+  check("11: versiones, solo el administrador", (await call("GET", "/notas/" + d + "/ver", COLLAB)).s === 403 && (await call("GET", "/notas/" + d + "/ver", ADMIN)).j.items.length === 1);
+  const n3 = await call("POST", "/notas/" + d + "/ver/" + n1.j.v, ADMIN);
+  check("11: volver a una versión", n3.s === 200 && n3.j.was === n2.j.v && (await call("GET", "/notas/" + d, READ)).j.box.ct === b1.ct, n3.j);
+  const two = await Promise.all([1, 2, 3, 4].map(() => call("PUT", "/notas/" + d, COLLAB, { base: n3.j.v, box: box() })));
+  check("11: cuatro a la vez, solo entra una", two.filter((x) => x.s === 200).length === 1 && two.filter((x) => x.s === 409).length === 3, two.map((x) => x.s));
+  check("11: datos malos 400", (await call("PUT", "/notas/" + d, COLLAB, { base: "x", box: box() })).s === 400);
+  await call("PATCH", "/item/" + d, COLLAB, { deleted: true });
+  check("11: con la partitura en la papelera, el usuario no las ve", (await call("GET", "/notas/" + d, READ)).s === 404);
+  await call("DELETE", "/item/" + d, ADMIN);
+  check("11: al borrarla del todo desaparecen", !(await call("GET", "/index", ADMIN)).j.nt[d]);
+}
 // Agenda
 let ag = await call("GET", "/agenda", READ);
 check("agenda vacía: versión 0", ag.s === 200 && ag.j.v === 0, ag.j);

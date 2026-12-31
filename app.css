@@ -871,10 +871,10 @@ button.dictbtn.on,.ovbox button.dictbtn.on{background:var(--red)}
 
 /* 2.4 · Notas sobre las partituras */
 .stpage{position:relative}
-.ntsvg{position:absolute;pointer-events:none;overflow:hidden}
-.ntsvg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.ntsvg text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
-.ntsvg .nt-h{mix-blend-mode:multiply;opacity:.45}
+.ntsvg,.nttuna{position:absolute;pointer-events:none;overflow:hidden}
+.ntsvg path,.nttuna path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ntsvg text,.nttuna text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.ntsvg .nt-h,.nttuna .nt-h{mix-blend-mode:multiply;opacity:.45}
 .ntlive{position:fixed;left:0;top:0;z-index:18;pointer-events:none}
 .ntlive.hi{opacity:.45;mix-blend-mode:multiply}
 .stdoc.noting{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
@@ -895,7 +895,7 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 .ntbar .ntok{background:var(--red2);border-color:var(--red2);font-weight:700;padding:0 12px}
 .ntcol i{width:22px;height:22px;border-radius:50%;border:2px solid #fff}
 .ntsz i{border-radius:50%;background:#fff}
-@media print{.ntbar,.ntlive{display:none!important}}
+@media print{.ntbar,.ntinfo,.ntlive{display:none!important}}
 
 /* 2.5 · Mi código */
 #overlay .sycode{color:#111;font:700 26px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;margin:8px 0;-webkit-user-select:all;user-select:all}
@@ -1023,3 +1023,25 @@ body.stfull .ntbar{top:0;padding-top:calc(6px + var(--sat));padding-right:54px}
 #overlay .preview .dgrow,#overlay .preview .smeta,#overlay .preview .legend,#overlay .preview .sfoot{display:none}
 #overlay .preview .stitle{text-align:left}
 .fixform p button{margin-top:6px}
+
+/* 2.10 · Anotaciones de la tuna */
+.ntinfo{display:flex;align-items:center;gap:10px;max-width:900px;margin:0 auto;padding:6px 12px;color:#eee;font:500 14px/1.3 var(--ui)}
+.ntinfo[hidden]{display:none}
+.ntinfo span{flex:1;min-width:0}
+.ntinfo button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #555;background:var(--surf);color:#fff;font:600 14px var(--ui)}
+body.stfull .ntinfo{display:none}
+.ntwho{display:flex;max-width:900px;margin:0 auto 6px;gap:0;border:1px solid #555;border-radius:10px;overflow:hidden}
+.ntwho[hidden]{display:none}
+.ntbar .ntwho button{flex:1;height:38px;border:0;border-radius:0;background:#1d1d1d;box-shadow:none;font:700 14px var(--ui);color:#cfcfcf}
+.ntbar .ntwho button[aria-pressed="true"]{background:#fff;color:#111;box-shadow:none}
+.ntbar.tuna .ntwho button[data-l="t"]{background:var(--red2);color:#fff}
+.ntbar.tuna{background:#2a0c0f;border-bottom-color:var(--red2)}
+.stdoc.noting .nttuna{opacity:.35}
+.stdoc.noting.fortuna .nttuna{opacity:1}
+.stdoc.noting.fortuna .ntsvg{opacity:.35}
+@media (max-height:500px) and (orientation:landscape){.ntwho{margin-bottom:4px}.ntbar .ntwho button{height:32px}}
+@media (max-width:370px){.ntrow{gap:2px}.ntbar .ntrow button{min-width:32px;padding:0 3px}.ntbar .ntrow .ntok{padding:0 8px}.ntbar .ntrow svg{width:20px;height:20px}}
+@media (max-height:500px) and (orientation:landscape) and (min-width:640px){
+  .ntbar:not([hidden]){display:flex;flex-wrap:wrap;gap:4px 10px}.ntbar .ntwho{flex:0 0 270px;margin:0}.ntbar .ntwho button{height:38px;font-size:13px;padding:0 4px}
+  .ntbar .ntrow{flex:1;margin:0;max-width:none}.ntbar .ntopt{flex:0 0 100%}
+}

@@ -278,3 +278,14 @@ DM_ADMIN_PW='…' node tools/vault.mjs export copia.plain.json # copia en claro 
 - **Sin conexión:** copia cifrada de lo añadido y corregido en la caché `tunapp-songs`.
 - «Descargar contenido en claro» incluye lo corregido y lo añadido (`extra`).
 - Pruebas: `tests/test_v29.py` (`DM_MOTE=1`) y `tests/test_worker.mjs`.
+
+## Versión 2.10 (anotaciones de la tuna en las partituras) · Worker 11
+
+- Solo en partituras (PDF e imagen) del modo estudio; la ficha de letra y acordes no tiene anotaciones.
+- **Dos capas:** la personal (como desde la 2.4) y una común por partitura. En ✏️, organizadores y administrador eligen «Solo para mí» (siempre al empezar) o «Para toda la tuna». Se publica al pulsar «Listo», al cambiar de capa o al salir: una versión por sesión, no por trazo. Sin conexión queda pendiente y se envía después.
+- **Servidor:** `nt/<id>.json` (actual), `nh/<id>/<v>.json` (15 anteriores), `sys/nt.json` (fechas; van en `/index` como `nt`). `GET|PUT /notas/<id>` (escriben organizadores y administrador; `base` = versión de partida, 409 si cambió), `GET /notas/<id>/ver` y `POST /notas/<id>/ver/<v>` (solo administrador). Todo cifrado con la clave del cancionero.
+- **Dos a la vez:** se unen (lo nuevo de cada uno y lo que cada uno borró), con la misma unión que «Mi código».
+- En el dispositivo, la capa común se guarda en `tunapp-notas` con la clave `T<id>`; no viaja con «Mi código» ni entra en la copia de «Mis notas».
+- «✏️ anotaciones nuevas»: versión del servidor posterior a la última vista en ese dispositivo y de menos de 30 días.
+- «Deshacer» en Últimos cambios (`k: "nt"`).
+- Prueba: `tests/test_v210.py` (`DM_MOTE=1`).

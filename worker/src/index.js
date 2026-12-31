@@ -27,6 +27,8 @@
  *                 (9: en users.json, c = colaborador nombrado por el administrador; seen = último día que entró, solo el día)
  *                 sys/log.json (9: últimos cambios de colaboradores y administrador; el texto, cifrado)
  *                 h/<id>/<fecha>.bin y .json (10: versiones anteriores de una canción o corrección, cifradas, para poder volver atrás)
+ *                 nt/<id>.json (11: anotaciones de la tuna sobre una partitura, cifradas)  ·  nh/<id>/<v>.json (las 15 versiones anteriores)
+ *                 sys/nt.json (11: qué partituras tienen anotaciones de la tuna y de cuándo son)
  *                 asis/<evento>/<tuno> (8: asistencia: s, n o q; se borra a los 200 días)
  * Notificaciones (5): el texto de un aviso que se manda al móvil pasa en claro por el Worker solo para cifrarlo para cada
  * móvil (no se guarda); el tablón sigue cifrado. El servicio de notificaciones (Apple, Google…) recibe el mensaje cifrado.
@@ -39,7 +41,8 @@ const QUOTA = 9 * 1000 * MB;                              // ~9 GB: por debajo d
 const COLLAB_PER_HOUR = 100, KEEP_VERS = 15;   // 10: subidas por hora entre todos los organizadores; versiones anteriores que se guardan de cada canción
 const TRASH_DAYS = 30;
 const ID = /^[a-z0-9]{12,32}$/;
-const VERSION = "10";
+const VERSION = "11";
+const NOTES_MAX = 2000000;   // 11: anotaciones de la tuna en una partitura (texto cifrado)
 const AGENDA_MAX = 800000;   // tamaño máximo del texto cifrado de la agenda (~600 KB de datos)
 const AVISOS_MAX = 60, AVISO_DAYS = 180, COLLAB_PUSH_DAY = 10, SUBS_MAX = 600, BATCH = 40, REM_MAX = 400;
 // Servicios de notificaciones admitidos (no se envía a otras direcciones)
@@ -130,7 +133,7 @@ async function rebuild(env) {
   } while (cursor);
   const limit = Date.now() - TRASH_DAYS * 86400000, keep = [];
   for (const m of items) {
-    if (m.deleted && m.deleted < limit) { await env.BUCKET.delete(["f/" + m.id, "m/" + m.id + ".json"]); if (m.kind === "s") await dropVersions(env, m.id); continue; }
+    if (m.deleted && m.deleted < limit) { await env.BUCKET.delete(["f/" + m.id, "m/" + m.id + ".json"]); if (m.kind === "s") await dropVersions(env, m.id); if (m.kind === "d") await dropNotes(env, m.id); continue; }
     keep.push(m);
   }
   keep.sort((a, b) => a.created - b.created);
@@ -153,6 +156,26 @@ async function keepVersion(env, meta) {
   const old = (await versions(env, meta.id)).slice(KEEP_VERS);
   if (old.length) await env.BUCKET.delete(old.flatMap((x) => verKeys(meta.id, x)));
   return v;
+}
+/* 11 · Anotaciones de la tuna: una capa por partitura. */
+async function noteVers(env, id) { const l = await env.BUCKET.list({ prefix: "nh/" + id + "/" }); return l.objects.map((o) => +o.key.slice(id.length + 4, -5)).sort((a, b) => b - a); }
+async function noteMark(env, id, v) { return update(env, "sys/nt.json", {}, (cur) => { const n = Object.assign({}, cur); if (v) n[id] = Math.max(v, n[id] || 0); else delete n[id]; return n; }); }
+async function dropNotes(env, id) {
+  const l = (await noteVers(env, id)).map((v) => "nh/" + id + "/" + v + ".json");
+  await env.BUCKET.delete(l.concat(["nt/" + id + ".json"]));
+  if (((await getJSON(env, "sys/nt.json")) || {})[id]) await noteMark(env, id, 0);
+}
+/* Guarda una versión nueva partiendo de la actual (base). Devuelve null si otro la cambió entretanto. */
+async function putNote(env, id, base, box, by) {
+  const key = "nt/" + id + ".json", o = await env.BUCKET.get(key), cur = o ? await o.json() : null;
+  if ((cur ? cur.v : 0) !== base) return null;
+  if (cur) await putJSON(env, "nh/" + id + "/" + cur.v + ".json", cur);
+  const nx = { v: Math.max(Date.now(), base + 1), by, box: { iv: box.iv, ct: box.ct } };
+  if (!(await env.BUCKET.put(key, JSON.stringify(nx), { onlyIf: o ? { etagMatches: o.etag } : { etagDoesNotMatch: "*" }, httpMetadata: { contentType: "application/json" } }))) return null;
+  await noteMark(env, id, nx.v);
+  const old = (await noteVers(env, id)).slice(KEEP_VERS);
+  if (old.length) await env.BUCKET.delete(old.map((v) => "nh/" + id + "/" + v + ".json"));
+  return { v: nx.v, was: base };
 }
 async function index(env) { return (await getJSON(env, "sys/index.json")) || rebuild(env); }
 function view(idx, r) {
@@ -311,7 +334,7 @@ export default {
       if (!r) return fail(401, "credencial", H);
 
       if (p === "/me" && req.method === "GET") return json({ role: r }, 200, H);
-      if (p === "/index" && req.method === "GET") return json(view(await index(env), r), 200, H);
+      if (p === "/index" && req.method === "GET") return json(Object.assign(view(await index(env), r), { nt: (await getJSON(env, "sys/nt.json")) || {} }), 200, H);
 
       if (p === "/auth") {
         if (r !== "admin") return fail(403, "permiso", H);
@@ -553,6 +576,32 @@ export default {
         await putJSON(env, "sys/cal.json", c);
         return json({ path: "/cal/" + c.token + ".ics" }, 200, H);
       }
+      // 11 · Anotaciones de la tuna en una partitura: las lee quien haya entrado; las escriben organizadores y administrador.
+      const nm = /^\/notas\/([a-z0-9]{12,32})(?:\/ver(?:\/(\d{10,16}))?)?$/.exec(p);
+      if (nm) {
+        const id = nm[1], ver = /\/ver/.test(p), item = await getJSON(env, "m/" + id + ".json");
+        if (!item || item.kind !== "d" || (item.deleted && can[r] < can.collab)) return fail(404, "no existe", H);
+        if (!ver) {
+          if (req.method === "GET") return json((await getJSON(env, "nt/" + id + ".json")) || { v: 0 }, 200, H);
+          if (req.method !== "PUT") return fail(405, "método", H);
+          if (can[r] < can.collab) return fail(403, "permiso", H);
+          if (+(req.headers.get("Content-Length") || 0) > NOTES_MAX + 1000) return fail(413, "tamaño", H);
+          const b = await req.json().catch(() => null);
+          if (!b || typeof b.base !== "number" || !validBox(b.box, NOTES_MAX)) return fail(400, "datos", H);
+          const x = await putNote(env, id, b.base, b.box, r === "admin" ? "a" : "c");
+          return x ? json(x, 200, H) : fail(409, "conflicto", H);
+        }
+        if (r !== "admin") return fail(403, "permiso", H);          // versiones anteriores: solo el administrador
+        if (!nm[2]) {
+          if (req.method !== "GET") return fail(405, "método", H);
+          const l = await Promise.all((await noteVers(env, id)).map((v) => getJSON(env, "nh/" + id + "/" + v + ".json")));
+          return json({ now: ((await getJSON(env, "nt/" + id + ".json")) || { v: 0 }).v, items: l.filter(Boolean) }, 200, H);
+        }
+        const old = await getJSON(env, "nh/" + id + "/" + nm[2] + ".json"); if (!old) return fail(404, "no existe", H);
+        if (req.method !== "POST") return fail(405, "método", H);
+        const x = await putNote(env, id, ((await getJSON(env, "nt/" + id + ".json")) || { v: 0 }).v, old.box, "a");
+        return x ? json(x, 200, H) : fail(409, "conflicto", H);
+      }
       let m = /^\/f\/([a-z0-9]+)$/.exec(p);
       if (m && req.method === "GET") {
         if (!ID.test(m[1])) return fail(400, "id", H);
@@ -654,6 +703,7 @@ export default {
           if (!meta.deleted) return fail(409, "primero a la papelera", H);
           await env.BUCKET.delete(["f/" + id, key]);
           if (meta.kind === "s") await dropVersions(env, id);
+          if (meta.kind === "d") await dropNotes(env, id);
           await rebuild(env);
           return json({ ok: true }, 200, H);
         }
